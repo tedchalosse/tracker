@@ -1,0 +1,22 @@
+name: Vérifier Envol F-ATRC 1.1.3 dans le tracker
+on:
+  push:
+    branches: [preview-envol-f-atrc-113]
+    paths: ['.github/workflows/controle-envol-113.yml', 'test/envol.cjs', 'src/liveries.js', 'src/data/livrees.json']
+permissions:
+  contents: read
+jobs:
+  installation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tester le catalogue sur le dépôt actuel et vérifier le ZIP de la livrée
+        run: node test/envol.cjs --direct
+      - name: Installer depuis l’adresse utilisée par le tracker
+        run: node test/envol.cjs
