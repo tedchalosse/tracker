@@ -1,5 +1,5 @@
 'use strict';
-// Garde-fou de la version Test : disposition de la carte Pilotes en vol.
+// Garde-fou du Tracker : disposition de la carte Pilotes en vol.
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
@@ -8,7 +8,7 @@ const html=fs.readFileSync(path.join(root,'renderer/index.html'),'utf8');
 const css=fs.readFileSync(path.join(root,'renderer/style.css'),'utf8');
 const js=fs.readFileSync(path.join(root,'renderer/app.js'),'utf8');
 const pkg=require(path.join(root,'package.json'));
-assert.match(pkg.version, /^1\.2\.1-test\.[0-9]+$/);
+assert.match(pkg.version, /^1\.2\.1(?:-test\.[0-9]+)?$/);
 assert.match(html,/id="liveMapToggle"[^>]+aria-expanded="false"/);
 assert.match(html,/id="liveMap"[^>]*viewBox=/);
 assert.match(css,/#liveMap\s*\{[^}]*aspect-ratio:1\/1;/);
