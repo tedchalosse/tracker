@@ -1,0 +1,40 @@
+name: Annoncer le Tracker 1.2.1 sur Discord
+on:
+  push:
+    branches: [annonce-discord-tracker-1.2.1]
+    paths: ['.github/workflows/annonce-discord-tracker-121.yml']
+permissions:
+  contents: read
+concurrency:
+  group: annonce-discord-tracker-1.2.1
+  cancel-in-progress: false
+jobs:
+  announce:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/annonce-discord-tracker-1.2.1' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      DISCORD_WEBHOOK_MAJ: ${{ secrets.DISCORD_WEBHOOK_MAJ }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Confirmer la livraison dans le salon des mises à jour
+        run: |
+          set -euo pipefail
+          gh api repos/tedchalosse/tracker/releases/tags/v1.2.1 | jq -e '.draft==false and .prerelease==false' >/dev/null
+          if [[ -z "$DISCORD_WEBHOOK_MAJ" ]]; then
+            echo '::error::Webhook de #mises-à-jour-tracker absent du dépôt.'
+            exit 1
+          fi
+          if [[ ! "$DISCORD_WEBHOOK_MAJ" =~ ^https://(discord\.com|discordapp\.com)/api(/v[0-9]+)?/webhooks/[0-9]+/[A-Za-z0-9._-]+$ ]]; then
+            echo '::error::URL de webhook Discord inattendue.'
+            exit 1
+          fi
+          cat > discord.json <<'APPROVED'
+          {"username":"Les Ailes Tricolores","allowed_mentions":{"parse":[]},"content":"**Tracker 1.2.1 disponible pour tous les pilotes**\nLe suivi se ferme maintenant dès que le rapport est enregistré dans « Mes vols ». Cette version ajoute le planning A350, la livrée Prestige 4K et le journal de diagnostic, et améliore le roulage et la synchronisation avec l’ATC.\n\nRelancez le Tracker pour recevoir la mise à jour sur le canal Stable. [Téléchargement manuel](https://github.com/tedchalosse/tracker/releases/tag/v1.2.1)"}
+          APPROVED
+          status=$(curl --silent --max-time 25 -o discord-result.json -w '%{http_code}' -H 'Content-Type: application/json' --data @discord.json "$DISCORD_WEBHOOK_MAJ?wait=true") || { echo '::error::Livraison incertaine ; ne pas relancer sans vérifier Discord.'; exit 1; }
+          if [[ "$status" != 200 ]]; then
+            echo "::error::Discord n’a pas confirmé le message (HTTP $status)."
+            exit 1
+          fi
+          jq -er 'select((.id|type)=="string" and (.channel_id|type)=="string" and (.content|contains("Tracker 1.2.1 disponible pour tous les pilotes"))) | "Discord confirmé : salon \(.channel_id), message \(.id)."' discord-result.json
