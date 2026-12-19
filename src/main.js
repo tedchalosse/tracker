@@ -267,9 +267,10 @@ function handleTelemetry(t) {
     }
     if (e.type === 'landing') onLanding(e);
     send('flight:event', e);
-    if (e.type === 'phase' && e.phase === PHASES.length - 1) finishFlight();
     if (e.type === 'phase' && e.phase === 2) discordTakeoff(); // décollage : message sur le Discord de la compagnie
   }
+  // La dernière trame ne doit pas republier un avion dont le vol vient de finir.
+  if (evs.some(e => e.type === 'phase' && e.phase === PHASES.length - 1)) { finishFlight(); return; }
   saveFlightState(evs.some((e) => e.type === 'phase'));
   if (live && !flight.demo && flight.mode !== 'demo') {
     const p = flight.plan || {};
@@ -336,8 +337,6 @@ function onLanding(e) {
 function finishFlight() {
   if (!flight || flight.finished) return;
   flight.finished = true;
-  clearFlightState();
-  if (live) live.update(null);
   const p = flight.plan;
   const rep = Object.assign({
     id: Date.now(),
@@ -389,6 +388,8 @@ function finishFlight() {
   fs.mkdirSync(reportsDir(), { recursive: true });
   const name = rep.date.slice(0, 19).replace(/[:T]/g, '-') + '_' + (rep.from || 'XXXX') + '-' + (rep.to || 'XXXX') + '.json';
   fs.writeFileSync(path.join(reportsDir(), name), JSON.stringify(rep, null, 2));
+  // Clôturer seulement après l’écriture du rapport. Ne pas passer par l’UI d’annulation.
+  stopFlight();
   send('flight:report', rep);
   if (rep.mode !== 'demo') { try { onFlightDone(rep); } catch (e) { console.error('journal :', e); } }
   if (rep.mission) send('career:changed', careerState());

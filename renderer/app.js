@@ -440,6 +440,7 @@ function flightOver() {
   maxSays(landingVerdict(S.lastLanding));
   S.lastLanding = null;
   setTimeout(() => {
+    if (S.flight) return; // ne pas fermer les fenêtres du prochain vol
     if (S.volDetached) afv.briefAction({ kind: 'vol', type: 'close' }); // le tracker de vol détaché s'éteint
     if (S.taxiMax) { S.taxiMax = null; pushMax(); } // et la carte de roulage
   }, 15000);
@@ -849,7 +850,7 @@ $('btnStop').addEventListener('click', async () => {
   addAlert('Vol annulé', 'Tu as annulé le vol : aucun rapport n’est enregistré, et il est retiré de ton Planning du jour.', 'red');
   $('flightSub').textContent = 'Vol annulé. Prépare ton vol pour recommencer';
 });
-function resetFlightUi() {
+function resetFlightUi({ completed = false } = {}) {
   if (curAudio) curAudio.pause();
   maxStop();
   queue.length = 0;
@@ -857,9 +858,9 @@ function resetFlightUi() {
   pushVol(true);
   if (S.maxPrompt && /Simulateur fermé/.test(S.maxPrompt.text)) setPrompt(null);
   try { renderPlanning(); loadInfosNext(); } catch (e) { /* planning pas encore prêt */ }
-  afv.maxClose();
+  if (!completed) afv.maxClose();
   $('prep').hidden = false; $('live').hidden = true; $('btnStop').hidden = true;
-  $('flightSub').textContent = 'Prépare ton vol pour commencer';
+  $('flightSub').textContent = completed ? 'Vol terminé · rapport enregistré dans Mes vols' : 'Prépare ton vol pour commencer';
   renderPlan(); renderAircraftSelect();
 }
 // Bouton « Lancer MSFS » : Microsoft Flight Simulator 2024 par Steam ou le Microsoft Store
@@ -996,11 +997,11 @@ afv.on('flight:event', (e) => {
     renderPhases(e.phase);
     pushVol(true);
     $('maxPhase').textContent = 'Phase : ' + e.name;
-    if (e.phase === 8) flightOver(); // moteurs coupés : fin du vol, félicitations (ou pas) pour l'atterrissage
-    else { const t = adviceFor(e.phase); if (t) maxSays(t); } // roulage : Max ne dit rien
+    if (e.phase !== 8) { const t = adviceFor(e.phase); if (t) maxSays(t); } // roulage : Max ne dit rien
     pushMax();
     if (e.phase === 4 && S.plan && !S.plan.demo) refreshPistes(true, false).then((P) => { if (P && P.arr) setTimeout(() => askArrRunway(P.arr), 9000); });
-    if (e.phase === 7) setTimeout(() => playPhaseAnnouncements(7), 12000); else playPhaseAnnouncements(e.phase);
+    if (e.phase === 7) setTimeout(() => { if (S.phase === 7) playPhaseAnnouncements(7); }, 12000);
+    else if (e.phase !== 8) playPhaseAnnouncements(e.phase);
   } else if (e.type === 'joined') {
     addAlert('Vol rejoint en cours de route', 'L’avion était déjà en vol : le suivi reprend directement en phase ' + PHASES[e.phase].toLowerCase() + '.');
   } else if (e.type === 'warning') {
@@ -1060,8 +1061,12 @@ async function autoHangar(rep) {
   } catch (e) { /* l'avion se libérera tout seul à l'heure prévue */ }
 }
 afv.on('flight:report', (r) => {
-  showReport(r);
   S.reports = [r].concat(S.reports || []);
+  resetFlightUi({ completed: true });
+  sideRefresh(); trayPush();
+  flightOver();
+  playPhaseAnnouncements(8);
+  showReport(r);
   if (r.mode !== 'demo') setTimeout(() => autoHangar(r), 6000);
   if (r.mode !== 'demo') setTimeout(() => offerNextLeg(r), 14000); // après le message du hangar
   if (r.mission) maxSays(r.mission.validated ? 'Bravo commandant ! Mission validée, ' + r.mission.points + ' points de plus pour ta carrière.' : 'Mission non validée cette fois. ' + (r.mission.reason || ''));
