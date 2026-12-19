@@ -1,0 +1,80 @@
+name: Publier le Tracker Stable 1.2.1
+on:
+  push:
+    branches: [publication-fin-vol-stable-1.2.1]
+    paths: ['.github/workflows/publier-stable-121.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publication-stable-1.2.1
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/publication-fin-vol-stable-1.2.1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_SHA: 09778979670c116961339523f2628766e6eaa3fd
+      VALIDATION_RUN: '50540268453'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Récupérer l’installateur Windows vérifié
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "$SOURCE_SHA"
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/publier-stable-121.yml'
+          test "$(node -p "require('./package.json').version")" = '1.2.1'
+          gh api "repos/tedchalosse/tracker/actions/runs/$VALIDATION_RUN" | jq -e --arg sha "$SOURCE_SHA" '.status=="completed" and .conclusion=="success" and .head_sha==$sha and .head_branch=="preview-fin-vol-stable-1.2.1"'
+          gh api "repos/tedchalosse/tracker/actions/runs/$VALIDATION_RUN/artifacts" > artifacts.json
+          jq -e --arg sha "$SOURCE_SHA" '[.artifacts[] | select(.name=="Tracker-Stable-1.2.1" and .expired==false and .workflow_run.head_sha==$sha)] | if length==1 then .[0] else error("artefact Windows absent ou non unique") end' artifacts.json > artifact.json
+          aid="$(jq -er '.id' artifact.json)"
+          sum="$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | ltrimstr("sha256:")' artifact.json)"
+          curl --retry 3 --fail --location --silent --show-error -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/tedchalosse/tracker/actions/artifacts/$aid/zip" -o windows.zip
+          echo "$sum  windows.zip" | sha256sum --check
+          unzip -Z -1 windows.zip > entries.txt
+          mkdir dist
+          for name in LesAilesTricolores-Tracker-Setup-1.2.1.exe latest.yml beta.yml; do
+            test "$(grep -Fxc "$name" entries.txt)" -eq 1
+            unzip -p windows.zip "$name" > "dist/$name"
+          done
+          node <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+          const file='LesAilesTricolores-Tracker-Setup-1.2.1.exe';
+          const exe=fs.readFileSync('dist/'+file);
+          assert.equal(exe.subarray(0,2).toString(),'MZ');
+          const manifest=fs.readFileSync('dist/latest.yml','utf8').replace(/\r/g,'').split('\n').map(l=>l.trim());
+          const hash=crypto.createHash('sha512').update(exe).digest('base64');
+          for(const line of ['version: 1.2.1','path: '+file,'- url: '+file,'sha512: '+hash,'size: '+exe.length])
+            assert.ok(manifest.includes(line),'Entrée manquante : '+line);
+          assert.deepEqual(fs.readFileSync('dist/latest.yml'), fs.readFileSync('dist/beta.yml'));
+          NODE
+      - name: Publier pour les pilotes et contrôler la mise à jour
+        run: |
+          set -euo pipefail
+          tag=v1.2.1
+          setup=dist/LesAilesTricolores-Tracker-Setup-1.2.1.exe
+          test "$(gh api repos/tedchalosse/tracker/releases/latest --jq .tag_name)" = v1.2.0
+          cp "$setup" dist/LesAilesTricolores-Tracker-Setup.exe
+          cp "$setup" dist/AirFranceVirtuel-Tracker-Setup.exe
+          node build-res/release-notes.js > notes.md
+          gh release create "$tag" "$setup" dist/latest.yml dist/beta.yml dist/LesAilesTricolores-Tracker-Setup.exe dist/AirFranceVirtuel-Tracker-Setup.exe --draft --target "$SOURCE_SHA" --title 'Tracker Les Ailes Tricolores 1.2.1' --notes-file notes.md
+          gh release view "$tag" --json targetCommitish --jq .targetCommitish | grep -Fx "$SOURCE_SHA"
+          gh release edit "$tag" --draft=false --latest --prerelease=false
+          test "$(gh api repos/tedchalosse/tracker/releases/latest --jq .tag_name)" = "$tag"
+          test "$(gh api repos/tedchalosse/tracker/git/ref/tags/$tag --jq .object.sha)" = "$SOURCE_SHA"
+          gh release view "$tag" --json isDraft,isPrerelease,assets | jq -e '.isDraft==false and .isPrerelease==false and ([.assets[].name]|sort)==["AirFranceVirtuel-Tracker-Setup.exe","LesAilesTricolores-Tracker-Setup-1.2.1.exe","LesAilesTricolores-Tracker-Setup.exe","beta.yml","latest.yml"]'
+          for owner in tedchalosse air-france-virtuel; do
+            matched=false
+            for n in 1 2 3 4 5; do
+              if curl --retry 2 -fsSL "https://github.com/$owner/tracker/releases/latest/download/latest.yml?release=1.2.1" -o fetched.yml && cmp -s dist/latest.yml fetched.yml; then matched=true; break; fi
+              sleep 10
+            done
+            test "$matched" = true
+          done
