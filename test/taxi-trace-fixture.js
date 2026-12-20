@@ -28,5 +28,13 @@ if (require.main === module) {
   assert.match(a,/vector-effect="non-scaling-stroke".*stroke-width="3".*stroke-linecap="butt".*stroke-dasharray="9 6"/);
   assert(!traceFixture(3400).includes('<path class="lb"'),'aucune flèche sur un tracé indicatif');
   assert.match(traceFixture(540,true),/class="taxi-route-confirmed"[^>]*stroke-width="4"/);
+  const marker=(width,exact=false)=>traceFixture(width,exact).match(/<g class="lb taxi-end"[^>]+><rect[^>]+>/)[0];
+  const wide=marker(3400),near=marker(540);
+  assert.match(wide,/data-t="translate\(1200 80\)"/);
+  assert.match(wide,/fill="#fff"/);assert.match(marker(540,true),/fill="#E0A800"/);
+  for(const [w,markup] of [[3400,wide],[540,near]]) {
+    const width=Number(markup.match(/ width="([^"]+)"/)[1]);
+    assert(Math.abs(width/(w/352)-9)<0.001,'9px rendered endpoint in both zooms');
+  }
   console.log('Tracé compact : géométrie conservée, trait et tirets lisibles indépendamment du zoom');
 }
