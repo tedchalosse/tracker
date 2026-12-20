@@ -3246,11 +3246,11 @@ async function loadTaxi(o) {
   $('taxiSub').textContent = i.ap.icao + (i.atc?.rwy ? ' · piste ' + i.atc.rwy : i.estimate ? ' · piste estimée ' + i.estimate : S.taxi.park ? ' · parking ' + S.taxi.park : '');
   $('taxiSay').textContent = 'Je regarde le plan de ' + i.ap.icao + '…';
   $('taxiGuide').hidden = true;
-  const options = { atc: i.atc, source: i.source, preview: i.waiting, estimate: i.estimate };
-  if (i.side === 'arr') Object.assign(options, { to: 'park', park: S.taxi.park, ofp: {
+  const options = { atc: i.atc, source: i.source, preview: i.waiting, estimate: i.estimate, ofp: {
     callsign: S.plan.callsign, origin: { icao: S.plan.origin.icao },
     destination: { icao: S.plan.destination.icao }, generatedAt: S.plan.generatedAt
-  } });
+  } };
+  if (i.side === 'arr') Object.assign(options, { to: 'park', park: S.taxi.park });
   const d = await afv.getRoulage(i.ap, i.rwy, i.pos, options);
   if (request !== taxiRequest || key !== taxiPlanKey(S.plan)) return null;
   if (d.ok && i.waiting) d.say = 'Aperçu de l’aéroport. Attends la consigne de roulage du contrôle avant de suivre un itinéraire.';

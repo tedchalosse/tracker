@@ -1208,6 +1208,12 @@ app.whenReady().then(() => {
         const scene = require('./arrival-taxi').sceneArrivalRoute(d, opts.ofp, opts.atc.stand, ap, pos);
         if (scene) return finish('route-scène-msfs', { ...scene, atc: opts.atc, guide: guide(scene.route) });
       }
+      if (opts?.to !== 'park' && opts?.atc?.from === 'atc-lat' && opts.atc.kind === 'dep' && opts.ofp && store.settings.batcSync !== false) {
+        const d = await require('./paliers').readTrackerTaxiDeparture();
+        const scene = require('./departure-taxi').sceneDepartureRoute(d, opts.ofp, opts.atc, ap, pos);
+        if (scene) return finish('route-départ-scène-msfs', { ...scene, atc: opts.atc,
+          guide: roulageMod.distM(pos, scene.route.path[0]) <= 300 ? guide(scene.route, scene.rwy, opts.atc.holding) : null });
+      }
       const data = await roulage.airport(ap.icao, +ap.lat, +ap.lon);
       if (opts && opts.to === 'park') {
         const base = { ok: true, icao: ap.icao, rwy: '', thr: null, toPark: true, ways: data.ways.map((w) => ({ k: w.k, ref: w.ref, g: w.g })), center: { lat: +ap.lat, lon: +ap.lon } };
@@ -1256,6 +1262,7 @@ app.whenReady().then(() => {
         const said = 'Le contrôle te donne : via ' + opts.atc.via.join(', ') + ' jusqu’au point d’arrêt ' + (opts.atc.holding || '') + ' de la piste ' + rwy + '.';
         if (!pos || !isFinite(pos.lat)) return finish('position-manquante', Object.assign(base, { route: null, atc: opts.atc, say: said }));
         const r = roulageMod.routeVia(data, pos, { via: opts.atc.via, crossings: opts.atc.crossings, holding: opts.atc.holding, thr });
+        if (r.ok && opts.atc.from === 'atc-lat') r.approx = true; // OSM n’est pas le graphe de la scène
         return routed(r, Object.assign(base, { guide: guide(r, rwy, opts.atc.holding), route: r.ok ? r : null, atc: opts.atc, say: r.ok ? roulageMod.sentence(r, rwy) : said + ' ' + r.error }));
       }
       if (opts?.preview) return finish('aperçu-provisoire', Object.assign(base, { rwy: '', thr: null, route: null,
@@ -1265,6 +1272,7 @@ app.whenReady().then(() => {
         return finish('position-manquante', Object.assign(base, { route: null, say: 'Place l’avion au parking de ' + ap.icao + ' et je te montre le chemin jusqu’à la piste ' + rwy + '.' }));
       }
       const r = roulageMod.route(data, pos, thr);
+      if (r.ok && opts?.atc?.from === 'atc-lat') r.approx = true;
       return routed(r, Object.assign(base, { guide: opts?.atc ? guide(r, rwy, opts.atc.holding) : null,
         atc: opts?.atc || null, route: r.ok ? r : null, say: roulageMod.sentence(r, rwy) }));
     } catch (e) { return finish('chargement-en-échec', { ok: false, error: String((e && e.message) || e) }); }
