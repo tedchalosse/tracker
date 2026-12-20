@@ -1855,11 +1855,11 @@ S.plan2 = { cat: 'tous', data: null };
 const hm = (min) => min == null ? '—' : Math.floor(min / 60) + ' h ' + String(min % 60).padStart(2, '0');
 // Avions de la compagnie : un par livrée (catalogue de la rubrique « Livrées »), ex. F-HLAT, A320 « Ruban »
 S.plan2.company = [];
-const TYPE_LABEL = { A320: 'A320', B77W: '777-300ER', A359: 'A350-900' };
-const HANGAR_TYPES = { A320: 'Airbus A320', B77W: 'Boeing 777-300ER', A359: 'Airbus A350-900' };
+const TYPE_LABEL = { A319: 'A319', A320: 'A320', A321: 'A321', A359: 'A350-900', B738: '737-800', B38M: '737 MAX 8', B77W: '777-300ER' };
+const HANGAR_TYPES = { A319: 'Airbus A319', A320: 'Airbus A320', A321: 'Airbus A321', A359: 'Airbus A350-900', B738: 'Boeing 737-800', B38M: 'Boeing 737 MAX 8', B77W: 'Boeing 777-300ER' };
 const LONG_HAUL = ['B77W', 'B772', 'B789', 'A359', 'A332'];
 // Avions de la compagnie et leur livrée : celle choisie par la direction dans le Hangar, sinon la livrée par défaut du catalogue
-const planeTypeOf = (l) => l.type || ((/\b(A3\d\d)\b/.exec(l.aircraft || '') || [])[1]) || (/777-300/.test(l.aircraft || '') ? 'B77W' : 'A320');
+const planeTypeOf = (l) => l.type || (/A350-900|A359/i.test(l.aircraft || '') ? 'A359' : /737\s*MAX\s*8|B38M/i.test(l.aircraft || '') ? 'B38M' : /737-800|B738/i.test(l.aircraft || '') ? 'B738' : ((/\b(A3\d\d)\b/.exec(l.aircraft || '') || [])[1]) || (/777-300/.test(l.aircraft || '') ? 'B77W' : 'A320'));
 function liveryOf(reg) {
   const cat = S.livCat || [], h = hangarState(reg);
   const def = cat.find((l) => l.reg === reg);
@@ -1972,7 +1972,7 @@ function planSimbrief(f) {
 // Max propose des vols au hasard au départ de l'aéroport où se trouve l'avion (règle du hangar).
 S.gen = { cat: null, from: null, seed: 0, res: null, flight: null, msg: '', busy: false, mode: 'vol', day: null, dayRes: null };
 const GEN_CAT = { court: ['Court-courrier', 'moins de 1 500 km'], moyen: ['Moyen-courrier', '1 500 à 4 000 km'], long: ['Long-courrier', 'plus de 4 000 km'] };
-const GEN_CATS = { A320: ['court', 'moyen'], B77W: ['moyen', 'long'], A359: ['long', 'moyen'] };
+const GEN_CATS = { A319: ['court', 'moyen'], A320: ['court', 'moyen'], A321: ['court', 'moyen'], B738: ['court', 'moyen'], B38M: ['court', 'moyen'], B77W: ['moyen', 'long'], A359: ['long', 'moyen'] };
 async function loadPlanning(refresh) {
   if (!S.plan2.company.length) await loadCompanyFleet();
   if (!S.gen.airports) { try { const g = await afv.genGet(); S.gen.flight = g.flight; S.gen.day = g.day; S.gen.known = true; S.gen.airports = g.airports; S.gen.hub = g.hub; S.gen.hubName = g.hubName; } catch (e) { /* rien */ } }
@@ -1996,7 +1996,7 @@ function regCat(p) {
 // Discord : la rotation du jour de chaque avion de la compagnie, refaite par le tracker
 let fleetSent = '';
 function sendFleet() {
-  const list = (S.plan2.company || []).filter(x => x.type !== 'A359').map((x) => { const h = hangarState(x.reg); return { reg: x.reg, type: x.type, cat: regCat(x), from: (h && h.location) || 'LFPG', seed: S.gen.seed || 0 }; }); // même graine que Planning du jour : mêmes rotations
+  const list = (S.plan2.company || []).filter(x => ['A320','B77W'].includes(x.type)).map((x) => { const h = hangarState(x.reg); return { reg: x.reg, type: x.type, cat: regCat(x), from: (h && h.location) || 'LFPG', seed: S.gen.seed || 0 }; }); // même graine que Planning du jour : mêmes rotations
   const k = JSON.stringify(list); if (!list.length || k === fleetSent) return;
   fleetSent = k; afv.genFleet(list).catch(() => { fleetSent = ''; });
 }
@@ -2048,7 +2048,7 @@ function renderPlanning() {
     const state = b && !b.mine ? (b.maint ? '🔧 En maintenance jusqu’à ' + hLocal(b.until) : '✈ Piloté par ' + esc(b.pseudo)) : b && b.mine ? '✈ Réservé pour toi' : st && st.k !== 'ok' ? esc(st.t) : '● Disponible';
     return '<button class="gen-plane' + (cur && cur.reg === p.reg ? ' on' : '') + '" data-genreg="' + esc(p.reg) + '" aria-pressed="' + !!(cur && cur.reg === p.reg) + '">' +
       (p.image ? '<span class="img" style="background-image:url(\'' + esc(p.image) + '\')"></span>' : '') +
-      '<span class="bd"><b>' + esc(p.reg) + '</b><span>' + esc(({ A320: 'Airbus A320', B77W: 'Boeing 777-300ER', A359: 'Airbus A350-900' }[p.type] || p.label || p.type)) + (p.name ? ' · ' + esc(p.name.replace(/^Les Ailes Tricolores\s*[–-]\s*/, 'livrée ')) : '') + '</span><span class="muted small">📍 ' + esc(h ? h.location : '—') + ' · ' + state + '</span></span></button>';
+      '<span class="bd"><b>' + esc(p.reg) + '</b><span>' + esc((HANGAR_TYPES[p.type] || p.label || p.type)) + (p.name ? ' · ' + esc(p.name.replace(/^Les Ailes Tricolores\s*[–-]\s*/, 'livrée ')) : '') + '</span><span class="muted small">📍 ' + esc(h ? h.location : '—') + ' · ' + state + '</span></span></button>';
   }).join('') : '<div class="muted">Chargement de la flotte…</div>';
   const cats = GEN_CATS[cur && cur.type] || ['court', 'moyen'];
   $('genCats').innerHTML = ['court', 'moyen', 'long'].map((c) => {
@@ -2751,7 +2751,7 @@ function renderLiveries() {
     if (S.hg.admin && l.perso && !busy) acts += '<button class="btn small ' + (sharedTwin ? 'ghost' : 'red') + '" data-livshare="' + esc(l.id) + '">' + (sharedTwin ? 'Renvoyer aux pilotes' : 'Partager avec les pilotes') + '</button>';
     if (S.hg.admin && l.shared && !busy) acts += '<button class="btn small ghost" data-livunshare="' + esc(l.id) + '">Retirer pour tous</button>';
     if (l.perso && !busy) {
-      acts += '<label class="small muted">Avion : <select data-livtype="' + esc(l.id) + '">' + [['A320', 'Airbus A320'], ['B77W', 'Boeing 777-300ER'], ['AUTRE', 'Autre avion']].map(([k, n]) => '<option value="' + k + '"' + (l.type === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>' +
+      acts += '<label class="small muted">Avion : <select data-livtype="' + esc(l.id) + '">' + [...Object.entries(HANGAR_TYPES), ['AUTRE', 'Autre avion']].map(([k, n]) => '<option value="' + k + '"' + (l.type === k ? ' selected' : '') + '>' + n + '</option>').join('') + '</select></label>' +
         '';
     }
     // supprimer une livrée : réservé à la direction (l'admin du tracker)
@@ -3058,7 +3058,7 @@ function renderHangar() {
       const cur = liveryOf(sel.reg), opts = (S.livCat || []).filter((l) => planeTypeOf(l) === sel.type && (!l.deleted || (cur && cur.id === l.id)));
       return opts.length ? '<span style="width:12px"></span><select id="hgLivery" aria-label="Livrée de ' + esc(sel.reg) + '">' + opts.map((l) => '<option value="' + esc(l.id) + '"' + (cur && cur.id === l.id ? ' selected' : '') + '>' + esc(l.name.replace(/^Les Ailes Tricolores\s*[–-]\s*/, 'Livrée ')) + (l.perso ? ' (perso)' : l.version ? ' (v' + esc(l.version) + ')' : '') + '</option>').join('') + '</select><button data-hgadm="livery">Changer la livrée</button>' : '';
     })() +
-    '<span style="width:12px"></span><input id="hgAddReg" maxlength="10" placeholder="F-HL.." aria-label="Immatriculation du nouvel avion"><select id="hgAddType" aria-label="Type du nouvel avion"><option value="A320">A320</option><option value="B77W">777-300ER</option><option value="A359">A350-900</option></select><button data-hgadm="add">+ Ajouter un avion</button>' +
+    '<span style="width:12px"></span><input id="hgAddReg" maxlength="10" placeholder="F-HL.." aria-label="Immatriculation du nouvel avion"><select id="hgAddType" aria-label="Type du nouvel avion">' + Object.entries(TYPE_LABEL).map(([k,n])=>'<option value="'+esc(k)+'"'+(k==='A320'?' selected':'')+'>'+esc(n)+'</option>').join('') + '</select><button data-hgadm="add">+ Ajouter un avion</button>' +
     (S.hg.msg ? '<span class="msg">' + esc(S.hg.msg) + '</span>' : '');
   tickHangar();
 }
