@@ -10,7 +10,7 @@ function sceneDepartureRoute(data,plan,assigned,ap,own) {
       !match(plan?.callsign,data.callsign)||!match(assigned.callsign,data.callsign)||!match(plan?.origin?.icao,data.origin)||
       !match(plan?.destination?.icao,data.dest)||!match(ap?.icao,data.origin)||!Number.isFinite(plan.generatedAt)||
       plan.generatedAt<=0||data.generatedAt!==plan.generatedAt||!match(assigned.rwy,data.rwy)||!/^\d{2}[LRC]?$/.test(data.rwy)||
-      data.holdingConfirmed!==true||!point(data.threshold)||!Array.isArray(data.points)||data.points.length<2||data.points.length>500||
+      typeof data.holdingConfirmed!=='boolean'||!point(data.threshold)||!Array.isArray(data.points)||data.points.length<2||data.points.length>500||
       !Array.isArray(data.names)||data.names.length!==data.points.length-1||!data.names.every(name)||!Array.isArray(data.via)||!point(own)) return null;
   const center={lat:+ap.lat,lon:+ap.lon};
   if(!point(center)||distM(center,own)>8000||distM(center,data.threshold)>8000||
@@ -29,7 +29,7 @@ function sceneDepartureRoute(data,plan,assigned,ap,own) {
     Array.isArray(w.g)&&w.g.length===2&&w.g.every(p=>Array.isArray(p)&&p.length===2&&point({lat:p[0],lon:p[1]}))):[];
   const lengthM=Math.round(path.slice(1).reduce((sum,p,i)=>sum+distM(path[i],p),0));
   return {ok:true,icao:data.origin,rwy:data.rwy,thr:{...data.threshold,ident:data.rwy},center,ways,source:'msfs',
-    route:{ok:true,path,names:data.names,legs:via,lengthM,end,approx:false},
-    say:'Roulage piste '+data.rwy+' via '+via.join(', ')+' : tracé de la scène MSFS, jusqu’au point d’arrêt.'};
+    route:{ok:true,path,names:data.names,legs:via,lengthM,end,approx:!data.holdingConfirmed,holdingConfirmed:data.holdingConfirmed},
+    say:'Roulage piste '+data.rwy+' via '+via.join(', ')+(data.holdingConfirmed?' : tracé de la scène MSFS, jusqu’au point d’arrêt.':' : voies de la scène MSFS, point d’arrêt non confirmé. Suis la clairance et le marquage.')};
 }
 module.exports={sceneDepartureRoute};
