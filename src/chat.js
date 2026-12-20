@@ -270,7 +270,7 @@ class Chat extends EventEmitter {
       if (r.error) throw r.error;
       return { ok: true, list: (r.data || []).map((l) => ({
         id: l.id, name: l.name, type: l.type, creator: l.creator, folder: l.folder, version: l.version, size: Number(l.size), shared: true, sharedBy: l.shared_by,
-        aircraft: l.type === 'B77W' ? 'Boeing 777-300ER' : l.type === 'A320' ? 'Airbus A320' : 'Avion',
+        aircraft: ({A319:'Airbus A319',A320:'Airbus A320',A321:'Airbus A321',A359:'Airbus A350-900',B738:'Boeing 737-800',B38M:'Boeing 737 MAX 8',B77W:'Boeing 777-300ER'}[l.type] || 'Avion'),
         description: 'Livrée partagée par la direction' + (l.creator ? ' · auteur : ' + l.creator : '') + '.',
         image: l.image ? this.liveryFileUrl(l.id, 'apercu') + '?v=' + encodeURIComponent(l.version) : '',
         parts: Array.from({ length: l.parts }, (_, i) => this.liveryFileUrl(l.id, 'part-' + String(i).padStart(3, '0')))
