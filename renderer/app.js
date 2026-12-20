@@ -3373,7 +3373,7 @@ function taxiMarkup(d, vb, widthPx, opts) {
     const [x,y] = P(r.end.lat,r.end.lon).map(Number);
     const parking = d.park?.ref || d.atc?.stand || 'Parking';
     const name = d.toPark ? (r.sceneStand && r.standLinked ? parking : 'Accès · ' + parking) :
-      (d.atc?.holding || (r.holding === 'point d’arrêt' ? '' : r.holding) || 'Arrêt') + ' · ' + (d.rwy || 'piste');
+      (r.approx ? 'Point indicatif' : d.atc?.holding || (r.holding === 'point d’arrêt' ? '' : r.holding) || 'Arrêt') + ' · ' + (d.rwy || 'piste');
     taxiLabel(name, x, y - fs * 1.6, 'target');
   }
   if (r?.names) {
@@ -3395,12 +3395,17 @@ function taxiMarkup(d, vb, widthPx, opts) {
     const m = w.g[Math.floor((w.g.length - 1) / 2)], [x,y] = P(m[0],m[1]).map(Number);
     if (taxiLabel(w.ref, x, y, 'runway')) seen.add(w.ref);
   }
-  if (r) {
-    const [ex, ey] = P(r.end.lat, r.end.lon); h += '<rect x="' + (+ex - fs * 0.6) + '" y="' + (+ey - fs * 0.6) + '" width="' + (fs * 1.2) + '" height="' + (fs * 1.2) + '" fill="#E0A800" stroke="#0A1E4A" stroke-width="' + (px) + '" transform="rotate(45 ' + ex + ' ' + ey + ')"/>';
+  if (r?.end) {
+    const [ex, ey] = P(r.end.lat, r.end.lon), tr='translate('+ex+' '+ey+')';
+    // Comme l'avion et les étiquettes, le repère garde sa taille écran
+    // lorsque la fenêtre passe de la vue d'ensemble au suivi de l'avion.
+    const side=px*9;
+    h += '<g class="lb taxi-end" data-t="'+tr+'" transform="'+tr+'"><rect x="'+(-side/2)+'" y="'+(-side/2)+'" width="'+side+'" height="'+side+
+      '" fill="'+(exact?'#E0A800':'#fff')+'" stroke="'+(exact?'#0A1E4A':'#9A580B')+'" stroke-width="'+(px*1.5)+'" transform="rotate(45)"/></g>';
   }
   if (r?.sceneStand && !r.standLinked && Number.isFinite(d.park?.lat) && Number.isFinite(d.park?.lon)) {
-    const [ex, ey] = P(d.park.lat, d.park.lon).map(Number);
-    h += '<circle cx="' + ex + '" cy="' + ey + '" r="' + (fs * 0.6) + '" fill="#fff" stroke="#253E59" stroke-width="' + px + '"/>';
+    const [ex, ey] = P(d.park.lat, d.park.lon).map(Number), tr='translate('+ex+' '+ey+')';
+    h += '<g class="lb taxi-end" data-t="'+tr+'" transform="'+tr+'"><circle r="' + (px*5) + '" fill="#fff" stroke="#253E59" stroke-width="' + px + '"/></g>';
     taxiLabel(d.park.ref + ' · scène', ex, ey + fs * 1.6, 'target');
   }
   // La position du pilote provient de la télémétrie, y compris avant le suivi du vol.
