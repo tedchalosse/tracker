@@ -8,7 +8,10 @@ const zlib = require('zlib');
 const { pathToFileURL } = require('url');
 
 const slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'livree';
-const typeFrom = (txt) => (/777|B77W|B773/i.test(txt) ? 'B77W' : /A20N|A320|A319|A321|A32\d/i.test(txt) ? 'A320' : '');
+const MODEL_LABEL = { A319:'Airbus A319', A320:'Airbus A320', A321:'Airbus A321', A359:'Airbus A350-900', B738:'Boeing 737-800', B38M:'Boeing 737 MAX 8', B77W:'Boeing 777-300ER' };
+const typeFrom = (txt) => (/777|B77W|B773/i.test(txt) ? 'B77W' : /A359|A350[\s_-]*900/i.test(txt) ? 'A359' :
+  /B38M|737[\s_-]*MAX[\s_-]*8|737[\s_-]*8MAX/i.test(txt) ? 'B38M' : /B738|737[\s_-]*800/i.test(txt) ? 'B738' :
+  /A319/i.test(txt) ? 'A319' : /A321/i.test(txt) ? 'A321' : /A20N|A320|A32\d/i.test(txt) ? 'A320' : '');
 
 function readZipFile(zipFile, entry, readEntries) {
   const fd = fs.openSync(zipFile, 'r');
@@ -102,7 +105,7 @@ class Perso {
     return this.load().map((l) => Object.assign({}, l, {
       perso: true, url: null,
       image: l.imageFile && fs.existsSync(path.join(this.dir, l.imageFile)) ? pathToFileURL(path.join(this.dir, l.imageFile)).href : '',
-      aircraft: l.aircraft || (l.type === 'B77W' ? 'Boeing 777-300ER' : l.type === 'A320' ? 'Airbus A320' : 'Avion'),
+      aircraft: l.aircraft || (MODEL_LABEL[l.type] || 'Avion'),
       description: 'Livrée perso ajoutée depuis ton PC' + (l.creator ? ' · auteur : ' + l.creator : '') + '.'
     }));
   }
@@ -131,7 +134,7 @@ class Perso {
   }
   setType(id, type) {
     const list = this.load(); const l = list.find((x) => x.id === id);
-    if (!l || !['A320', 'B77W', 'AUTRE'].includes(type)) return false;
+    if (!l || !(Object.hasOwn(MODEL_LABEL,type) || type === 'AUTRE')) return false;
     l.type = type; this.save(list); return true;
   }
   forget(id) {
