@@ -951,7 +951,7 @@ app.whenReady().then(() => {
   const CAT_NAME = { court: 'Court-courrier', moyen: 'Moyen-courrier', long: 'Long-courrier' };
   const shown = (_o, r) => r;
   handlePilot('gen:fleet', (_e, list) => {
-    const ok = (x) => x && /^[A-Z0-9-]{3,10}$/.test(String(x.reg || '')) && CAT_NAME[x.cat] && /^[A-Z0-9]{3,4}$/.test(String(x.from || ''));
+    const ok = (x) => x && ['A320','B77W'].includes(x.type) && /^[A-Z0-9-]{3,10}$/.test(String(x.reg || '')) && CAT_NAME[x.cat] && /^[A-Z0-9]{3,4}$/.test(String(x.from || ''));
     store.genFleet = (Array.isArray(list) ? list : []).filter(ok).slice(0, 12).map((x) => ({ reg: x.reg, type: String(x.type || 'A320').slice(0, 6), cat: x.cat, from: x.from, seed: Number.isInteger(x.seed) ? x.seed : 0 }));
     saveStore(); regenShown(); return true;
   });
@@ -1006,7 +1006,7 @@ app.whenReady().then(() => {
   function discordDayList() {
     if (store.settings.discordFlights === false) return { list: [], label: '' };
     const mine = Array.isArray(store.genDay) ? store.genDay.filter((f) => !f.doneAt) : store.genFlight && !store.genFlight.doneAt ? [store.genFlight] : [];
-    if (mine.some(f => f.type === 'A359')) return { list: [], label: '' }; // planning A350 de test : pas d’annonce Discord
+    if (mine.some(f => f.type && !['A320','B77W'].includes(f.type))) return { list: [], label: '' }; // planning A350 de test : pas d’annonce Discord
     const myReg = mine.length ? mine[0].reg || '' : '';
     const myCat = CAT_NAME[(mine[0] || {}).cat] ? ' · ' + CAT_NAME[mine[0].cat] : '';
     if (genShown && genShown.flights.length) {
@@ -1024,7 +1024,7 @@ app.whenReady().then(() => {
     clearTimeout(dayTimer);
     dayTimer = setTimeout(async () => {
       if (store.settings.chat === false) return;
-      if ((store.genFlight || {}).type === 'A359' || (store.genDay || []).some(f => f.type === 'A359')) return;
+      if ([store.genFlight, ...(store.genDay || [])].some(f => f?.type && !['A320','B77W'].includes(f.type))) return;
       const d = discordDayList();
       const key = JSON.stringify([d.label, d.list.map((f) => [f.number, f.from, f.to, f.depEst, f.reg, f.grp])]);
       if (key === daySent) return; // rien n'a changé : pas de nouveau message
