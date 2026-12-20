@@ -10,7 +10,8 @@ const data={app:'ATC',schema:1,source:'msfs',callsign:plan.callsign,origin:'LFPG
   via:assigned.via.map(twy=>({twy})),ways:[]};
 const run=(d=data,a=assigned)=>sceneDepartureRoute(d,plan,a,ap,points[0]);
 const out=run();assert.equal(out.source,'msfs');assert.equal(out.route.approx,false);assert.deepEqual(out.route.path,points);
-assert.equal(run({...data,holdingConfirmed:false}),null);
+const indicative=run({...data,holdingConfirmed:false});assert.equal(indicative.source,'msfs');assert.equal(indicative.route.approx,true);assert.equal(indicative.route.holdingConfirmed,false);assert.deepEqual(indicative.route.path,points);
+assert.equal(run({...data,holdingConfirmed:undefined}),null);
 assert.equal(run({...data,generatedAt:43}),null);
 assert.equal(run({...data,rwy:'26L'}),null);
 assert.equal(run({...data,names:['G4','G','TL1','R'] }),null);
