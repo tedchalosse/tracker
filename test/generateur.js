@@ -74,3 +74,14 @@ assert.strictEqual(g.day({ type: 'A359', from: 'TEST', now, airports: small350 }
 assert.strictEqual(g.hubLeg({ hub: 'LFPG', airports: small350 }, 'A359', 'TEST', now), null);
 assert.ok(require('../src/data/livrees.json').livrees.some(l => l.reg === 'F-ATRI' && l.type === 'A359'));
 console.log('Planning A350-900 F-ATRI : modèle, numérotation, horaires et rotation réservables OK');
+
+for (const type of ['A319','A321','B738','B38M']) {
+  for (const cat of ['court','moyen']) {
+    const r=g.generate({type,cat,from:'LFPG',now});
+    assert.equal(r.type,type); assert.equal(r.cat,cat); assert.ok(r.flights.length);
+    assert.ok(r.flights.every(f=>f.type===type && f.model===g.TYPES[type].label && f.distKm<4000));
+  }
+  const r=g.day({type,cat:'court',from:'LFPG',now});
+  assert.equal(r.type,type); assert.ok(r.legs.length && r.legs.every(f=>f.type===type));
+}
+console.log('Nouveaux avions : catégories et rotations exactes');
