@@ -1211,8 +1211,8 @@ app.whenReady().then(() => {
       if (opts?.to !== 'park' && opts?.atc?.from === 'atc-lat' && opts.atc.kind === 'dep' && opts.ofp && store.settings.batcSync !== false) {
         const d = await require('./paliers').readTrackerTaxiDeparture();
         const scene = require('./departure-taxi').sceneDepartureRoute(d, opts.ofp, opts.atc, ap, pos);
-        if (scene) return finish('route-départ-scène-msfs', { ...scene, atc: opts.atc,
-          guide: roulageMod.distM(pos, scene.route.path[0]) <= 300 ? guide(scene.route, scene.rwy, opts.atc.holding) : null });
+        if (scene) return finish(scene.route.approx?'route-départ-scène-msfs-indicative':'route-départ-scène-msfs', { ...scene, atc: opts.atc,
+          guide: !scene.route.approx && roulageMod.distM(pos, scene.route.path[0]) <= 300 ? guide(scene.route, scene.rwy, opts.atc.holding) : null });
       }
       const data = await roulage.airport(ap.icao, +ap.lat, +ap.lon);
       if (opts && opts.to === 'park') {
