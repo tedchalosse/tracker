@@ -1856,6 +1856,7 @@ const hm = (min) => min == null ? '—' : Math.floor(min / 60) + ' h ' + String(
 // Avions de la compagnie : un par livrée (catalogue de la rubrique « Livrées »), ex. F-HLAT, A320 « Ruban »
 S.plan2.company = [];
 const TYPE_LABEL = { A320: 'A320', B77W: '777-300ER', A359: 'A350-900' };
+const HANGAR_TYPES = { A320: 'Airbus A320', B77W: 'Boeing 777-300ER', A359: 'Airbus A350-900' };
 const LONG_HAUL = ['B77W', 'B772', 'B789', 'A359', 'A332'];
 // Avions de la compagnie et leur livrée : celle choisie par la direction dans le Hangar, sinon la livrée par défaut du catalogue
 const planeTypeOf = (l) => l.type || ((/\b(A3\d\d)\b/.exec(l.aircraft || '') || [])[1]) || (/777-300/.test(l.aircraft || '') ? 'B77W' : 'A320');
@@ -1863,14 +1864,17 @@ function liveryOf(reg) {
   const cat = S.livCat || [], h = hangarState(reg);
   const def = cat.find((l) => l.reg === reg);
   const chosen = h && h.livery ? cat.find((l) => l.id === h.livery) : null;
-  return chosen && (!def || planeTypeOf(chosen) === planeTypeOf(def)) ? chosen : def || null;
+  const expected = h?.type || (def && planeTypeOf(def));
+  return chosen && (!expected || planeTypeOf(chosen) === expected) ? chosen : def && (!expected || planeTypeOf(def) === expected) ? def : null;
 }
 function buildCompany() {
-  const regs = [...new Set((S.livCat || []).filter((l) => l.reg).map((l) => l.reg))];
+  const manual = (S.hg?.fleet || []).filter(a => a.reg && Object.hasOwn(HANGAR_TYPES,a.type));
+  const regs = [...new Set([...(S.livCat || []).filter(l => l.reg).map(l => l.reg), ...manual.map(a => a.reg)])];
   S.plan2.company = regs.map((reg) => {
-    const l = liveryOf(reg), type = planeTypeOf(l);
-    return { reg, type, label: TYPE_LABEL[type] || type, long: LONG_HAUL.includes(type), image: l.image || '', name: l.name, liveryId: l.id, aircraft: l.aircraft || '', engine: l.engine || '', installed: !!l.installed };
-  }).sort((a, b) => a.long - b.long || a.reg.localeCompare(b.reg));
+    const h = hangarState(reg), l = liveryOf(reg), type = h?.type || (l && planeTypeOf(l));
+    if (!type) return null;
+    return { reg, type, label: TYPE_LABEL[type] || type, long: LONG_HAUL.includes(type), image: l?.image || '', name: l?.name || '', liveryId: l?.id || '', aircraft: l?.aircraft || h?.label || HANGAR_TYPES[type] || '', engine: l?.engine || h?.engine || '', installed: !!l?.installed };
+  }).filter(Boolean).sort((a, b) => a.long - b.long || a.reg.localeCompare(b.reg));
 }
 async function loadCompanyFleet() {
   try {
@@ -2983,7 +2987,7 @@ async function loadHangar(force) {
     else S.hg.error = (r && r.error) || 'Serveur injoignable.';
   } catch (e) { S.hg.error = 'Serveur injoignable.'; }
   if (S.hg.bookings.length || !S.hg.error) S.plan2.book.list = S.hg.bookings.length ? S.hg.bookings : S.plan2.book.list;
-  if (S.livCat) buildCompany(); // la livrée choisie par la direction
+  buildCompany(); // avions ajoutés au hangar, même sans livrée, et choix de la direction
   renderHangar();
   if ($('tab-livrees') && $('tab-livrees').classList.contains('on')) renderLiveries();
   if ($('tab-planning').classList.contains('on')) renderPlanning();
@@ -3054,7 +3058,7 @@ function renderHangar() {
       const cur = liveryOf(sel.reg), opts = (S.livCat || []).filter((l) => planeTypeOf(l) === sel.type && (!l.deleted || (cur && cur.id === l.id)));
       return opts.length ? '<span style="width:12px"></span><select id="hgLivery" aria-label="Livrée de ' + esc(sel.reg) + '">' + opts.map((l) => '<option value="' + esc(l.id) + '"' + (cur && cur.id === l.id ? ' selected' : '') + '>' + esc(l.name.replace(/^Les Ailes Tricolores\s*[–-]\s*/, 'Livrée ')) + (l.perso ? ' (perso)' : l.version ? ' (v' + esc(l.version) + ')' : '') + '</option>').join('') + '</select><button data-hgadm="livery">Changer la livrée</button>' : '';
     })() +
-    '<span style="width:12px"></span><input id="hgAddReg" maxlength="10" placeholder="F-HL.." aria-label="Immatriculation du nouvel avion"><select id="hgAddType" aria-label="Type du nouvel avion"><option value="A320">A320</option><option value="B77W">777-300ER</option></select><button data-hgadm="add">+ Ajouter un avion</button>' +
+    '<span style="width:12px"></span><input id="hgAddReg" maxlength="10" placeholder="F-HL.." aria-label="Immatriculation du nouvel avion"><select id="hgAddType" aria-label="Type du nouvel avion"><option value="A320">A320</option><option value="B77W">777-300ER</option><option value="A359">A350-900</option></select><button data-hgadm="add">+ Ajouter un avion</button>' +
     (S.hg.msg ? '<span class="msg">' + esc(S.hg.msg) + '</span>' : '');
   tickHangar();
 }
@@ -3079,7 +3083,7 @@ document.addEventListener('click', async (e) => {
     let reg = S.hg.sel, val = null, type = null;
     if (act === 'livery') val = $('hgLivery').value;
     if (act === 'move') { val = ($('hgMove').value || '').trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(val)) { S.hg.msg = 'Indique un code OACI de 4 lettres.'; renderHangar(); return; } }
-    if (act === 'add') { reg = ($('hgAddReg').value || '').trim().toUpperCase(); type = $('hgAddType').value; val = type === 'B77W' ? 'Boeing 777-300ER' : 'Airbus A320'; if (!/^[A-Z0-9-]{3,10}$/.test(reg)) { S.hg.msg = 'Immatriculation invalide.'; renderHangar(); return; } }
+    if (act === 'add') { reg = ($('hgAddReg').value || '').trim().toUpperCase(); type = $('hgAddType').value; if (!Object.hasOwn(HANGAR_TYPES,type)) { S.hg.msg = 'Type d’avion invalide.'; renderHangar(); return; } val = HANGAR_TYPES[type]; if (!/^[A-Z0-9-]{3,10}$/.test(reg)) { S.hg.msg = 'Immatriculation invalide.'; renderHangar(); return; } }
     a.disabled = true;
     const r = await afv.hangarAdmin(act, reg, val, type);
     S.hg.msg = r && r.ok ? 'Fait.' : (r && r.error) || 'Échec.';
