@@ -17,7 +17,7 @@ vm.runInContext(src.slice(hs,he),ctx);
 (async()=>{
  ctx.buildCompany();ctx.renderHangar();
  assert.match($('hgDir').innerHTML,/<option value="A359">A350-900<\/option>/);
- assert.match($('hgDir').innerHTML,/<option value="A320">A320<\/option>/);
+ assert.match($('hgDir').innerHTML,/<option value="A320"(?: selected)?>A320<\/option>/);
  assert.match($('hgDir').innerHTML,/<option value="B77W">777-300ER<\/option>/);
  const button={dataset:{hgadm:'add'}};
  const hit={target:{closest:q=>q==='[data-hgadm]'?button:null}};
@@ -33,8 +33,15 @@ vm.runInContext(src.slice(hs,he),ctx);
  assert.equal(S.plan2.company.find(p=>p.reg==='F-ATZZ').installed,false);
  S.hg.fleet.find(p=>p.reg==='F-ATZZ').livery='a350-other';ctx.buildCompany();
  assert.equal(S.plan2.company.find(p=>p.reg==='F-ATZZ').liveryId,'a350-other');
+ for (const [type,label,short,reg] of [['A319','Airbus A319','A319','F-A319'],['A321','Airbus A321','A321','F-A321'],['B738','Boeing 737-800','737-800','F-B738'],['B38M','Boeing 737 MAX 8','737 MAX 8','F-B38M']]) {
+   ctx.renderHangar(); assert.ok($('hgDir').innerHTML.includes('<option value="'+type+'">'+short+'</option>'));
+   $('hgAddReg').value=reg;$('hgAddType').value=type;await handlers[0](hit);
+   assert.deepEqual(calls.at(-1),['add',reg,label,type]);
+   assert.equal(S.plan2.company.find(p=>p.reg===reg).type,type);
+   assert.equal(S.plan2.company.find(p=>p.reg===reg).aircraft,label);
+ }
  $('hgAddReg').value='F-WRNG';$('hgAddType').value='UNKNOWN';await handlers[0](hit);
- assert.equal(calls.length,2);
+ assert.equal(calls.length,6);
  S.hg.admin=false;ctx.renderHangar();assert.equal($('hgDir').hidden,true);
- console.log('Hangar : A350-900 A359, administration, catalogue et planning OK (IPC simulé)');
+ console.log('Hangar : A350, A319, A321, 737-800, MAX 8, administration, catalogue et planning OK (IPC simulé)');
 })().catch(err=>{console.error(err);process.exitCode=1;});
