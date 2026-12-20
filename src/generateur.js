@@ -5,7 +5,12 @@ const lat = require('./lat');
 const H = require('./horaires');
 
 // ce que chaque avion de la compagnie peut faire (pas de 777 sur un Paris-Lyon, pas d'A320 sur un Paris-Tokyo)
+// Nouveaux monocouloirs : enveloppe de planification prudente pour MSFS, pas une autonomie certifiée.
 const TYPES = {
+  A319: { label: 'Airbus A319', cats: ['court', 'moyen'], maxKm: 4000, kmh: 780, taxi: 25 },
+  A321: { label: 'Airbus A321', cats: ['court', 'moyen'], maxKm: 4000, kmh: 780, taxi: 25 },
+  B738: { label: 'Boeing 737-800', cats: ['court', 'moyen'], maxKm: 4000, kmh: 780, taxi: 25 },
+  B38M: { label: 'Boeing 737 MAX 8', cats: ['court', 'moyen'], maxKm: 4000, kmh: 780, taxi: 25 },
   A320: { label: 'Airbus A320', cats: ['court', 'moyen'], maxKm: 5200, kmh: 780, taxi: 25 },
   A359: { label: 'Airbus A350-900', cats: ['long', 'moyen'], maxKm: 13700, kmh: 885, taxi: 35, wide: true },
   B77W: { label: 'Boeing 777-300ER', cats: ['moyen', 'long'], maxKm: 13500, kmh: 880, taxi: 35, wide: true }
@@ -103,7 +108,7 @@ function hubLeg(opts, type, from, t, used) {
   if (!hub || hub === from || !A || !B) return null;
   const spec = TYPES[type] || TYPES.A320;
   const d = lat.km(A, B);
-  if (d > spec.maxKm || (type === 'A359' && (!WIDE.has(from) || !WIDE.has(hub) || !spec.cats.includes(catOf(d))))) return null;
+  if (d > spec.maxKm || (['A319','A321','B738','B38M'].includes(type) && !spec.cats.includes(catOf(d))) || (type === 'A359' && (!WIDE.has(from) || !WIDE.has(hub) || !spec.cats.includes(catOf(d))))) return null;
   const cat = catOf(d);
   const prog = (opts.program || []).find((f) => f.from === from && f.to === hub);
   const block = prog && prog.block ? prog.block : blockMin(d, type);
