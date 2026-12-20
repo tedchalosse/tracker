@@ -18,6 +18,7 @@ afv.on('brief:data', (d) => {
   }
 });
 $('listen').addEventListener('click', () => act({ type: 'listen' }));
+$('minimize').addEventListener('click', () => act({ type: 'minimize' }));
 $('close').addEventListener('click', () => act({ type: 'close' }));
 $('op').addEventListener('input', (e) => act({ type: 'opacity', v: +e.target.value / 100 }));
 act({ type: 'ready' });

@@ -819,7 +819,7 @@ app.whenReady().then(() => {
   function openBrief(kind) {
     kind = detKind(kind);
     const cur = detWins[kind];
-    if (cur && !cur.isDestroyed()) { cur.showInactive(); return; }
+    if (cur && !cur.isDestroyed()) { if (cur.isMinimized()) cur.restore(); cur.showInactive(); return; }
     const { screen } = require('electron');
     const posKey = kind === 'vol' ? 'volPos' : 'briefPos';
     const wa = screen.getPrimaryDisplay().workArea, p = store.settings[posKey] || {};
@@ -827,7 +827,7 @@ app.whenReady().then(() => {
     const w = Math.max(280, Math.min(900, p.w || (kind === 'vol' ? 340 : 420))), h = Math.max(200, Math.min(1400, p.h || (kind === 'vol' ? 420 : 640)));
     const win = new BrowserWindow({
       width: w, height: h, x: inside ? p.x : wa.x + 16, y: inside ? p.y : wa.y + 80, minWidth: 260, minHeight: 180,
-      frame: false, resizable: true, alwaysOnTop: true, show: false, skipTaskbar: false, title: kind === 'vol' ? 'Tracker de vol' : 'Briefing de Max',
+      frame: false, resizable: true, minimizable: true, alwaysOnTop: true, show: false, skipTaskbar: false, title: kind === 'vol' ? 'Tracker de vol' : 'Briefing de Max',
       icon: path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
       webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false }
     });
@@ -837,7 +837,7 @@ app.whenReady().then(() => {
     win.loadFile(path.join(__dirname, '..', 'renderer', 'brief.html'), { query: { kind } });
     win.once('ready-to-show', () => { if (!win.isDestroyed()) win.showInactive(); }); // ne vole pas le focus au simulateur
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    const savePos = () => { if (!win.isDestroyed()) { const b = win.getBounds(); store.settings[posKey] = { x: b.x, y: b.y, w: b.width, h: b.height }; saveStore(); } };
+    const savePos = () => { if (!win.isDestroyed() && !win.isMinimized()) { const b = win.getBounds(); store.settings[posKey] = { x: b.x, y: b.y, w: b.width, h: b.height }; saveStore(); } };
     win.on('moved', savePos); win.on('resized', savePos);
     win.on('closed', () => { detWins[kind] = null; send('brief:closed', kind); });
   }
@@ -853,6 +853,7 @@ app.whenReady().then(() => {
     const kind = detKind(a.kind), win = detWins[kind];
     if (!win || win.isDestroyed()) return;
     if (a.type === 'ready' && detLast[kind]) win.webContents.send('brief:data', detLast[kind]);
+    if (a.type === 'minimize') win.minimize();
     if (a.type === 'close') win.close();
     if (a.type === 'listen' && kind === 'brief') send('brief:listen', true);
     if (a.type === 'opacity') win.setOpacity(Math.max(0.4, Math.min(1, +a.v || 1)));
