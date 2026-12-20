@@ -68,6 +68,8 @@ function makeZip(file, entries) {
   assert.throws(() => perso.add(bad), /manifest\.json/);
   fs.mkdirSync(path.join(tmp, 'vide')); assert.throws(() => perso.add(path.join(tmp, 'vide')), /manifest\.json/);
   assert.strictEqual(typeFrom('Boeing 777-300ER'), 'B77W'); assert.strictEqual(typeFrom('A20N'), 'A320');
+  for(const [text,type] of [['Fenix A319','A319'],['Fenix A321','A321'],['iniBuilds A350-900','A359'],['PMDG 737-800','B738'],['Boeing 737 MAX 8','B38M']]) { assert.strictEqual(typeFrom(text),type); assert.ok(perso.setType(e2.id,type)); }
+  assert.ok(perso.setType(e2.id,'B77W'));
   // 5. partage : un dossier devient un .zip lisible, et une livrée partagée en 3 morceaux se réinstalle telle quelle
   const { zipFolder } = require('../src/livperso');
   const big = Buffer.alloc(300000); for (let i = 0; i < big.length; i++) big[i] = (i * 7919) % 251;
