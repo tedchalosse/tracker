@@ -76,7 +76,8 @@ app.whenReady().then(async () => {
       const t = document.querySelector('.taxi-route-indicative');
       const style = getComputedStyle(t);
       const m = t.getScreenCTM();
-      return { stroke: style.strokeWidth, dash: style.strokeDasharray, effect: style.vectorEffect,
+      const marker=document.querySelector('.taxi-end rect').getBoundingClientRect();
+      return { markerWidth:marker.width,markerHeight:marker.height,stroke: style.strokeWidth, dash: style.strokeDasharray, effect: style.vectorEffect,
         zoom: Math.hypot(m.a,m.b), points: t.getAttribute('points') };
     };
     const suivi=details();
@@ -93,6 +94,8 @@ app.whenReady().then(async () => {
     assert.equal(render.effect,'non-scaling-stroke');
   }
   assert.equal(trace.suivi.points,trace.ensemble.points);
+  assert.ok(trace.suivi.markerWidth<20&&trace.ensemble.markerWidth<20,JSON.stringify(trace));
+  assert.ok(Math.abs(trace.suivi.markerWidth-trace.ensemble.markerWidth)<1,JSON.stringify(trace));
   assert.equal(trace.label,'Tracé indicatif');
   assert.match(trace.caution,/contrôle/);
   assert.equal(trace.turnHidden,true);
