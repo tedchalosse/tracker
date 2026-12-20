@@ -1,4 +1,5 @@
 [
+  {"version":"1.2.2-test.4","date":"2026-12-20","added":[],"fixed":["Repères de fin de roulage à taille écran constante en vue Suivi et Vue d’ensemble.","Trajet MSFS conservé si le point d’arrêt n’est pas confirmé : affichage indicatif, sans guidage vocal ni point d’arrêt inventé."],"removed":[]},
   {"version":"1.2.2-test.3","date":"2026-12-20","added":[],"fixed":["Au départ, Max reprend directement le tracé de la scène MSFS calculé par ATC LAT Test.62, sans reconstruire le trajet sur OpenStreetMap. Vérification du même vol, de la piste, des voies et du point d’arrêt. Sans données confirmées, le tracé reste indicatif."],"removed":[]},
   {"version":"1.2.2-test.2","date":"2026-12-20","added":["Un bouton Réduire dans la barre des tâches du Briefing de Max et du Tracker de vol détachés. La fenêtre et ses données restent ouvertes."],"fixed":[],"removed":[]},
   {"version":"1.2.2-test.1","date":"2026-12-20","added":[],"fixed":["Max annonce la piste utilisée sans ajouter automatiquement « vue sur le trafic réel ». La provenance du choix reste affichée."],"removed":[]},
