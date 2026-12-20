@@ -384,8 +384,8 @@ function askArrRunway(d) {
     chooseArr(plan, d, true).then((A) => { if (A && A.text) { addAlert('Approche', A.text); maxSays(A.text); } });
     return;
   }
-  const why = d.source === 'trafic' ? 'd’après le trafic réel' : d.source === 'vent' ? 'la plus face au vent' : 'en service';
-  const text = 'Piste d’arrivée à ' + pl.destination.icao + ' : la ' + cur + ' est en service (' + why + '), ton plan SimBrief prévoit la ' + plan + (d.planClosed ? ', fermée par NOTAM' : '') + '. Laquelle tu prends ?';
+  const why = d.source === 'vent' ? ' (la plus face au vent)' : '';
+  const text = 'Piste d’arrivée à ' + pl.destination.icao + ' : la ' + cur + ' est en service' + why + ', ton plan SimBrief prévoit la ' + plan + (d.planClosed ? ', fermée par NOTAM' : '') + '. Laquelle tu prends ?';
   maxSays(text);
   setPrompt({ text, yes: 'La ' + cur + ' (en service)', no: 'La ' + plan + ' (SimBrief)', onYes: () => chooseArr(cur, d), onNo: () => chooseArr(plan, d),
     voice: (q) => { const n = q.replace(/\s+/g, ''); return n.includes(cur.toLowerCase()) || /service|conseil|celle que tu/.test(q) ? 'yes' : n.includes(plan.toLowerCase()) || /simbrief|plan/.test(q) ? 'no' : null; } });

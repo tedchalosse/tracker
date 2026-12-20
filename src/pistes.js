@@ -210,7 +210,7 @@ function decide(o) {
 function sentence(d) {
   if (!d || !d.rwy) return '';
   const what = d.kind === 'dep' ? 'Au départ de ' + d.icao : 'À l’arrivée à ' + d.icao;
-  const why = d.source === 'trafic' ? ', vue sur le trafic réel' : d.source === 'sens' ? ' (' + d.detail + ')' : d.source === 'vent' ? ', la plus face au vent' : '';
+  const why = d.source === 'sens' ? ' (' + d.detail + ')' : d.source === 'vent' ? ', la plus face au vent' : '';
   let s = what + ', piste en service ' + d.rwy + why + '.';
   if (d.planClosed) s += ' Attention : la piste ' + d.planRwy + ' de ton plan SimBrief est fermée par NOTAM.';
   else if (d.reversed) s += ' Attention : ton plan SimBrief prévoit la ' + d.planRwy + ', dans l’autre sens. Refais le plan ou change la piste dans le FMS.';

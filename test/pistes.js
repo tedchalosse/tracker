@@ -33,7 +33,11 @@ assert.deepStrictEqual(tr.dep, [{ rwy: '24L', n: 1 }]);
 // trafic contre le plan : piste dans l'autre sens → Max prévient
 let d = P.decide({ icao: 'LEBL', kind: 'arr', ends, closed: [], traffic: tr, metar: 'LEBL 211200Z 06008KT', planRwy: '06R' });
 assert.strictEqual(d.rwy, '24R'); assert.strictEqual(d.source, 'trafic'); assert.ok(d.reversed);
-assert.ok(/24R.*trafic réel.*06R.*autre sens/.test(P.sentence(d)));
+assert.ok(/24R.*06R.*autre sens/.test(P.sentence(d)));
+assert.ok(!/trafic réel/i.test(P.sentence(d)));
+assert.match(d.detail, /24R \(2 avions\)/);
+assert.equal(P.sentence({icao:'LFPG',kind:'dep',rwy:'26R',source:'trafic'}),'Au départ de LFPG, piste en service 26R.');
+assert.equal(P.sentence({icao:'LFPG',kind:'arr',rwy:'26L',source:'trafic'}),'À l’arrivée à LFPG, piste en service 26L.');
 // même sens, piste parallèle : simple vérification
 d = P.decide({ icao: 'LEBL', kind: 'arr', ends, closed: [], traffic: tr, planRwy: '24L' });
 assert.ok(d.differs && !d.reversed);
@@ -70,7 +74,7 @@ assert.deepStrictEqual(ofp.destination.notams.map((n) => n.text), ['RWY 06R/24L 
 
 // Max répond avec la piste en service
 const A = require('../renderer/askmax.js');
-const pistes = { arr: { say: 'À l’arrivée à LEBL, piste en service 24R, vue sur le trafic réel.' }, dep: { say: 'Au départ de LFPG, piste en service 27L, vue sur le trafic réel.' } };
+const pistes = { arr: { say: 'À l’arrivée à LEBL, piste en service 24R.' }, dep: { say: 'Au départ de LFPG, piste en service 27L.' } };
 const plan = { origin: { icao: 'LFPG', name: 'Paris', rwy: '09R' }, destination: { icao: 'LEBL', name: 'Barcelona', rwy: '06R' } };
 assert.ok(/24R/.test(A.answer('quelle piste à l’arrivée', { plan, pistes }).text));
 assert.ok(/27L/.test(A.answer('piste à LFPG', { plan, pistes }).text));
