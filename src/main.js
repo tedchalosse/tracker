@@ -7,6 +7,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } = 
 const { SimLink } = require('./sim');
 const { FlightEngine, PHASES } = require('./flight');
 const recovery = require('./recovery');
+const hangarCompletion = require('./hangar-completion');
 const { advisory } = require('./paliers');
 const { fetchOfp } = require('./simbrief');
 const { DemoFlight, demoPlan } = require('./demo');
@@ -27,6 +28,7 @@ const generateur = require('./generateur');
 // programme de la compagnie connu (serveur ou intégré) pour noter la ponctualité ; journal des vols de la compagnie
 let companyProgram = require('./lat').BUNDLED.flights;
 let onFlightDone = () => {};
+let flightStarting = false;
 let onDayChanged = () => {}; // « Ma journée » a changé : liste Discord mise à jour (branché au démarrage)
 
 const VERSION = require('../package.json').version;
@@ -349,7 +351,7 @@ function restoreFlightState() {
   Object.assign(engine, st.engine, { since: {} });
   flight = { id:st.id, mode:st.mode, plan:st.plan, aircraft:st.aircraft || '', log:st.log || [], missionId:st.missionId || null,
     title:st.title, engine, resumed:true, offset:st.offset, checkpointAt:st.at, discordSent:!!st.discordSent || engine.phase>=2,
-    plannedKey:st.plannedKey || null, companyReg:st.companyReg || '', pilot:st.pilot || store.settings.pilot, pilotMatricule:st.pilotMatricule || matricule, pendingReport:st.pendingReport||null };
+    plannedKey:st.plannedKey || null, companyReg:st.companyReg || '', hangarProof:st.hangarProof||null, hangarExpected:!!st.hangarExpected||!!st.companyReg, pilot:st.pilot || store.settings.pilot, pilotMatricule:st.pilotMatricule || matricule, pendingReport:st.pendingReport||null };
   if(st.gsxStats)Object.assign(gsxWatch.stats,st.gsxStats);
   if (flight.pendingReport || engine.phase===PHASES.length-1) { finishFlight(); return true; }
   flight.recoveryGate = new recovery.Gate({last:engine.last,title:flight.title,plan:flight.plan,expired:st.expired});
@@ -421,7 +423,7 @@ function finishFlight() {
   flight.pendingReport = rep;
   if (!saveFlightState(true)) return;
   recovery.reportFile(reportsDir(),rep);
-  if (rep.mode !== 'demo') onFlightDone(rep);
+  if (rep.mode !== 'demo') onFlightDone(rep, flight, g);
   if (g) {
     store.genFlight = Object.assign({}, g, { doneAt: Date.now() });
     // journée : le vol est coché et le suivant devient le vol en cours
@@ -761,8 +763,7 @@ app.whenReady().then(() => {
   // avions de la compagnie (réservation partagée entre pilotes)
   handlePilot('fleet:bookings', () => { chatProfile(); return chat.aircraftList(); });
   handlePilot('fleet:take', (_e, reg, until) => { chatProfile(); return chat.aircraftTake(String(reg || ''), +until || 0); });
-  handlePilot('hangar:get', () => { chatProfile(); return chat.hangarGet(); });
-  handlePilot('hangar:finish', (_e, o) => { chatProfile(); return chat.finishFlight(o || {}); });
+  handlePilot('hangar:get', async () => { chatProfile(); const r=await chat.hangarGet(); return {...r,localCompletion:hangarCompletion.view(store,pilotAccess.state.matricule)}; });
   handlePilot('hangar:admin', (_e, a, reg, v, t) => { chatProfile(); return chat.hangarAdmin(String(a || ''), String(reg || ''), v, t); });
   handlePilot('fleet:release', (_e, reg, maint) => { chatProfile(); return chat.aircraftRelease(String(reg || ''), +maint || 0); });
   Promise.all([careerData.refresh('missions.json'), careerData.refresh('infos.json')])
@@ -991,11 +992,17 @@ app.whenReady().then(() => {
       }
     } finally { logBusy = false; }
   }
-  onFlightDone = (rep) => {
+  const hangarOutbox=new hangarCompletion.Outbox({store,save:saveStore,chat,matricule:()=>pilotAccess.allowed?pilotAccess.state.matricule:null,
+    notify:x=>{jlog('hangar',x.reg+' : '+x.reason);send('hangar:completion',{reg:x.reg,status:x.status,reason:x.reason,result:x.result||null});}});
+  function flushHangar(){if(!pilotAccess.allowed)return;chatProfile();hangarOutbox.flush().catch(e=>jlog('hangar','Sauvegarde en attente : '+e.message));}
+  onFlightDone = (rep, completed, planned) => {
     recovery.queueReport(store,rep);
+    hangarCompletion.stage(store,rep,completed,planned);
     saveStore();
     setTimeout(flushLog, 3000);
+    setTimeout(flushHangar,100);
   };
+  setInterval(flushHangar,30000);
   setTimeout(flushLog, 20000);
   setInterval(flushLog, 15 * 60 * 1000);
   handlePilot('stats:get', async () => { chatProfile(); flushLog(); return chat.companyStats(); });
@@ -1434,13 +1441,25 @@ app.whenReady().then(() => {
   handlePilot('flight:start', async (_e, o) => {
     if (o && o.mode === 'demo' && !(await adminNow())) return { ok: false, error: 'Le vol de démonstration est réservé à la direction.' };
     if (recoveryBlocked) return {ok:false,error:'Une sauvegarde d’un autre pilote est conservée. Impossible de la remplacer.'};
-    if (flight) return {ok:false,error:'Un vol est déjà actif ou sauvegardé. Termine-le ou annule-le explicitement avant un nouveau départ.'};
+    if (flight||flightStarting) return {ok:false,error:'Un vol est déjà actif ou sauvegardé. Termine-le ou annule-le explicitement avant un nouveau départ.'};
     o = o || {};
-    stopFlight();
     const plan = o.plan || null;
+    const reg=o.mode==='demo'?'':hangarCompletion.candidate(plan,o.aircraft,store.genFlight);
+    const matricule=pilotAccess?.state?.matricule||'';
+    if(reg&&hangarCompletion.waiting(store,reg,matricule)){flushHangar();return {ok:false,error:'Mise à jour du hangar du vol précédent en cours. Réessaie dans quelques instants.'};}
+    let proof=null, expected=!!(reg&&store.genFlight?.reg===reg&&store.genFlight?.from===plan?.origin?.icao&&store.genFlight?.to===plan?.destination?.icao&&!store.genFlight?.doneAt);
+    flightStarting=true;
+    try {
+      if(reg){chatProfile();const p=await Promise.race([chat.hangarCompletionProof(reg),new Promise(resolve=>setTimeout(()=>resolve(null),4000))]);
+        if(hangarCompletion.proofOK(p,reg,plan?.origin?.icao,Date.now())){proof=p;expected=true;}
+        else if(p?.ok && p.kind==='vol')expected=true;
+      }
+      if(!pilotAccess.allowed||pilotAccess.state.matricule!==matricule||flight)return {ok:false,error:'Compte ou vol modifié pendant la préparation.'};
+    } finally { flightStarting=false; }
+    stopFlight();
     flight = {
       id:recovery.id(), mode: o.mode, plan, aircraft: o.aircraft || '', log: [], missionId: o.missionId || null,
-      pilot:store.settings.pilot, pilotMatricule:pilotAccess?.state?.matricule || '', offset:0, plannedKey:store.genFlight?.key || null, companyReg:store.genFlight?.reg || '',
+      pilot:store.settings.pilot, pilotMatricule:pilotAccess?.state?.matricule || '', offset:0, plannedKey:store.genFlight?.key || null, companyReg:expected?reg:'', hangarProof:proof, hangarExpected:expected,
       engine: new FlightEngine({ plan, hardLanding: store.settings.hard1, veryHardLanding: store.settings.hard2 })
     };
     if (o.mode !== 'demo') { saveFlightState(true); try { airportsPrefetch(plan); } catch (e) { /* rien */ } }
@@ -1699,6 +1718,7 @@ app.whenReady().then(() => {
     running = pilotAccess.allowed;
     if (running) {
       restoreFlightState();
+      flushHangar();
       createWindow(!startedOnce && process.argv.includes('--cache') && !accessWindow);
       startedOnce = true;
       accessWindow?.close();

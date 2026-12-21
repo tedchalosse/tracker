@@ -1147,39 +1147,13 @@ afv.on('flight:event', (e) => {
     addAlert('Hangar', e.reg + ' part en maintenance pour ' + e.days + ' jours.', 'red');
   }
 });
-// Fin du vol : l'avion de la compagnie rentre au hangar (il redevient libre pour les autres pilotes),
-// sauf si un autre vol de « Ma journée » part de l'aéroport d'arrivée : on le garde pour ce vol.
-// Durée de la maintenance après les vols : 30 min + 10 min par heure de vol (3 h au plus)
-const maintMinutes = (flightMin) => Math.min(180, 30 + Math.round((flightMin || 0) / 60 * 10 / 5) * 5);
-async function autoHangar(rep) {
-  try {
-    await loadBookings(true);
-    // Ne jamais comptabiliser un vol précédent sur l'avion réservé pour la rotation suivante.
-    const reg=String(rep?.companyReg || rep?.registration || rep?.aircraft || '').trim().toUpperCase();
-    const b = (S.plan2.book.list || []).find((x) => String(x.reg||'').toUpperCase()===reg && x.mine && !x.maint && x.until > Date.now());
-    if (!b) return;
-    const arr = (rep && rep.to) || (S.plan && S.plan.destination && S.plan.destination.icao);
-    const next = (S.gen.day || []).filter((f) => !f.doneAt && f.from === arr && !(rep && f.from === rep.from && f.to === rep.to));
-    const dur = (m) => m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : m + ' minutes';
-    // carnet de l'avion sur le serveur (heures, usure, aéroport) et, s'il rentre, maintenance
-    const r = await afv.hangarFinish({ reg: b.reg, callsign: rep && rep.callsign, dep: rep && rep.from, arr, minutes: (rep && (rep.flightMinutes || rep.blockMinutes)) || 0, rate: rep && rep.landingRate, keep: next.length > 0 });
-    if (r && r.ok) {
-      await loadBookings(true); loadHangar(true);
-      if (r.kept) { maxSays('Je garde ' + sayPlane(b.reg) + ' pour ton prochain vol, ' + (next[0].number || next[0].callsign) + ' au départ de ' + arr + '.'); return; }
-      const m = r.maintenance || {};
-      maxSays(sayPlane(b.reg, null, true) + ' rentre au hangar de ' + (r.state && r.state.location || arr) + ' : ' + (m.reason || 'maintenance').toLowerCase() + '. Il sera de nouveau disponible dans ' + dur(m.minutes || 30) + '.');
-      return;
-    }
-    // hangar pas encore activé sur le serveur : simple maintenance
-    S.plan2.flown = Object.assign(S.plan2.flown || {}, { [b.reg]: (S.plan2.flown && S.plan2.flown[b.reg] || 0) + (rep && rep.flightMinutes || 60) });
-    if (next.length) { maxSays('Je garde ' + sayPlane(b.reg) + ' pour ton prochain vol, ' + (next[0].number || next[0].callsign) + ' au départ de ' + arr + '.'); return; }
-    const mins = maintMinutes(S.plan2.flown[b.reg]);
-    const rr = await afv.fleetRelease(b.reg, mins);
-    await loadBookings(true);
-    delete S.plan2.flown[b.reg];
-    if (rr && rr.ok) maxSays(sayPlane(b.reg, null, true) + ' rentre au hangar pour la maintenance : il sera de nouveau disponible dans ' + dur(mins) + '.');
-  } catch (e) { /* l'avion se libérera tout seul à l'heure prévue */ }
-}
+// Le hangar est désormais transmis par la file locale du processus principal,
+// même si aucune fenêtre n'est disponible ou qu'une autre rotation commence.
+afv.on('hangar:completion', (x) => {
+  if(!x)return;
+  if(x.status==='done'){loadBookings(true);loadHangar(true);if(!S.flight&&x.result)maxSays(x.result.kept? 'Je garde '+sayPlane(x.reg)+' pour ton prochain vol.':sayPlane(x.reg,null,true)+' rentre au hangar.');}
+  else if(['review','uncertain'].includes(x.status)){addAlert('Hangar '+x.reg,x.reason,'red');loadHangar(true);}
+});
 afv.on('flight:report', (r) => {
   if(r.recoveryId && (S.reports||[]).some(x=>x.recoveryId===r.recoveryId))return;
   S.reports = [r].concat(S.reports || []);
@@ -1189,7 +1163,7 @@ afv.on('flight:report', (r) => {
   flightOver();
   playPhaseAnnouncements(8);
   showReport(r);
-  if (r.mode !== 'demo') {const token=r.recoveryId||r.date;S.lastReportToken=token;setTimeout(()=>{if(S.lastReportToken===token&&!S.flight)autoHangar(r);},6000);}
+  if (r.mode !== 'demo') S.lastReportToken=r.recoveryId||r.date;
   if (r.mode !== 'demo') setTimeout(() => {if(!S.flight&&S.lastReportToken===(r.recoveryId||r.date))offerNextLeg(r);}, 14000); // après le message du hangar
   if (r.mission) maxSays(r.mission.validated ? 'Bravo commandant ! Mission validée, ' + r.mission.points + ' points de plus pour ta carrière.' : 'Mission non validée cette fois. ' + (r.mission.reason || ''));
 });
@@ -3134,6 +3108,7 @@ async function loadHangar(force) {
   S.hg.at = Date.now();
   try {
     const r = await afv.hangarGet();
+    if (r?.localCompletion) S.hg.localCompletion=r.localCompletion;
     if (r && r.ok) Object.assign(S.hg, { fleet: r.fleet || [], log: r.log || [], bookings: r.bookings || [], admin: !!r.admin, error: '' });
     else S.hg.error = (r && r.error) || 'Serveur injoignable.';
   } catch (e) { S.hg.error = 'Serveur injoignable.'; }
@@ -3161,7 +3136,7 @@ function renderHangar() {
   const bd = $('hangarBadge'); if (bd) { bd.hidden = !n; bd.textContent = n; }
   if (!$('tab-hgc').classList.contains('on')) return;
   const F = S.hg.fleet || [];
-  if (S.hg.error && !F.length) { $('hgSub').textContent = S.hg.error; $('hgFleet').innerHTML = '<div class="empty">' + esc(S.hg.error) + '</div>'; $('hgKpis').innerHTML = ''; $('hgHist').innerHTML = ''; $('hgDir').hidden = true; return; }
+  if (S.hg.error && !F.length) { $('hgSub').textContent = S.hg.error; $('hgFleet').innerHTML = '<div class="empty">' + esc(S.hg.error) + '</div>'; $('hgKpis').innerHTML = ''; $('hgHist').innerHTML = (S.hg.localCompletion||[]).map(x=>'<div class="gen-warn">'+esc(x.reg)+' : '+esc(x.reason)+'</div>').join(''); $('hgDir').hidden = true; return; }
   const st = F.map((a) => [a, hgStatus(a)]);
   const cnt = (k) => st.filter(([, x]) => x.k === k).length;
   const mts = st.filter(([, x]) => x.k === 'mt' && x.b).map(([, x]) => x.b.until).sort((x, y) => x - y);
@@ -3192,7 +3167,8 @@ function renderHangar() {
   // historique de l'avion choisi
   const L = (S.hg.log || []).filter((l) => l.reg === S.hg.sel).slice(0, 12);
   const wear = typeof HangarWear !== 'undefined' ? HangarWear.render(hangarState(S.hg.sel), S.hg.log, {admin:S.hg.admin, stale:!!S.hg.error}) : '';
-  $('hgHist').innerHTML = wear + '<div class="row between"><h2>Historique de ' + esc(S.hg.sel || '') + '</h2><span class="sub">vols et maintenances</span></div>' + (L.length ? '<table class="hg-hist"><thead><tr><th>Date</th><th>Événement</th><th>Pilote</th><th class="r">Durée</th><th class="r">État</th></tr></thead><tbody>' +
+  const pending=(S.hg.localCompletion||[]).filter(x=>x.reg===S.hg.sel).map(x=>'<div class="gen-warn">'+esc(x.reason)+' · '+esc(new Date(x.date).toLocaleDateString('fr-FR'))+'</div>').join('');
+  $('hgHist').innerHTML = pending + wear + '<div class="row between"><h2>Historique de ' + esc(S.hg.sel || '') + '</h2><span class="sub">vols et maintenances</span></div>' + (L.length ? '<table class="hg-hist"><thead><tr><th>Date</th><th>Événement</th><th>Pilote</th><th class="r">Durée</th><th class="r">État</th></tr></thead><tbody>' +
     L.map((l) => {
       const ev = l.kind === 'vol' ? '<b>✈ ' + esc(l.callsign || 'Vol') + '</b> ' + esc(l.dep) + ' → ' + esc(l.arr) + (l.rate != null ? ' · atterrissage ' + l.rate + ' ft/min' : '')
         : l.kind === 'maintenance' ? '<b>🔧 Maintenance</b> · ' + esc(l.note) : '<b>Direction</b> · ' + esc(l.note);

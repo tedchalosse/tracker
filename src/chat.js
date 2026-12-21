@@ -170,9 +170,37 @@ class Chat extends EventEmitter {
       return { ok: true, fleet: st.data, log: lg.data, bookings: bk.ok ? bk.list : [], admin: !!(this.me && this.me.admin) };
     } catch (e) { return { ok: false, error: friendlyFleet(e) }; }
   }
+  // Internal proof of the exact booking and the aircraft's pre-flight state.
+  // Read only; the established RPC remains the only write path.
+  async hangarCompletionProof(reg) {
+    try {
+      await this.session(); const owner=this.me.id, key=clean(reg,10).toUpperCase();
+      const [b,s,l]=await Promise.all([
+        this.sb.from('aircraft_bookings').select('reg,user_id,taken_at,until,kind').eq('reg',key).limit(2),
+        this.sb.from('aircraft_state').select('reg,cycles,location,active').eq('reg',key).limit(2),
+        this.sb.from('aircraft_log').select('id').eq('reg',key).order('id',{ascending:false}).limit(1)
+      ]);
+      if(b.error||s.error||l.error)throw b.error||s.error||l.error;
+      const bk=b.data?.length===1?b.data[0]:null, st=s.data?.length===1?s.data[0]:null;
+      if(!bk||bk.user_id!==owner||!st?.active)return {ok:true,reg:key,kind:null};
+      return {ok:true,reg:key,owner,kind:bk.kind,takenAt:bk.taken_at,until:bk.until,cycles:st.cycles,location:st.location,lastLogId:l.data?.[0]?.id||0};
+    } catch(e){return {ok:false,error:friendlyFleet(e)};}
+  }
+  async hangarCompletionLog(o) {
+    try {
+      await this.session(); if(this.me.id!==o.proof?.owner)return {ok:false};
+      const r=await this.sb.from('aircraft_log').select('id,at,reg,user_id,kind,callsign,dep,arr,minutes,rate')
+        .eq('reg',o.reg).eq('user_id',this.me.id).eq('kind','vol').gt('id',o.proof.lastLogId).limit(20);
+      if(r.error)throw r.error;
+      const matching=(r.data||[]).filter(x=>x.callsign===o.callsign&&x.dep===o.dep&&x.arr===o.arr&&x.minutes===o.minutes&&x.rate===o.rate&&
+        Number.isFinite(Date.parse(x.at))&&Date.parse(x.at)>=o.attemptAt-5000&&Date.parse(x.at)<=o.attemptAt+120000);
+      return {ok:true,confirmed:matching.length===1};
+    }catch(e){return {ok:false,error:friendlyFleet(e)};}
+  }
   async finishFlight(o) {
     try {
       await this.session();
+      if(o.proof && this.me.id!==o.proof.owner)return {ok:false,error:'Compte de réservation différent'};
       const r = await this.sb.rpc('finish_flight', { p_reg: clean(o.reg, 10).toUpperCase(), p_callsign: clean(o.callsign, 12), p_dep: clean(o.dep, 4), p_arr: clean(o.arr, 4),
         p_minutes: Math.max(0, Math.round(+o.minutes || 0)), p_rate: Math.round(+o.rate || 0), p_keep: !!o.keep });
       if (r.error) throw r.error;

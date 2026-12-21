@@ -1,14 +1,14 @@
 'use strict';
 const assert=require('node:assert/strict');
 const fs=require('node:fs');const os=require('node:os');const path=require('node:path');const vm=require('node:vm');
-const recovery=require('../src/recovery');const {FlightEngine}=require('../src/flight');const {Chat}=require('../src/chat');
+const H=require('../src/hangar-completion');const recovery=require('../src/recovery');const {FlightEngine}=require('../src/flight');const {Chat}=require('../src/chat');
 const now=Date.now(), time=now/1000;
 const origin={icao:'LFPG',lat:49.01,lon:2.55},destination={icao:'EDDB',lat:52.36,lon:13.5};
 const plan={generatedAt:now-600000,callsign:'LAT123',origin,destination,route:'TEST'};
 const sample=(o={})=>({ title:'Fenix A320',lat:50.5,lon:7.5,alt:32000,agl:30000,gs:450,ias:240,vs:0,onGround:false,engOn:true,fuelKg:10000,time,...o });
 const baseline=sample();const engine=new FlightEngine({plan});engine.phase=4;engine.stats.takeoff=time-3600;engine.stats.blockOff=time-4200;engine.update(baseline,time);
 engine.stats.debrief={previous:{at:time},gates:{}};engine.todPassed=true;
-const flight={id:recovery.id(),mode:'sim',engine,plan,title:baseline.title,aircraft:'F-LATX',pilot:'Ted',pilotMatricule:'LAT123',log:[],offset:0,discordSent:true};
+const flight={id:recovery.id(),mode:'sim',engine,plan,title:baseline.title,aircraft:'F-LATX',pilot:'Ted',pilotMatricule:'LAT123',companyReg:'F-LATX',hangarExpected:true,hangarProof:{ok:true,reg:'F-LATX',owner:'pilot1',kind:'vol',takenAt:new Date(now-7200000).toISOString(),until:new Date(now+7200000).toISOString(),cycles:42,location:'LFPG',lastLogId:100},log:[],offset:0,discordSent:true};
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lat-recovery-'));
 const file=path.join(dir,'vol-en-cours.json');
 const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');const range=(a,b)=>main.slice(main.indexOf(a),main.indexOf(b,main.indexOf(a)+1));
@@ -29,15 +29,15 @@ const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');const r
     live:{update:x=>live.push(x)},taxiGuide:null,taxiGuideTick(){},send:(n,v)=>sent.push([n,v]),jlog(){},gsxWatch:{stats:{},next(){}},
     saveStore(){if(failStore)throw Error('disk mock');},store,pilotAccess:{state:{matricule:'LAT123'}},FlightEngine,recovery,VERSION:'TEST',fs,path,
     dataDir:()=>dir,reportsDir:()=>reports,airportsPrefetch(){},lastResumeSave:0,advisory:async()=>null,ponct:{check:()=>null},companyProgram:[],
-    onFlightDone(rep){recovery.queueReport(store,rep);if(failStore)throw Error('outbox unavailable');},achievements:{compute:()=>[]},allReports:()=>[],careerState:()=>({}),console,setInterval(){},clearInterval(){},setTimeout(){}});
+    onFlightDone(rep,completed,g){recovery.queueReport(store,rep);H.stage(store,rep,completed,g,now);if(failStore)throw Error('outbox unavailable');},achievements:{compute:()=>[]},allReports:()=>[],careerState:()=>({}),console,setInterval(){},clearInterval(){},setTimeout(){}});
   vm.runInContext(range('function setPaused(p','// ---------- vol en cours gardé')+range('const resumeFile =','function onLanding(e)')+range('function finishFlight() {','// ---------- mises à jour automatiques'),ctx);
   assert.equal(ctx.restoreFlightState(),true);assert.equal(ctx.flightPaused,true);
   const h=ctx.flight;ctx.handleTelemetry(sample({title:'Different Aircraft',time:time+300}));assert.equal(h.engine.last.time,time);assert.equal(ctx.flightPaused,true);
   ctx.handleTelemetry(sample({time:time+301}));assert.equal(ctx.flightPaused,true);
   ctx.handleTelemetry(sample({time:time+302}));assert.equal(ctx.flightPaused,false);assert.equal(h.offset,302);assert.equal(h.engine.stats.takeoff,time-3600);assert.deepEqual(h.engine.stats.debrief.gates,{}); assert.equal(h.engine.stats.debrief.previous.at,time); // la nouvelle trame ouvre une nouvelle séquence, aucun repère interpolé dans la coupure
-  h.engine.phase=8;ctx.finishFlight();assert.ok(ctx.flight.pendingReport);assert.equal(store.flightLogQueue.length,1);const pending=ctx.flight.pendingReport;assert.equal(recovery.read(file,Date.now()).pendingReport.recoveryId,pending.recoveryId);
+  h.engine.phase=8;h.engine.stats.landing=time-60;h.engine.stats.blockOn=time;h.engine.stats.landingRate=-130;ctx.finishFlight();assert.ok(ctx.flight.pendingReport);assert.equal(store.flightLogQueue.length,1);assert.equal(store.hangarCompletions.length,1);assert.equal(store.hangarCompletions[0].status,'queued');const pending=ctx.flight.pendingReport;assert.equal(recovery.read(file,Date.now()).pendingReport.recoveryId,pending.recoveryId);
   // Crash after local report write but before queue commit: restart and finalize same identity.
-  ctx.flight=null;failStore=false;assert.equal(ctx.restoreFlightState(),true);assert.equal(ctx.flight,null);assert.equal(store.flightLogQueue.length,1);assert.equal(fs.readdirSync(reports).length,1);assert.equal(sent.filter(x=>x[0]==='flight:report').length,1);
+  ctx.flight=null;failStore=false;assert.equal(ctx.restoreFlightState(),true);assert.equal(ctx.flight,null);assert.equal(store.flightLogQueue.length,1);assert.equal(store.hangarCompletions.length,1);assert.equal(fs.readdirSync(reports).length,1);assert.equal(sent.filter(x=>x[0]==='flight:report').length,1);
   ctx.finishFlight();assert.equal(fs.readdirSync(reports).length,1);
   const newPlan={...plan,generatedAt:plan.generatedAt+1000};assert.notEqual(recovery.ofpIdentity(newPlan),pending.ofpIdentity);assert.equal(recovery.ofpIdentity(plan),pending.ofpIdentity);
   // Simulated server accepted an insert but response was lost. Retry exact own row, no duplicate.
