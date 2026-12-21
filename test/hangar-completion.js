@@ -29,7 +29,7 @@ const create=()=>({genDay:[g,{key:'p2',reg,from:'EDDB',to:'LFPG'}]});
  // Actual integration: checkpoint stores proof, main queues before clearing,
  // renderer lacks any side-effectful finish RPC or delayed autoHangar path.
  const main=fs.readFileSync(require.resolve('../src/main'),'utf8'), ui=fs.readFileSync(require.resolve('../renderer/app'),'utf8');
- assert.ok(main.includes('hangarCompletion.stage(store,rep,completed,planned)'));assert.ok(main.includes('restoreFlightState();\n      flushHangar();'));assert.ok(!ui.includes('afv.hangarFinish('));assert.ok(!ui.includes('autoHangar('));
+ assert.ok(main.includes('hangarCompletion.stage(store,rep,completed,planned)'));assert.match(main,/restoreFlightState\(\);\s+flushHangar\(\);/);assert.ok(!ui.includes('afv.hangarFinish('));assert.ok(!ui.includes('autoHangar('));
  assert.equal(R.snapshot({...flight,id:'x',engine:{},log:[]},now,'test',{}).hangarProof,proof);
  console.log('Hangar : arrivée restaurée sans fenêtre, rotation rapide, réservation exacte, envoi durable et réponse incertaine sans double cycle.');
 })().catch(e=>{console.error(e);process.exitCode=1;});
