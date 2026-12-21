@@ -299,6 +299,19 @@ class Chat extends EventEmitter {
       return { ok: !!r.data };
     } catch (e) { return { ok: false, error: friendlyFleet(e) }; }
   }
+  // Authenticated RPC; no webhook URL, free-text payload or arbitrary pilot id.
+  async discordAchievements(ids,matricule,currentMatricule) {
+    try {
+      await this.session();
+      if(typeof currentMatricule!=='function'||currentMatricule()!==matricule)return {ok:false,error:'Compte pilote modifié'};
+      const p_ids=[...new Set((ids||[]).filter(id=>typeof id==='string'&&/^[a-z0-9-]{1,40}$/.test(id)))].slice(0,40);
+      if(!p_ids.length)return {ok:true,statuses:{}};
+      const r=await this.sb.rpc('discord_achievements',{p_ids,p_matricule:matricule});
+      if(r.error)throw r.error;
+      if(r.data?.error)return {ok:false,error:r.data.error};
+      return {ok:!!r.data?.statuses,statuses:r.data?.statuses||{}};
+    }catch(e){return {ok:false,error:friendlyFleet(e)};}
+  }
   // « Ma journée » du pilote, affichée dans #planning-du-jour sur Discord (liste vide = plus rien à faire)
   async discordDay(list, label) {
     try {

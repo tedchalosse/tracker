@@ -3293,7 +3293,17 @@ S.ach = { list: [], cat: 'tous' };
 async function loadAchievements() {
   try { S.ach.list = await afv.getAchievements(); } catch (e) { S.ach.list = []; }
   renderAchievements();
+  try{renderAchievementDiscord(await afv.achievementDiscord());}catch(e){}
 }
+function renderAchievementDiscord(s){
+  if(!s)return;$('achDiscordOpt').checked=!!s.enabled;$('achDiscordBackfill').disabled=!s.enabled;$('achDiscordRetry').disabled=!s.enabled;
+  const issues=new Set(s.issues||[]),hint=issues.has('no_webhook')?' · salon Discord non configuré':issues.has('uncertain')?' · envoi incertain, demander à la direction':issues.has('evidence')?' · preuve du journal commun attendue':issues.has('service')?' · serveur Discord non configuré ou indisponible':'';
+  $('achDiscordStatus').textContent=s.enabled?s.sent+' succès confirmés sur Discord · '+s.pending+' en attente'+hint:'Désactivé : aucun succès transmis.';
+}
+$('achDiscordOpt').onchange=async()=>{try{renderAchievementDiscord(await afv.achievementDiscordEnable($('achDiscordOpt').checked));}catch(e){$('achDiscordStatus').textContent='Réglage non enregistré.';}};
+$('achDiscordBackfill').onclick=async()=>{if(!window.confirm('Publier tes succès déjà obtenus dans le salon Discord de la compagnie ?'))return;try{renderAchievementDiscord(await afv.achievementDiscordBackfill());}catch(e){$('achDiscordStatus').textContent='Publication non confirmée.';}};
+$('achDiscordRetry').onclick=async()=>{try{renderAchievementDiscord(await afv.achievementDiscordRetry());}catch(e){$('achDiscordStatus').textContent='Vérification indisponible.';}};
+afv.on('ach:discord',renderAchievementDiscord);
 function renderAchievements() {
   const L = S.ach.list, done = L.filter((a) => a.done);
   $('chipAch').hidden = !done.length; $('chipAch').textContent = done.length + '/' + L.length;

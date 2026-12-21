@@ -16,6 +16,10 @@ contextBridge.exposeInMainWorld('afv', {
   listReports: () => ipcRenderer.invoke('reports:list'),
   logbookData: () => ipcRenderer.invoke('logbook:data'),
   getAchievements: () => ipcRenderer.invoke('ach:get'),
+  achievementDiscord: () => ipcRenderer.invoke('ach:discord-state'),
+  achievementDiscordEnable: enabled => ipcRenderer.invoke('ach:discord-enable',enabled),
+  achievementDiscordBackfill: () => ipcRenderer.invoke('ach:discord-backfill'),
+  achievementDiscordRetry: () => ipcRenderer.invoke('ach:discord-retry'),
   logbookPdf: () => ipcRenderer.invoke('logbook:pdf'),
   getStats: () => ipcRenderer.invoke('stats:get'),
   genFlights: (o) => ipcRenderer.invoke('gen:flights', o),
@@ -119,7 +123,7 @@ contextBridge.exposeInMainWorld('afv', {
   trayStatus: (st) => ipcRenderer.send('tray:status', st),
   fileUrl: (p) => pathToFileURL(p).href,
   on: (ch, fn) => {
-    const ok = ['sim:status', 'flight:cancelled', 'flight:tick', 'flight:event', 'flight:report', 'hangar:completion', 'fleet:changed', 'update:status', 'voice:status', 'career:changed', 'infos:changed', 'compact:state', 'compact:data', 'planning:changed', 'tray:go', 'settings:changed', 'chat:status', 'live:list', 'max:data', 'max:action', 'max:state', 'chat:history', 'chat:message', 'chat:removed', 'livrees:job', 'ua:status', 'ach:new', 'gen:changed', 'batc:taxi', 'auto:say', 'flight:paused', 'batc:push', 'scenes:changed', 'gsx:event', 'auto:askAppr', 'batc:clearance', 'auto:askDescent', 'mcdu:offer', 'brief:data', 'brief:closed', 'brief:listen', 'taxi:data', 'taxi:guide', 'atc:traffic'];
+    const ok = ['sim:status', 'flight:cancelled', 'flight:tick', 'flight:event', 'flight:report', 'hangar:completion', 'fleet:changed', 'update:status', 'voice:status', 'career:changed', 'infos:changed', 'compact:state', 'compact:data', 'planning:changed', 'tray:go', 'settings:changed', 'chat:status', 'live:list', 'max:data', 'max:action', 'max:state', 'chat:history', 'chat:message', 'chat:removed', 'livrees:job', 'ua:status', 'ach:new', 'ach:discord', 'gen:changed', 'batc:taxi', 'auto:say', 'flight:paused', 'batc:push', 'scenes:changed', 'gsx:event', 'auto:askAppr', 'batc:clearance', 'auto:askDescent', 'mcdu:offer', 'brief:data', 'brief:closed', 'brief:listen', 'taxi:data', 'taxi:guide', 'atc:traffic'];
     if (ok.includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d));
   }
 });

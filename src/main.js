@@ -21,6 +21,7 @@ const { Liveries } = require('./liveries');
 const ua = require('./ua');
 const CHANGELOG = require('./changelog.json');
 const achievements = require('./achievements');
+const achievementDiscord = require('./achievement-discord');
 const hubs = require('./hub');
 const ponct = require('./ponctualite');
 const carnet = require('./carnet');
@@ -30,6 +31,7 @@ const generateur = require('./generateur');
 let companyProgram = require('./lat').BUNDLED.flights;
 let onFlightDone = () => {};
 let flightStarting = false;
+let onAchievementChanged = () => {};
 let onDayChanged = () => {}; // « Ma journée » a changé : liste Discord mise à jour (branché au démarrage)
 
 const VERSION = require('../package.json').version;
@@ -148,6 +150,11 @@ function myHub() {
   const h = hubs.assign(store.hub, store.settings && store.settings.pilot);
   if (store.hub !== h) { store.hub = h; try { saveStore(); } catch (e) { /* enregistré au prochain changement */ } }
   return h;
+}
+function personalAchievements(){
+  const reports=allReports().filter(r=>r.mode!=='demo'&&logbook.isMine(r,logbookPerson()));
+  const c=career.compute(reports,store.career,missionsList(),Date.now());c.hub=myHub();
+  return achievements.compute(reports,c);
 }
 const careerState = (now) => {
   const c = career.compute(allReports(), store.career, missionsList(), now || Date.now());
@@ -448,10 +455,13 @@ function finishFlight() {
   if (rep.mission) send('career:changed', careerState());
   // succès débloqués par ce vol
   try {
-    const list = achievements.compute(allReports(), careerState());
-    const seen = new Set(store.achSeen || []);
+    const list = personalAchievements();
+    const who=pilotAccess?.state?.matricule||'';
+    store.achSeenByPilot||={};
+    const seen = new Set(store.achSeenByPilot[who]||store.achSeen||[]);
     const fresh = list.filter((a) => a.done && !seen.has(a.id));
-    if (fresh.length) { store.achSeen = list.filter((a) => a.done).map((a) => a.id); saveStore(); send('ach:new', fresh); }
+    if (fresh.length) { store.achSeenByPilot[who] = list.filter((a) => a.done).map((a) => a.id); saveStore(); send('ach:new', fresh); }
+    if(rep.mode!=='demo'&&rep.pilotMatricule===who)onAchievementChanged(list);
   } catch (e) { console.error('succès :', e); }
   } catch(e) { jlog('vol','Rapport conservé pour nouvel essai : '+e.message); }
   finally { if(flight)flight.finishing=false; }
@@ -1006,6 +1016,28 @@ app.whenReady().then(() => {
   setInterval(flushHangar,30000);
   setTimeout(flushLog, 20000);
   setInterval(flushLog, 15 * 60 * 1000);
+  let achBusy=false;
+  const achWho=()=>pilotAccess.allowed?pilotAccess.state.matricule:null;
+  async function flushAchievements(){
+    const who=achWho(),r=achievementDiscord.record(store,who);
+    if(achBusy||!r?.enabled||!r.pending.length||store.settings.chat===false)return achievementDiscord.view(store,who);
+    achBusy=true;
+    try{
+      chatProfile();await flushLog();
+      if(achWho()!==who||!r.enabled)return achievementDiscord.view(store,who);
+      const result=await chat.discordAchievements(r.pending,who,()=>achWho());
+      if(achWho()===who&&result.ok&&achievementDiscord.apply(store,who,result)){saveStore();send('ach:discord',achievementDiscord.view(store,who));}
+      if(!result.ok&&achWho()===who){for(const id of r.pending)if(!['uncertain','pending'].includes(r.statuses[id]))r.statuses[id]='service';saveStore();send('ach:discord',achievementDiscord.view(store,who));jlog('discord','Succès en attente : '+(result.error||'envoi non confirmé'));}
+    }catch(e){jlog('discord','Succès conservés localement : '+e.message);}
+    finally{achBusy=false;}
+    return achievementDiscord.view(store,achWho());
+  }
+  onAchievementChanged=(list)=>{const who=achWho();if(achievementDiscord.observe(store,who,list)){saveStore();setTimeout(flushAchievements,4000);}};
+  setInterval(flushAchievements,60000);
+  handlePilot('ach:discord-state',()=>achievementDiscord.view(store,achWho()));
+  handlePilot('ach:discord-enable',(_e,enabled)=>{const who=achWho();achievementDiscord.enable(store,who,enabled===true,personalAchievements());saveStore();return achievementDiscord.view(store,who);});
+  handlePilot('ach:discord-backfill',async()=>{const who=achWho();if(!achievementDiscord.backfill(store,who,personalAchievements()))return achievementDiscord.view(store,who);saveStore();return flushAchievements();});
+  handlePilot('ach:discord-retry',()=>flushAchievements());
   handlePilot('stats:get', async () => { chatProfile(); flushLog(); return chat.companyStats(); });
 
   // générateur de vols du Planning du jour
@@ -1477,9 +1509,10 @@ app.whenReady().then(() => {
   handlePilot('reports:list', () => listReports());
   handlePilot('logbook:data', () => personalLogbook());
   handlePilot('ach:get', () => {
-    const list = achievements.compute(allReports(), careerState());
-    // premier lancement : les succès déjà gagnés avant cette version ne déclenchent pas d'annonce
-    if (!store.achSeen) { store.achSeen = list.filter((a) => a.done).map((a) => a.id); saveStore(); }
+    const list=personalAchievements(),who=achWho();
+    store.achSeenByPilot||={};
+    if(who&&!store.achSeenByPilot[who]){store.achSeenByPilot[who]=list.filter(a=>a.done).map(a=>a.id);saveStore();}
+    onAchievementChanged(list);
     return list;
   });
   // ---------- Universal Announcer ----------
@@ -1707,6 +1740,7 @@ app.whenReady().then(() => {
     if (running) {
       restoreFlightState();
       flushHangar();
+      flushAchievements();
       createWindow(!startedOnce && process.argv.includes('--cache') && !accessWindow);
       startedOnce = true;
       accessWindow?.close();

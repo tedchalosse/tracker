@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict'),A=require('../src/achievement-discord');
+const store={},p='LAT001',q='LAT002',a={id:'premier-vol',done:true},b={id:'vols-10',done:true},locked={id:'vols-50',done:false};
+assert(!A.observe(store,p,[a]));assert.equal(A.view(store,p).pending,0);
+A.enable(store,p,true,[a]);assert.equal(A.view(store,p).pending,0,'enable does not replay old badges');
+assert(A.observe(store,p,[a,b,locked]));assert.deepEqual(A.record(store,p).pending,['vols-10']);
+assert(!A.observe(store,p,[a,b]));assert.equal(A.view(store,q).pending,0);
+A.apply(store,p,{statuses:{'vols-10':'no_webhook'}});assert.equal(A.view(store,p).pending,1);
+A.apply(store,p,{statuses:{'vols-10':'pending'}});assert.equal(A.view(store,p).sent,0,'queued is not sent');
+A.apply(store,p,{statuses:{'vols-10':'sent'}});assert.equal(A.view(store,p).sent,1);assert.equal(A.view(store,p).pending,0);
+assert(A.backfill(store,p,[a,b,locked]));assert.deepEqual(A.record(store,p).pending,['premier-vol']);
+A.apply(store,p,{statuses:{'premier-vol':'uncertain'}});assert.equal(A.view(store,p).pending,1);
+A.enable(store,p,false,[a,b]);assert(!A.backfill(store,p,[a,b]));assert(!A.observe(store,p,[a,b]));
+assert(!A.record(store,'bad'));console.log('Succès Discord : consentement, identité, dédoublonnage, reprise et confirmation testés.');
