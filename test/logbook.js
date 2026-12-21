@@ -1,0 +1,93 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const os=require('node:os');
+const vm=require('node:vm');
+const book=require('../src/logbook-stats');
+const carnet=require('../src/carnet');
+const person={pilot:'Ted',matricule:'LAT123'};
+const row=(id,date,fields={})=>({id,date,mode:'sim',pilot:'Ted',pilotMatricule:'LAT123',from:'EDDB',to:'LFPG',callsign:'LAT1001',aircraft:'F-ATRC',planAircraft:'A319',flightMinutes:53,blockMinutes:65,landingRate:-145,...fields});
+const a=row(1,'2026-12-01T10:00:00Z');
+const b=row(2,'2026-12-02T10:00:00Z',{planAircraft:'A321',aircraft:'F-HLAT',registration:'F-NOTM',flightMinutes:60,blockMinutes:72,landingRate:-200,ponctualite:{onTime:true,arrDelay:1}});
+const legacy=row(3,'2026-11-02T10:00:00Z',{pilot:' ted  ',pilotMatricule:undefined,planAircraft:'A359',aircraft:'A359',registration:'F-ATRI',blockMinutes:120,flightMinutes:null,to:'EDDB',landingRate:-100});
+const partial=row(4,'2026-10-02T10:00:00Z',{planAircraft:'B38M',aircraft:'',registration:'',blockMinutes:null,flightMinutes:null,landingRate:-150});
+const invalid=row(5,'2026-12-03T10:00:00Z',{pilot:'Someone',pilotMatricule:'LAT555',callsign:'NOT_MINE'});
+const matchingNameWrongId=row(8,'2026-12-03T10:00:00Z',{pilotMatricule:'LAT999',callsign:'OTHER_PILOT'});
+const sameIdNewName=row(9,'2026-12-05T10:00:00Z',{pilot:'New Alias',planAircraft:'B738',aircraft:'F-737X',flightMinutes:10,blockMinutes:15});
+const demo=row(6,'2026-12-04T10:00:00Z',{mode:'demo',callsign:'DEMO_ONLY'});
+const incomplete=row(7,'2026-12-05T10:00:00Z',{landingRate:null,events:[{type:'phase',phase:4}]});
+const badDate=row(10,'corrupt date');
+const badTimes=row(11,'2026-12-07T10:00:00Z',{blockMinutes:5,flightMinutes:180,planAircraft:'A20N'});
+const duplicate={...a};
+const copied={...a,id:4000};
+const data=[a,b,legacy,partial,invalid,matchingNameWrongId,sameIdNewName,demo,incomplete,badDate,badTimes,duplicate,copied];
+const now=Date.parse('2026-12-21T00:00:00Z');
+const summary=book.summary(data,person,{includeDemo:true,now});
+assert.equal(summary.total.flights,6);
+assert.equal(summary.duplicates,2);
+assert.equal(summary.incomplete,2);
+assert.equal(summary.total.blockMinutes,277);
+assert.equal(summary.total.flightMinutes,123);
+assert.equal(summary.total.flightKnown,3);
+assert.equal(summary.total.blockKnown,5);
+assert.equal(summary.total.destinations,2);
+assert.equal(summary.total.rated,1);
+assert.deepEqual(summary.byType.map(g=>g.label).sort(),['737 MAX 8','737-800','A319','A320neo','A321','A350-900'].sort());
+assert.equal(summary.byRegistration.find(g=>g.label==='F-HLAT').flights,1);
+assert.ok(!summary.byRegistration.some(g=>g.label==='F-NOTM'));
+assert.equal(summary.byRegistration.find(g=>g.label==='F-ATRI').declaredOnly,true);
+assert.equal(summary.recentMonths.at(-1).month,'2026-12');
+assert.equal(summary.recentMonths.at(-1).flights,4);
+assert.equal(summary.recentMonths[4].flights,1);
+assert.equal(summary.demo.length,1);
+assert.equal(book.summary(data,person,{now}).demo.length,0);
+assert.equal(book.summary(data,{},{}).total.flights,0);
+assert.equal(book.summary([row(22,'2026-01-02T10:00:00Z',{pilot:'Ted',pilotMatricule:'unknown'})],person).total.flights,0);
+assert.equal(book.summary([row(23,'2026-01-03T10:00:00Z',{pilot:'Someone',pilotMatricule:undefined})],person).total.flights,0);
+const unknown=book.summary([partial],person);
+assert.equal(unknown.total.blockMinutes,null);assert.equal(unknown.total.flightMinutes,null);
+assert.equal(book.summary([row(24,'2026-01-04T10:00:00Z',{landingRate:null,events:[{type:'phase',phase:8}]})],person).total.flights,1);
+const many=Array.from({length:65},(_,i)=>row(100+i,new Date(now-i*86400000).toISOString()));
+assert.equal(book.summary(many,person).total.flights,65);
+assert.equal(book.summary(many,person).reports.length,50);
+const pdf=carnet.html(data,person);
+assert.match(pdf,/Temps de vol<\/span><b>2:03/);
+assert.match(pdf,/Par immatriculation renseignée/);
+assert.match(pdf,/F-HLAT/);
+assert.doesNotMatch(pdf,/F-NOTM|NOT_MINE|OTHER_PILOT|DEMO_ONLY|NaN|Invalid Date/);
+assert.equal((pdf.match(/LAT1001/g)||[]).length,6);
+
+// Exercer le chemin réellement appelé par le processus principal : fichiers de
+// rapports .json (y compris copie) et autorisation pilote courante.
+const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');
+const range=(s,first,last)=>s.slice(s.indexOf(first),s.indexOf(last,s.indexOf(first)));
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'lat-logbook-'));
+try {
+  data.forEach((r,i)=>fs.writeFileSync(path.join(tmp,'r'+i+'.json'),JSON.stringify(r)));
+  fs.writeFileSync(path.join(tmp,'bad.json'),'{broken');
+  const handlers={};
+  const ctx=vm.createContext({fs,path,logbook:book,store:{settings:{pilot:'Ted'}},pilotAccess:{state:{matricule:'LAT123',admin:false}},reportsDir:()=>tmp,handlePilot:(key,fn)=>{handlers[key]=fn;}});
+  vm.runInContext(range(main,'function logbookPerson() {','// Lignes volées')+range(main,"  handlePilot('reports:list',","  handlePilot('ach:get',"),ctx);
+  assert.equal(handlers['logbook:data']().total.flights,6);
+  assert.equal(handlers['reports:list']().length,6);
+  ctx.pilotAccess.state={matricule:'LAT555',admin:false};ctx.store.settings.pilot='Someone';
+  assert.equal(handlers['logbook:data']().total.flights,1);
+  assert.equal(handlers['reports:list']()[0].callsign,'NOT_MINE');
+} finally {fs.rmSync(tmp,{force:true,recursive:true});}
+
+// Vue Mes vols : données déjà filtrées du main, groupe par type et détail du rapport.
+const renderer=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8');
+const el={};const listeners={};let detail=null;
+const button={dataset:{debriefRow:'0'},addEventListener:(name,fn)=>{listeners.detail=fn;}};
+const ui=vm.createContext({document:{},S:{isAdmin:false},afv:{logbookData:async()=>summary},$:id=>el[id]||(el[id]={innerHTML:'',hidden:false,querySelectorAll:()=>[button],addEventListener:(name,fn)=>{listeners[id]=fn;}}),esc:s=>String(s??'').replace(/</g,'&lt;'),ponctLabel:()=>'',showReport:r=>{detail=r;}});
+vm.runInContext(range(renderer,'let logbookRequest = 0;',"$('btnOpenReports').addEventListener"),ui);
+(async()=>{
+  await ui.renderReports();
+  assert.match(el.personalLogbook.innerHTML,/Progression sur 6 mois/);
+  assert.match(el.personalLogbook.innerHTML,/A350-900/);
+  assert.match(el.reports.innerHTML,/Débriefing/);
+  assert.doesNotMatch(el.reports.innerHTML,/NOT_MINE|OTHER_PILOT|DEMO_ONLY/);
+  listeners.detail();assert.equal(detail.id,11);
+  console.log('Carnet : 65 vols, identités, doublons, démo, durées inconnues, PDF, IPC local et interface personnelle validés.');
+})().catch(err=>{console.error(err);process.exitCode=1;});

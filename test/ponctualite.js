@@ -4,7 +4,7 @@ const ponct = require('../src/ponctualite');
 const carnet = require('../src/carnet');
 const ach = require('../src/achievements');
 const prog = [{ number: 'LAT1001', from: 'LFPG', to: 'LFBO', dep: '07:30', block: 85 }, { number: 'LAT012', from: 'LFPG', to: 'KJFK', dep: '23:40', block: 500 }];
-const rep = (num, outIso, block) => ({ flightNumber: num, blockMinutes: block, date: new Date(Date.parse(outIso) + block * 60000).toISOString(), from: 'LFPG', to: 'LFBO', mode: 'reel' });
+const rep = (num, outIso, block) => ({ flightNumber: num, blockMinutes: block, date: new Date(Date.parse(outIso) + block * 60000).toISOString(), from: 'LFPG', to: 'LFBO', mode: 'sim', pilot: 'Jean <Test>', landingRate: -150 });
 
 // à l'heure : départ +5, bloc identique
 let p = ponct.check(rep('LAT1001', '2026-11-20T07:35:00Z', 85), prog);
@@ -26,6 +26,7 @@ assert.strictEqual(ponct.check(rep('LAT1001', '2026-11-20T19:45:00Z', 85), prog)
 
 // carnet : HTML complet, démo exclue, échappement
 const reps = [rep('LAT1001', '2026-11-20T07:35:00Z', 85), Object.assign(rep('LAT1001', '2026-11-19T07:35:00Z', 85), { mode: 'demo' }), Object.assign(rep('LAT1001', '2026-11-18T08:00:00Z', 95), { registration: 'F-HLAT', planAircraft: 'A320', landingRate: -120, flightMinutes: 70 })];
+for (const r of reps) r.ponctualite = ponct.check(r, prog); // Les rapports réels mémorisent la ponctualité lors de la clôture.
 const h = carnet.html(reps, { pilot: 'Jean <Test>', grade: 'Copilote', program: prog });
 assert.ok(h.includes('Jean &lt;Test&gt;')); assert.ok(!h.includes('<Test>'));
 assert.strictEqual((h.match(/<tr><td>\d+<\/td>/g) || []).length, 2, 'deux vols (démo exclue)');

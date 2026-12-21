@@ -4,6 +4,7 @@
 // Fichier sans dépendance à Electron pour pouvoir être testé seul.
 
 const { distanceNm } = require('./geo');
+const debrief = require('./debrief');
 
 const PHASES = ['Boarding', 'Roulage', 'Décollage', 'Montée', 'Croisière', 'Descente', 'Approche', 'Atterrissage', 'Parking'];
 const P = { BOARDING: 0, TAXI: 1, TAKEOFF: 2, CLIMB: 3, CRUISE: 4, DESCENT: 5, APPROACH: 6, LANDING: 7, PARKING: 8 };
@@ -206,6 +207,7 @@ class FlightEngine {
       }
     }
 
+    debrief.observe(s, t, now, ph, this.plan);
     if (air) this.lastAirborne = t;
     this.last = t;
     return ev;
@@ -223,7 +225,8 @@ class FlightEngine {
       landingRate: s.landingRate,
       bounces: s.bounces,
       maxTaxiSpeed: Math.round(s.maxTaxiSpeed),
-      overspeed250: s.overspeed250 > 0
+      overspeed250: s.overspeed250 > 0,
+      debrief: debrief.summary(s)
     };
   }
 }

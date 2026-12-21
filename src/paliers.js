@@ -2,13 +2,13 @@
 // Lecture ponctuelle uniquement. Max ne demande ni ne commande un changement de niveau.
 const http = require('http');
 
-function local(port, path, body) {
+function local(port, path, body, maxBytes=65536) {
   return new Promise(resolve => {
     const req = http.request({ host: '127.0.0.1', port, path, method: body ? 'POST' : 'GET',
       headers: body ? { 'Content-Type': 'application/json' } : {} }, res => {
       let raw = '';
       res.setEncoding('utf8');
-      res.on('data', chunk => { raw += chunk; if (raw.length > 65536) req.destroy(); });
+      res.on('data', chunk => { raw += chunk; if (Buffer.byteLength(raw,'utf8') > maxBytes) { req.destroy(); resolve(null); } });
       res.on('error', () => resolve(null));
       res.on('end', () => {
         try { resolve(res.statusCode === 200 ? JSON.parse(raw) : null); } catch { resolve(null); }
@@ -63,5 +63,5 @@ async function advisory(event, plan, zulu, sync, fenix, read = local) {
   return { text: 'SimBrief prévoit un palier à ' + event.ident + when + '. Seule la clairance du contrôle fait foi.', voice: event.type === 'stepSoon' };
 }
 module.exports = { advisory, visibleStep, readTrackerDeparture: () => local(47820, "/tracker/departure"),
-  readTrackerTaxiArrival: () => local(47820, "/tracker/taxi-arrival"),
-  readTrackerTaxiDeparture: () => local(47820, "/tracker/taxi-departure") };
+  readTrackerTaxiArrival: () => local(47820, "/tracker/taxi-arrival",null,192*1024),
+  readTrackerTaxiDeparture: () => local(47820, "/tracker/taxi-departure",null,192*1024) };

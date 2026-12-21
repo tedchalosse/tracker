@@ -30,12 +30,15 @@
     [(z, x, y) => GIBS + 'VIIRS_SNPP_CorrectedReflectance_TrueColor/default/' + yesterday() + '/GoogleMapsCompatible_Level9/' + z + '/' + y + '/' + x + '.jpg', 9]
   ];
   const state = { radar: null, radarAt: 0, pending: null, planFail: false };
+  const RADAR_RETRY=5*60*1000;
+  const validRadar = r => r && r.host==='https://tilecache.rainviewer.com' && /^\/v2\/radar\/[0-9]+$/.test(r.path) && Number.isFinite(r.time) && r.time<=Date.now()+60000 && Date.now()-r.time<=45*60*1000;
+  const currentRadar = () => validRadar(state.radar) ? state.radar : null;
 
   async function radarInfo() {
-    if (state.radar && Date.now() - state.radarAt < 5 * 60 * 1000) return state.radar;
+    if (state.radarAt && Date.now() - state.radarAt < RADAR_RETRY) return currentRadar();
     if (!state.pending) {
-      state.pending = afv.getRadar().then((r) => { state.radar = r; state.radarAt = Date.now(); state.pending = null; return r; })
-        .catch(() => { state.pending = null; return null; });
+      state.pending = afv.getRadar().then((r) => { state.radar = validRadar(r) ? r : null; state.radarAt = Date.now(); state.pending = null; return state.radar; })
+        .catch(() => { state.pending = null; state.radar = null; state.radarAt=Date.now(); return null; });
     }
     return state.pending;
   }
@@ -73,9 +76,9 @@
       key += 'l' + t.map((q) => q.z + '/' + q.x + '/' + q.y).join(',');
       for (const q of t) { if (q.z >= 7) parts.push({ q, kind: 'roads' }); parts.push({ q, kind: 'places' }); }
     }
-    const r = radar && state.radar;
+    const r = radar && currentRadar();
     if (r) { const t = tileSet(view, pxPerUnit, 7); key += 'r' + r.path + t.map((q) => q.z + '/' + q.x + '/' + q.y).join(','); parts.push(...t.map((q) => ({ q, kind: 'radar' }))); }
-    if (radar && !state.radar) radarInfo().then((x) => { if (x && opts.onReady) opts.onReady(); });
+    if (radar && !state.pending && (!state.radarAt || Date.now()-state.radarAt>=RADAR_RETRY)) radarInfo().then(() => { if (opts.onReady) opts.onReady(); });
     const res = { z, plan: planOn, sat: !!sat };
     if (g.dataset.key === key) return res;
     g.dataset.key = key;
@@ -132,7 +135,7 @@
     const c = ['Fond : Natural Earth'];
     if (L.sat) c.push('Satellite et noms : Esri, Maxar, Earthstar Geographics' + (res && res.z > 12 ? '' : ' · Sentinel-2 (EOX)'));
     else if (res && res.plan) c.push('Plan : © contributeurs OpenStreetMap, rendu EOX');
-    if (L.radar) c.push('Radar : RainViewer' + (state.radar ? ' (' + new Date(state.radar.time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + ')' : ''));
+    if (L.radar) c.push('Pluie observée : RainViewer' + (currentRadar() ? ' (' + new Date(state.radar.time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + ')' : ' · données indisponibles/anciennes'));
     return c.join(' · ');
   }
 
@@ -142,5 +145,5 @@
       '<button class="tag" data-layer="' + prefix + ':radar" aria-pressed="false">Radar météo</button></div>';
   }
 
-  window.MapLayers = { merc, LX, LY, fill, radarInfo, controls, state, credit };
+  window.MapLayers = { merc, LX, LY, fill, radarInfo, currentRadar, controls, state, credit };
 })();

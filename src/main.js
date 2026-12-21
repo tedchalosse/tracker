@@ -6,6 +6,7 @@ const fs = require('fs');
 const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } = require('electron');
 const { SimLink } = require('./sim');
 const { FlightEngine, PHASES } = require('./flight');
+const recovery = require('./recovery');
 const { advisory } = require('./paliers');
 const { fetchOfp } = require('./simbrief');
 const { DemoFlight, demoPlan } = require('./demo');
@@ -21,6 +22,7 @@ const achievements = require('./achievements');
 const hubs = require('./hub');
 const ponct = require('./ponctualite');
 const carnet = require('./carnet');
+const logbook = require('./logbook-stats');
 const generateur = require('./generateur');
 // programme de la compagnie connu (serveur ou intégré) pour noter la ponctualité ; journal des vols de la compagnie
 let companyProgram = require('./lat').BUNDLED.flights;
@@ -101,16 +103,22 @@ function loadStore() {
 }
 function saveStore() {
   fs.mkdirSync(dataDir(), { recursive: true });
-  fs.writeFileSync(storeFile(), JSON.stringify(store, null, 2));
+  recovery.atomic(storeFile(), store);
 }
 const reportsDir = () => path.join(dataDir(), 'rapports');
 
+function logbookPerson() {
+  // Identité locale du pilote autorisé ; le matricule n'est jamais fourni
+  // par le renderer. Les anciens rapports sans matricule sont liés par nom.
+  return { pilot:store.settings.pilot, matricule:pilotAccess?.state?.matricule || '' };
+}
+function personalLogbook() {
+  return logbook.summary(allReports(),logbookPerson(),{includeDemo:!!pilotAccess?.state?.admin});
+}
 function listReports() {
-  try {
-    return fs.readdirSync(reportsDir()).filter((f) => f.endsWith('.json')).sort().reverse().slice(0, 50)
-      .map((f) => { try { return JSON.parse(fs.readFileSync(path.join(reportsDir(), f), 'utf8')); } catch (e) { return null; } })
-      .filter(Boolean);
-  } catch (e) { return []; }
+  const personal = personalLogbook();
+  // Liste récente utilisée aussi par le planning ; aucune donnée d'un autre pilote.
+  return personal.reports.concat(personal.demo).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)).slice(0,50);
 }
 
 // Tous les rapports (pour la carrière), du plus récent au plus ancien.
@@ -200,50 +208,66 @@ function scenesRelease() {
 // Vol en pause : le simulateur est fermé ou revenu au menu (plus de données depuis 20 s). Le vol est gardé
 // (on peut le reprendre), mais le pilote n'apparaît plus « en vol » chez les autres.
 let lastTelemetry = 0, flightPaused = false;
-function setPaused(p) {
-  if (flightPaused === p) return;
+function setPaused(p, reason = '') {
+  const changed = flightPaused !== p || (p && flight?.recoveryReason !== reason);
   flightPaused = p;
+  if (!changed) return;
   if (p && live) live.update(null);
-  if (flight) flight.log.push({ time: new Date().toISOString(), type: 'pause', text: p ? 'Simulateur fermé ou au menu : vol en pause' : 'Simulateur de retour : vol repris' });
-  send('flight:paused', { paused: p });
+  if (flight) {
+    flight.recoveryReason = reason;
+    flight.log.push({ time: new Date().toISOString(), type: 'pause', text: p ? 'Vol en pause : ' + (reason || 'simulateur indisponible') : 'Simulateur vérifié : vol repris' });
+  }
+  send('flight:paused', { paused: p, reason });
+}
+function pauseFlight(why) {
+  if (!flight || flight.mode === 'demo' || flight.finished) return;
+  if (flight.engine.phase === PHASES.length - 1) { finishFlight(); return; }
+  if (recovery.parked(flight.engine,flight.plan)) { finishOnGround(why + ' après l’arrivée : vol terminé'); return; }
+  if (!flight.recoveryGate) {
+    flight.recoveryGate = new recovery.Gate({last:flight.engine.last,title:flight.title,plan:flight.plan});
+    saveFlightState(true);
+  }
+  setPaused(true,why);
 }
 const trackerStart = Date.now();
 setInterval(() => {
   if (!flight || flight.mode === 'demo' || flight.finished) { flightPaused = false; return; }
+  if (flight.pendingReport || flight.engine.phase === PHASES.length - 1) { finishFlight(); return; }
   const quiet = Date.now() - (lastTelemetry || trackerStart) > 20000;
   if (!quiet && sim.connected) return;
-  // déjà posé et arrêté (ou presque) quand le simulateur s'est fermé : le vol est terminé
-  const e = flight.engine, last = e && e.last;
-  if (e && e.phase === PHASES.length - 2 && last && last.onGround && (last.gs || 0) < 5) { finishOnGround('Simulateur fermé après l’arrivée : vol terminé'); return; }
-  if (lastTelemetry) setPaused(true);
+  if (!flight.recoveryGate) pauseFlight('simulateur indisponible');
 }, 5000);
-// Clôture du vol à l'arrivée sans détection du parking (simulateur fermé à la porte)
+// Clôture uniquement après immobilisation attestée par la dernière trame.
 function finishOnGround(why) {
   if (!flight || flight.finished) return;
-  const now = Date.now() / 1000, ev = [];
+  const now = (flight.engine.last?.time || Date.now()/1000) - (flight.offset || 0), ev = [];
   flight.engine.stats.blockOn = flight.engine.stats.blockOn || now;
   flight.engine.setPhase(ev, PHASES.length - 1, now);
   flight.log.push({ time: new Date().toISOString(), type: 'info', text: why });
   for (const e of ev) send('flight:event', e);
   finishFlight();
 }
-
-// Simulateur fermé ou retour au menu de MSFS : le vol en cours est annulé (pas de rapport).
-// Déjà posé et arrêté à l'arrivée : c'est la fin normale du vol (rapport enregistré).
-// Une simple pause de MSFS (Échap) n'annule rien : seulement la vraie fermeture ou le retour au menu.
-function cancelFlight(why) {
-  if (!flight || flight.mode === 'demo' || flight.finished) return;
-  const e = flight.engine, last = e && e.last;
-  if (e && e.phase === PHASES.length - 2 && last && last.onGround && (last.gs || 0) < 5) { finishOnGround(why + ' après l’arrivée : vol terminé'); return; }
-  jlog('vol', 'Vol annulé : ' + why);
-  stopFlight();
-  send('flight:cancelled', { why });
-}
+// La fermeture / le menu conserve désormais le vol, sans annuler le planning.
+function cancelFlight(why) { pauseFlight(why); }
 
 function handleTelemetry(t) {
   lastTelemetry = Date.now();
   if (flight && flight.mode !== 'demo') { const fx = sim.fenix(); if (fx && fx.parkBrake) t.parkBrake = true; } // frein de parking du Fenix
+  if (flight?.pendingReport || flight?.engine.phase === PHASES.length-1) { finishFlight(); return; }
+  if (flight?.recoveryGate) {
+    if (!flight.recoveryGate.observe(t)) { setPaused(true,flight.recoveryGate.reason || 'vérification de la reprise'); return; }
+    const old = flight.engine.last;
+    if (Number.isFinite(old?.time)) flight.offset = (flight.offset || 0) + Math.max(0,t.time-old.time);
+    // Aucun toucher ou segment de route n'est inventé entre les deux sessions.
+    flight.engine.last = t; flight.engine.lastAirborne = t.onGround ? flight.engine.lastAirborne : t;
+    flight.engine.since = {};
+    if(flight.engine.stats.debrief)flight.engine.stats.debrief.previous=null; // no gate interpolation over a gap
+    flight.recoveryGate = null; flight.resumed = true;
+    flight.log.push({time:new Date().toISOString(),type:'resume',text:'Reprise vérifiée ; intervalle sans télémétrie exclu.'});
+    saveFlightState(true);
+  }
   if (flightPaused) setPaused(false);
+  if (flight && t.title) flight.title = t.title;
   const gx = sim.gsx();
   if (gx && !(flight && flight.mode === 'demo')) for (const e of gsxWatch.update(gx, Date.now(), { planFuel: flight && flight.plan && flight.plan.fuelPlanKg })) { send('gsx:event', e); if (flight) flight.log.push({ time: new Date().toISOString(), type: 'gsx', text: e.text }); }
   if (!(flight && flight.mode === 'demo')) taxiGuideTick(t);
@@ -252,7 +276,7 @@ function handleTelemetry(t) {
     if (now - lastSent > 500) { lastSent = now; send('flight:tick', { t, phase: null }); }
     return;
   }
-  const evs = flight.engine.update(t, t.time);
+  const evs = flight.engine.update(t, t.time - (flight.offset || 0));
   for (const e of evs) {
     flight.log.push({ time: new Date().toISOString(), ...e });
     if (e.type === 'step' || e.type === 'stepSoon') {
@@ -286,8 +310,7 @@ function handleTelemetry(t) {
 
 // ---------- vol en cours gardé sur le disque : si le tracker est fermé en plein vol, il reprend là où il en était ----------
 const resumeFile = () => path.join(dataDir(), 'vol-en-cours.json');
-const RESUME_MAX_MS = 12 * 3600000;
-let lastResumeSave = 0;
+let lastResumeSave = 0, recoveryBlocked = false;
 // Discord de la compagnie : « X vient de décoller » dans #vols-en-cours (le serveur Supabase poste le message)
 function discordTakeoff() {
   if (!flight || flight.demo || flight.mode === 'demo' || flight.discordSent) return;
@@ -299,25 +322,40 @@ function discordTakeoff() {
     aircraft: p.aircraft || '', reg: flight.aircraft || p.registration || '' }).catch(() => {});
 }
 function saveFlightState(force) {
-  if (!flight || flight.finished || flight.demo || flight.mode === 'demo') return;
+  if (!flight || flight.demo || flight.mode === 'demo') return true;
+  if (flight.finished) return true;
   const now = Date.now();
-  if (!force && now - lastResumeSave < 15000) return;
-  lastResumeSave = now;
-  const e = flight.engine;
-  const state = { at: now, version: VERSION, mode: flight.mode, plan: flight.plan, aircraft: flight.aircraft, missionId: flight.missionId, title: flight.title || '', log: flight.log.slice(-200),
-    engine: { phase: e.phase, flags: e.flags, warnAt: e.warnAt, last: e.last, lastAirborne: e.lastAirborne, stats: e.stats, todInfo: e.todInfo } };
-  try { fs.writeFileSync(resumeFile() + '.tmp', JSON.stringify(state)); fs.renameSync(resumeFile() + '.tmp', resumeFile()); } catch (err) { /* disque plein ou protégé : tant pis */ }
+  if (!force && now - lastResumeSave < 5000) return true;
+  // Repeated failed recovery samples never renew the checkpoint's age.
+  const at = flight.recoveryGate && !flight.pendingReport ? (flight.checkpointAt || now) : now;
+  const state = recovery.snapshot(flight,at,VERSION,gsxWatch.stats);
+  try { recovery.atomic(resumeFile(),state); lastResumeSave=now; flight.checkpointAt=at; return true; }
+  catch(err) { jlog('vol','Sauvegarde de reprise indisponible : '+err.message); return false; }
 }
 function clearFlightState() { try { fs.unlinkSync(resumeFile()); } catch (e) { /* rien à effacer */ } }
 function restoreFlightState() {
-  let st = null;
-  try { st = JSON.parse(fs.readFileSync(resumeFile(), 'utf8')); } catch (e) { return false; }
-  if (!st || st.mode === 'demo' || !st.engine || Date.now() - st.at > RESUME_MAX_MS || st.engine.phase >= PHASES.length - 1) { clearFlightState(); return false; }
+  let st;
+  try { st = recovery.read(resumeFile(),Date.now()); } catch (e) { return false; }
+  if (!st) return false;
+  recoveryBlocked=false;
+  if ((store.flightCompleted || []).includes(st.id)) { clearFlightState(); return false; }
+  const matricule = pilotAccess?.state?.matricule || '';
+  if (st.pilotMatricule && st.pilotMatricule!==matricule || !st.pilotMatricule && st.pilot && st.pilot!==store.settings.pilot) {
+    // Preserve the other pilot's checkpoint without using it or overwriting it.
+    try { fs.renameSync(resumeFile(),resumeFile()+'.'+st.id+'.archive'); } catch(e) { recoveryBlocked=true; jlog('vol','Sauvegarde autre pilote conservée'); }
+    return false;
+  }
   const engine = new FlightEngine({ plan: st.plan, hardLanding: store.settings.hard1, veryHardLanding: store.settings.hard2 });
   Object.assign(engine, st.engine, { since: {} });
-  flight = { mode: st.mode, plan: st.plan, aircraft: st.aircraft || '', log: st.log || [], missionId: st.missionId || null, title: st.title, engine, resumed: true };
+  flight = { id:st.id, mode:st.mode, plan:st.plan, aircraft:st.aircraft || '', log:st.log || [], missionId:st.missionId || null,
+    title:st.title, engine, resumed:true, offset:st.offset, checkpointAt:st.at, discordSent:!!st.discordSent || engine.phase>=2,
+    plannedKey:st.plannedKey || null, companyReg:st.companyReg || '', pilot:st.pilot || store.settings.pilot, pilotMatricule:st.pilotMatricule || matricule, pendingReport:st.pendingReport||null };
+  if(st.gsxStats)Object.assign(gsxWatch.stats,st.gsxStats);
+  if (flight.pendingReport || engine.phase===PHASES.length-1) { finishFlight(); return true; }
+  flight.recoveryGate = new recovery.Gate({last:engine.last,title:flight.title,plan:flight.plan,expired:st.expired});
+  flightPaused=true; flight.recoveryReason='reprise à vérifier dans MSFS';
   try { airportsPrefetch(st.plan); } catch (e) { /* rien */ }
-  flight.log.push({ time: new Date().toISOString(), type: 'resume', text: 'Tracker relancé : vol repris' });
+  flight.log.push({ time: new Date().toISOString(), type: 'resume', text: 'Tracker relancé : sauvegarde retrouvée, reprise à confirmer par la télémétrie' });
   return true;
 }
 
@@ -336,13 +374,20 @@ function onLanding(e) {
 
 function finishFlight() {
   if (!flight || flight.finished) return;
-  flight.finished = true;
+  if (flight.finishing) return;
+  flight.finishing = true;
+  try {
   const p = flight.plan;
-  const rep = Object.assign({
+  if (!flight.id) flight.id=recovery.id();
+  const rep = flight.pendingReport || Object.assign({
     id: Date.now(),
     date: new Date().toISOString(),
     version: VERSION,
-    pilot: store.settings.pilot,
+    pilot: flight.pilot || store.settings.pilot,
+    pilotMatricule: flight.pilotMatricule || '',
+    recoveryId: flight.id,
+    companyReg: flight.companyReg || '',
+    ofpIdentity: recovery.ofpIdentity(p),
     mode: flight.mode,
     callsign: p ? p.callsign : '',
     flightNumber: p ? p.flightNumber : '',
@@ -353,7 +398,7 @@ function finishFlight() {
     simAircraft: flight.title || '',
     planAircraft: p ? p.aircraft : ''
   }, flight.engine.report(), { events: flight.log.filter((x) => x.type !== 'phase' || true).slice(-200) });
-  if (flight.missionId) {
+  if (!flight.pendingReport && flight.missionId) {
     const st = careerState(Date.now());
     const m = st.missions.find((x) => x.id === flight.missionId);
     rep.mission = career.judge(m, rep, m ? m.bonus : 1, store.settings.hard2);
@@ -363,14 +408,20 @@ function finishFlight() {
         store.career.accepted = store.career.accepted.filter((id) => id !== m.id);
         if (store.career.active === m.id) store.career.active = null;
       }
-      saveStore();
+      // Persist current career together with the report queue below.
     }
   }
   // vol choisi dans le générateur du Planning du jour : il compte pour la ponctualité, puis il est marqué fait
-  const g = store.genFlight && !store.genFlight.doneAt && store.genFlight.from === rep.from && store.genFlight.to === rep.to ? store.genFlight : null;
+  const g = store.genFlight && !store.genFlight.doneAt && store.genFlight.from === rep.from && store.genFlight.to === rep.to && (!flight.plannedKey || store.genFlight.key===flight.plannedKey) ? store.genFlight : null;
   if (g && !rep.flightNumber) rep.flightNumber = g.number;
-  { const gs = gsxWatch.stats; if (Object.values(gs).some((v) => v != null)) rep.gsx = Object.assign({}, gs); gsxWatch.next(); }
-  try { rep.ponctualite = ponct.check(rep, (g ? [{ number: g.number, from: g.from, to: g.to, dep: g.dep, block: g.block }] : []).concat(companyProgram)); } catch (e) { rep.ponctualite = null; }
+  if (!flight.pendingReport) { const gs = gsxWatch.stats; if (Object.values(gs).some((v) => v != null)) rep.gsx = Object.assign({}, gs); }
+  if (!flight.pendingReport) try { rep.ponctualite = ponct.check(rep, (g ? [{ number: g.number, from: g.from, to: g.to, dep: g.dep, block: g.block }] : []).concat(companyProgram)); } catch (e) { rep.ponctualite = null; }
+  // Checkpoint the exact completed report before touching disk/queue. On restart
+  // the same identity and date are used; a failed write cannot discard the flight.
+  flight.pendingReport = rep;
+  if (!saveFlightState(true)) return;
+  recovery.reportFile(reportsDir(),rep);
+  if (rep.mode !== 'demo') onFlightDone(rep);
   if (g) {
     store.genFlight = Object.assign({}, g, { doneAt: Date.now() });
     // journée : le vol est coché et le suivant devient le vol en cours
@@ -385,13 +436,12 @@ function finishFlight() {
     saveStore(); send('gen:changed', { flight: store.genFlight, day: store.genDay || null, dayDone: !!dayDone });
     onDayChanged(); // vol fait : retiré de la liste Discord
   }
-  fs.mkdirSync(reportsDir(), { recursive: true });
-  const name = rep.date.slice(0, 19).replace(/[:T]/g, '-') + '_' + (rep.from || 'XXXX') + '-' + (rep.to || 'XXXX') + '.json';
-  fs.writeFileSync(path.join(reportsDir(), name), JSON.stringify(rep, null, 2));
+  if (rep.mode!=='demo') { store.flightCompleted=[...(store.flightCompleted||[]).filter(x=>x!==flight.id),flight.id].slice(-1000); saveStore(); }
+  gsxWatch.next();
+  flight.finished = true;
   // Clôturer seulement après l’écriture du rapport. Ne pas passer par l’UI d’annulation.
   stopFlight();
   send('flight:report', rep);
-  if (rep.mode !== 'demo') { try { onFlightDone(rep); } catch (e) { console.error('journal :', e); } }
   if (rep.mission) send('career:changed', careerState());
   // succès débloqués par ce vol
   try {
@@ -400,6 +450,8 @@ function finishFlight() {
     const fresh = list.filter((a) => a.done && !seen.has(a.id));
     if (fresh.length) { store.achSeen = list.filter((a) => a.done).map((a) => a.id); saveStore(); send('ach:new', fresh); }
   } catch (e) { console.error('succès :', e); }
+  } catch(e) { jlog('vol','Rapport conservé pour nouvel essai : '+e.message); }
+  finally { if(flight)flight.finishing=false; }
 }
 
 function stopFlight(keep) {
@@ -891,7 +943,7 @@ app.whenReady().then(() => {
       const j = await r.json();
       const past = (j.radar && j.radar.past) || [];
       const last = past[past.length - 1];
-      if (!last || !j.host) throw new Error('vide');
+      if (!last || j.host !== 'https://tilecache.rainviewer.com' || !/^\/v2\/radar\/[0-9]+$/.test(last.path || '') || !Number.isFinite(last.time) || last.time*1000>Date.now()+60000 || Date.now()-last.time*1000>45*60*1000) throw new Error('radar indisponible ou ancien');
       radarCache = { at: Date.now(), data: { host: j.host, path: last.path, time: last.time * 1000 } };
       return radarCache.data;
     } catch (e) { return null; }
@@ -928,15 +980,19 @@ app.whenReady().then(() => {
     try {
       chatProfile();
       while ((store.flightLogQueue || []).length) {
-        const r = await chat.logFlight(store.flightLogQueue[0]);
-        if (!r.ok && !/aéroports inconnus|pilote inconnu|check constraint|violates/i.test(r.error || '')) break; // réseau : on réessaiera
+        const queued=store.flightLogQueue[0];
+        if (!pilotAccess.allowed) break;
+        if (queued.pilotMatricule && pilotAccess.state.matricule !== queued.pilotMatricule){store.flightLogDeferred=(store.flightLogDeferred||[]).concat([{...queued,error:'pilotage différent : rapport local conservé'}]);store.flightLogQueue.shift();saveStore();continue;}
+        const r = await chat.logFlight(queued);
+        if (r.deferred) { store.flightLogDeferred=(store.flightLogDeferred||[]).concat([{...queued,error:r.error}]); jlog('vol',r.error); }
+        if (!r.ok && !r.deferred && !/aéroports inconnus|pilote inconnu|check constraint|violates/i.test(r.error || '')) break; // réseau : on réessaiera
+        store.flightLogDone=[...(store.flightLogDone||[]),queued.recoveryId||queued.date].slice(-1000);
         store.flightLogQueue.shift(); saveStore();
       }
     } finally { logBusy = false; }
   }
   onFlightDone = (rep) => {
-    const keep = ['date', 'flightNumber', 'callsign', 'from', 'to', 'aircraft', 'planAircraft', 'blockMinutes', 'flightMinutes', 'landingRate', 'ponctualite'];
-    store.flightLogQueue = (store.flightLogQueue || []).concat([Object.assign(Object.fromEntries(keep.map((k) => [k, rep[k]])), { discord: store.settings.discordFlights !== false })]).slice(-30);
+    recovery.queueReport(store,rep);
     saveStore();
     setTimeout(flushLog, 3000);
   };
@@ -1058,11 +1114,12 @@ app.whenReady().then(() => {
 
   // carnet de vol imprimable (PDF)
   handlePilot('logbook:pdf', async () => {
-    const reports = allReports().filter((r) => r.mode !== 'demo');
-    let grade = ''; try { grade = careerState().gradeName || ''; } catch (e) { /* rien */ }
+    const person = logbookPerson();
+    const reports = logbook.selectReports(allReports(), person).real;
+    let grade = ''; try { grade = career.compute(reports, {}, missionsList(), Date.now()).gradeName || ''; } catch (e) { /* rien */ }
     let logo = ''; try { logo = 'data:image/png;base64,' + fs.readFileSync(path.join(__dirname, '..', 'renderer', 'assets', 'icon.png')).toString('base64'); } catch (e) { /* sans logo */ }
     const pilot = (store.settings.pilot || '').trim();
-    const html = carnet.html(reports, { pilot, grade, logo, program: companyProgram });
+    const html = carnet.html(reports, { ...person, pilot, grade, logo });
     const tmp = path.join(app.getPath('temp'), 'carnet-lat-' + Date.now() + '.html');
     fs.writeFileSync(tmp, html);
     const pw = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
@@ -1286,18 +1343,17 @@ app.whenReady().then(() => {
   batc.on('taxi', (t) => send('batc:taxi', t));
   latAtc.on('taxi', (t) => send('batc:taxi', Object.assign(t, { from: 'atc-lat' })));
   latAtc.on('push', (p) => send('batc:push', p)); // repoussage approuvé par l'ATC LAT : carte de roulage tout de suite
-  // avions LAT du trafic de l'ATC Les Ailes Tricolores : position lue toutes les 5 s (fichier écrit par l'ATC)
-  const ATC_TRAFFIC = path.join(require('os').homedir(), 'AppData', 'Local', 'LesAilesTricolores', 'atc-traffic.json');
-  let atcTrafficSent = false;
-  setInterval(() => {
-    let list = [];
-    try {
-      const d = JSON.parse(fs.readFileSync(ATC_TRAFFIC, 'utf8'));
-      if (d && Date.now() - d.at < 30000 && Array.isArray(d.aircraft)) list = d.aircraft.slice(0, 60);
-    } catch (e) { /* ATC pas lancé */ }
-    if (list.length || atcTrafficSent) send('atc:traffic', list);
-    atcTrafficSent = list.length > 0;
-  }, 5000);
+  // Couche de trafic ADS-B réelle, expressément activée sur la carte. La position
+  // envoyée est le centre géographique arrondi de la carte, jamais celle exacte du pilote.
+  const mapObservation = new (require('./map-observation').MapObservation)({
+    getBudget: () => store.mapTrafficBudget, saveBudget: b => { store.mapTrafficBudget=b; saveStore(); }
+  });
+  handlePilot('map:traffic', (_e, center) => mapObservation.sample(center));
+  handlePilot('map:taxi', async (_e, role) => {
+    if (store.settings.batcSync === false || !['dep','arr'].includes(role)) return null;
+    const P=require('./paliers');
+    return role==='dep'?P.readTrackerTaxiDeparture():P.readTrackerTaxiArrival();
+  });
   batc.on('push', (p) => send('batc:push', p));
   batc.on('clearance', (c) => send('batc:clearance', c)); // SID donnée par le contrôle
   // (Max ne règle plus le transpondeur : il ne touche plus à l'avion)
@@ -1327,7 +1383,7 @@ app.whenReady().then(() => {
 
   handlePilot('app:init', () => {
     refreshFleet();
-    return { version: VERSION, showNews: !!store.lastSeenVersion && store.lastSeenVersion !== VERSION, firstRun: !store.lastSeenVersion, store, reports: listReports(), sim: { connected: sim.connected }, flight: flight ? { phase: flight.engine.phase, plan: flight.plan, mode: flight.mode, aircraft: flight.aircraft, missionId: flight.missionId, resumed: !!flight.resumed } : null };
+    return { version: VERSION, showNews: !!store.lastSeenVersion && store.lastSeenVersion !== VERSION, firstRun: !store.lastSeenVersion, store, reports: listReports(), sim: { connected: sim.connected }, flight: flight ? { phase: flight.engine.phase, plan: flight.plan, mode: flight.mode, aircraft: flight.aircraft, missionId: flight.missionId, resumed: !!flight.resumed, paused: flightPaused, recoveryReason: flight.recoveryReason || '' } : null };
   });
   ipcMain.handle('update:get', () => upd);
   ipcMain.handle('update:check', () => { checkUpdateNow(); return upd; });
@@ -1377,13 +1433,17 @@ app.whenReady().then(() => {
 
   handlePilot('flight:start', async (_e, o) => {
     if (o && o.mode === 'demo' && !(await adminNow())) return { ok: false, error: 'Le vol de démonstration est réservé à la direction.' };
+    if (recoveryBlocked) return {ok:false,error:'Une sauvegarde d’un autre pilote est conservée. Impossible de la remplacer.'};
+    if (flight) return {ok:false,error:'Un vol est déjà actif ou sauvegardé. Termine-le ou annule-le explicitement avant un nouveau départ.'};
+    o = o || {};
     stopFlight();
     const plan = o.plan || null;
     flight = {
-      mode: o.mode, plan, aircraft: o.aircraft || '', log: [], missionId: o.missionId || null,
+      id:recovery.id(), mode: o.mode, plan, aircraft: o.aircraft || '', log: [], missionId: o.missionId || null,
+      pilot:store.settings.pilot, pilotMatricule:pilotAccess?.state?.matricule || '', offset:0, plannedKey:store.genFlight?.key || null, companyReg:store.genFlight?.reg || '',
       engine: new FlightEngine({ plan, hardLanding: store.settings.hard1, veryHardLanding: store.settings.hard2 })
     };
-    if (o.mode !== 'demo') try { airportsPrefetch(plan); } catch (e) { /* rien */ }
+    if (o.mode !== 'demo') { saveFlightState(true); try { airportsPrefetch(plan); } catch (e) { /* rien */ } }
     if (o.mode === 'demo') {
       const demo = new DemoFlight({ hardLanding: !!o.demoHard });
       const speed = Math.max(1, Math.min(60, o.speed || 20));
@@ -1398,7 +1458,7 @@ app.whenReady().then(() => {
     }
     return { ok: true };
   });
-  handlePilot('flight:stop', () => { stopFlight(); return { ok: true }; });
+  handlePilot('flight:stop', () => { if(flight?.pendingReport){finishFlight();if(flight)return {ok:false,error:'Rapport terminé en attente de sauvegarde. Libère de l’espace disque pour le conserver.'};return {ok:true};} stopFlight(); return { ok: true }; });
 
   handlePilot('feedback:save', (_e, f) => {
     const item = Object.assign({ date: new Date().toISOString(), version: VERSION, pilot: store.settings.pilot }, f);
@@ -1408,6 +1468,7 @@ app.whenReady().then(() => {
     return store.feedback;
   });
   handlePilot('reports:list', () => listReports());
+  handlePilot('logbook:data', () => personalLogbook());
   handlePilot('ach:get', () => {
     const list = achievements.compute(allReports(), careerState());
     // premier lancement : les succès déjà gagnés avant cette version ne déclenchent pas d'annonce
@@ -1627,7 +1688,7 @@ app.whenReady().then(() => {
       return { ok: true, file: r.filePath };
     } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
   });
-  sim.on('data', (t) => { if (!pilotAccess.allowed || (flight && flight.mode === 'demo')) return; if (flight) flight.title = t.title; handleTelemetry(t); });
+  sim.on('data', (t) => { if (!pilotAccess.allowed || (flight && flight.mode === 'demo')) return; handleTelemetry(t); });
 
   listenPilot('tray:status', (_e, st) => { trayState = Object.assign({}, trayState, st || {}); trayRefresh(); discordUpdate(); chatUpdate(); });
   sim.on('status', () => trayRefresh());

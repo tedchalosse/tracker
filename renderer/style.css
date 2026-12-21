@@ -385,6 +385,17 @@ h3.caps{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:upperc
 .hg-hist th{text-align:left;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:8px 10px;border-bottom:1px solid var(--line)}
 .hg-hist td{padding:9px 10px;border-bottom:1px solid #EEF1F6;white-space:nowrap}
 .hg-hist td:nth-child(2){white-space:normal}.hg-hist .r{text-align:right}
+/* Indicateurs d'usage simulés : aucun nouveau contrôle de flotte. */
+.hg-wear{padding:0 0 12px;margin:0 0 14px;border-bottom:1px solid var(--line)}
+.hg-wear h3{margin:0;color:var(--navy);font-size:15px}.hg-wear p{margin:7px 0}
+.hg-wear-tag{font-size:10px;font-weight:700;color:var(--muted)}
+.hg-wear-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:7px}
+.hg-wear-cell{padding:8px 10px;background:#F5F7FB;border-radius:8px;min-width:0}
+.hg-wear-cell .k{font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted)}
+.hg-wear-cell b{display:block;font-size:13px;margin:3px 0;color:var(--navy)}
+.hg-wear-cell b.low{color:#1B5E32}.hg-wear-cell b.mid{color:#7A4B00}.hg-wear-cell b.high{color:#8A1026}
+.hg-wear-cell span,.hg-wear-hint,.hg-wear details{font-size:11px;color:var(--muted)}
+.hg-wear details summary{cursor:pointer}
 .hg-dir{background:#0E2558;color:#fff;border-radius:12px;padding:12px 16px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .hg-dir .t{font-size:11px;letter-spacing:.1em;font-weight:800;color:#9FB0D6}
 .hg-dir button{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:8px;min-height:34px;padding:0 12px;font-weight:700;font-size:12px;cursor:pointer}
@@ -544,3 +555,29 @@ h3.caps{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:upperc
 .journal-dialog::backdrop { background: rgba(0,0,0,.65); }
 .journal-dialog pre { padding: 12px; max-height: min(52vh, 500px); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: #0e1721; border-radius: 6px; font-size: 13px; }
 .journal-dialog .row { flex-wrap: wrap; }
+
+/* Débriefing du vol : contenu défilant, deux repères côte à côte quand la place le permet. */
+.debrief{margin:12px 0;padding-top:12px;border-top:1px solid var(--line)}
+.debrief h3{margin:0 0 6px;font-size:16px;color:var(--navy)}
+.debrief h4{margin:8px 0 5px;font-size:13px;color:var(--navy)}
+.debrief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:6px 0}
+.debrief-card{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#F7F8FB}
+.debrief-card h4{margin-top:0}
+.debrief-card>div{display:flex;justify-content:space-between;align-items:flex-start;gap:6px;font-size:12px;padding:3px 0}
+.debrief-card>div strong{color:var(--navy);text-align:right;font-size:12px}
+.debrief-tips{margin:4px 0;padding-left:22px;font-size:13px;line-height:1.45}
+.debrief-tips li{margin:3px 0}
+/* Carnet personnel : cartes et progressions compactes, sans mélange société/démo. */
+#personalLogbook { display:flex; flex-direction:column; gap:12px; }
+.lb-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.lb-kpi{padding:10px 12px;border:1px solid var(--line);border-radius:8px;min-width:0}
+.lb-kpi b{display:block;color:var(--navy);font-size:20px;line-height:1.35}
+.lb-details{margin-top:0}.lb-details summary{cursor:pointer;color:var(--navy)}
+.lb-details[open] summary{margin-bottom:10px}
+.lb-scroll{overflow:auto;max-width:100%}.lb-scroll table{min-width:480px}
+.lb-months{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:9px}
+.lb-month{display:flex;flex-direction:column;gap:4px;padding:8px;border:1px solid var(--line);border-radius:8px}
+.lb-month strong{font-size:12px;text-transform:capitalize}
+.lb-meter{height:6px;border-radius:4px;background:#E1E6EF;overflow:hidden}
+.lb-meter i{display:block;height:100%;background:#2E5BD8}
+#reports>.card{margin-bottom:12px}

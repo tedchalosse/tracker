@@ -235,6 +235,19 @@ class Chat extends EventEmitter {
         on_time: p ? !!p.onTime : null, delay_min: p ? int(p.arrDelay, -720, 1440) : null, flown_at: rep.date || new Date().toISOString(),
         discord: rep.discord !== false // rapport posté sur le Discord de la compagnie (#rapports-de-vol)
       };
+      // Retry the same local report, not a second server insert. A response can
+      // be lost after the server committed it; look up the exact original UTC
+      // timestamp and route for this authenticated pilot first (RLS read only).
+      if (!Number.isFinite(Date.parse(rep.date))) return {ok:false,error:'date du rapport invalide',deferred:true};
+      const existing = await this.sb.from('company_flight_log').select('id')
+        .eq('user_id',this.me.id).eq('flown_at',row.flown_at).eq('flight_number',row.flight_number)
+        .eq('dep',row.dep).eq('arr',row.arr).limit(1);
+      if (existing.error) throw existing.error;
+      if (existing.data?.length) return {ok:true,already:true};
+      // The server rewrites flown_at for reports older than two days. Do not
+      // replay them blindly: the original timestamp would cease to deduplicate.
+      if (Date.now()-Date.parse(rep.date)>47*3600000 || Date.parse(rep.date)>Date.now()+60000)
+        return {ok:false,error:'rapport ancien ou horloge incohérente ; conservé localement',deferred:true};
       const r = await this.sb.from('company_flight_log').insert(row);
       if (r.error) throw r.error;
       return { ok: true };

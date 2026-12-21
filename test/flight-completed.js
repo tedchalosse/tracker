@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
+const recovery=require('../src/recovery');
 
 const source = x => fs.readFileSync(path.join(__dirname, '..', x), 'utf8');
 const range = (s, first, last) => {
@@ -29,7 +30,7 @@ try {
     dispatchFor:()=>null, clearFlightState(){cleared++;}, clearInterval:i=>stoppedTimers.push(i),
     send:(event, value)=>sent.push([event,value]), VERSION:'1.2.1', store:{settings:{pilot:'TEST'}},
     gsxWatch:{stats:{},next(){}}, ponct:{check:()=>null}, companyProgram:[],
-    reportsDir:()=>files, fs,path, onFlightDone(){queued++;}, achievements:{compute:()=>[]},
+    reportsDir:()=>files, fs,path,recovery,saveStore(){},saveFlightState:()=>true,jlog:(k,v)=>{throw Error(v);},onFlightDone(){queued++;}, achievements:{compute:()=>[]},
     allReports:()=>[], careerState:()=>({}), console
   });
   vm.runInContext(range(main,'function handleTelemetry(t) {','// ---------- vol en cours gardé') +

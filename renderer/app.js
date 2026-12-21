@@ -13,7 +13,7 @@ function showTab(name) {
   document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + name));
   if (name === 'vols') renderReports();
   if (name === 'stats') loadStats();
-  if (name === 'vol') renderDayNext(true);
+  if (name === 'vol') { renderDayNext(true); if (S.layers) renderMap(null); }
   if (name === 'livrees') loadLiveries(false);
   if (name === 'infos' || name === 'ligne') loadLive();
   if (name === 'planning') loadPlanning(false);
@@ -320,6 +320,11 @@ async function refreshLatClearance() {
   depRefreshPending = true;
   try {
     const packet = await afv.atcDeparture();
+    if (key === MaxDeparture.key(S.plan) && S.store?.settings?.batcSync !== false) {
+      S.mapAtc = MapSync.assignment(pl, packet, Date.now());
+      S.mapAtcKey = key;
+      refreshSceneMapTaxi(pl, key, S.mapAtc);
+    }
     if (key !== MaxDeparture.key(S.plan) || S.store?.settings?.batcSync === false ||
         packet?.app !== 'ATC' || packet?.schema !== 1) return;
     const next = MaxDeparture.clearance(pl, packet), arr = MaxDeparture.arrival(pl, packet);
@@ -499,7 +504,82 @@ function renderTelem(t) {
 }
 S.mapMode = 'route';
 S.lastPos = null;
-S.layers = { vol: { sat: false, radar: false }, ligne: { sat: false, radar: false } };
+S.layers = { vol: { sat: false, radar: false, traffic: false, taxi: true }, ligne: { sat: false, radar: false, traffic:false } };
+S.mapAtc = null; S.mapTaxi = null; S.mapTraffic = null;
+const mapAtcSnapshot = () => S.store?.settings?.batcSync !== false && S.mapAtcKey===MaxDeparture.key(S.plan) && MapSync.age(S.mapAtc?.at,Date.now(),6000) ? S.mapAtc : null;
+function ownGroundForMap() {
+  const t=S.posT || S.lastT;
+  return S.simOk && S.flight?.mode!=='demo' && t?.onGround===true && Number.isFinite(t.time) && MapSync.age(t.time*1000,Date.now(),5000) ? t : null;
+}
+function currentMapTaxi() {
+  const a=mapAtcSnapshot(), t=ownGroundForMap(), r=S.mapTaxi;
+  if (!S.layers.vol.taxi || !a || a.code!=='ok' || !t || !r || r.key!==S.mapAtcKey || !MapSync.age(r.route?.at,Date.now(),6000)) return null;
+  if (MapSync.nm(t,r.route.anchor)>5 || r.route.side==='dep' && r.route.rwy!==a.departure?.rwy || r.route.side==='arr' && a.arrivalUnavailable) return null;
+  return r.route;
+}
+async function refreshSceneMapTaxi(pl,key,a) {
+  // Même endpoint et même OFP que LAT Charts ; pas de route OSM substituée.
+  const own=ownGroundForMap();
+  if(!own||a?.code!=='ok'||!S.layers.vol.taxi){S.mapTaxi=null;return;}
+  const from=MapSync.nm(own,pl.origin),to=MapSync.nm(own,pl.destination);
+  const side=Math.min(from,to)>4.4?null:to<=4.4&&(from>4.4||S.phase>=7||from>to)?'arr':'dep';
+  if(!side){S.mapTaxi=null;return;}
+  const old=S.mapTaxiRequest=(S.mapTaxiRequest||0)+1;
+  try {
+    const packet=await afv.mapTaxi(side);
+    if(old!==S.mapTaxiRequest||key!==MaxDeparture.key(S.plan)||a!==S.mapAtc)return;
+    const route=MapSync.taxi(pl,packet,side,ownGroundForMap(),a,Date.now());
+    S.mapTaxi=route?{key,route}:null;
+  } catch { if(old===S.mapTaxiRequest)S.mapTaxi=null; }
+  if($('tab-vol')?.classList.contains('on'))renderMap(null);
+}
+function geographicCenter(x,y) {
+  return {lon:((x%360)+360)%360-180,lat:Math.atan(Math.sinh((180-y)*Math.PI/180))*180/Math.PI};
+}
+function trafficStatus(which,center) {
+  const target=$(which==='vol'?'mapTrafficStatus':'liveTrafic'); if(!target)return;
+  if(!S.layers[which].traffic){target.textContent='';const d=$(which==='vol'?'mapTrafficDetail':'liveTrafficDetail');if(d)d.textContent='';return;}
+  const obs=MapSync.observation(S.mapTraffic,center,Date.now());
+  const detail=$(which==='vol'?'mapTrafficDetail':'liveTrafficDetail');
+  if(detail?.dataset.contact&&!obs.some(a=>a.id===detail.dataset.contact)){detail.textContent='';delete detail.dataset.contact;}
+  const ok=S.mapTraffic?.status==='ok'&&S.mapTraffic.center&&MapSync.nm(center,S.mapTraffic.center)<=5&&MapSync.age(S.mapTraffic.observedAt, Date.now(), 150000);
+  target.textContent=ok?obs.length+' contact(s) ADS-B civils observés · 60 NM · '+new Date(S.mapTraffic.observedAt).toLocaleTimeString('fr-FR')+' · adsb.lol / ODbL 1.0 · pas une confirmation MSFS':
+    (S.mapTraffic?.status==='limited'?'Quota ADS-B atteint':S.mapTraffic?.status==='unavailable'?'Source ADS-B indisponible':'En attente de contacts frais près du centre (2 min entre interrogations)')+' · couverture incomplète';
+}
+function drawRealTraffic(which,center,X,Y,size,ink,halo,visible=()=>true) {
+  trafficStatus(which,center);
+  if(!S.layers[which].traffic)return '';
+  return MapSync.observation(S.mapTraffic,center,Date.now()).filter(visible).map(a=>{
+    const track=Number.isFinite(a.track)?a.track:null;
+    const info=a.callsign+' · '+(a.type||'type inconnu')+' · '+(a.onGround?'au sol':a.alt==null?'altitude inconnue':fmt(a.alt)+' ft baro')+(Number.isFinite(a.gs)?' · '+fmt(a.gs)+' kt sol':'')+' · observé '+new Date(a.at).toLocaleTimeString('fr-FR')+' · ADS-B, non confirmé dans MSFS';
+    return '<g class="real-contact" data-adstrack="'+esc(a.id)+'" tabindex="0" role="button" aria-label="'+esc(info)+'" transform="translate('+X(a)+' '+Y(a)+')"><title>'+esc(info)+'</title><g transform="scale('+size+') rotate('+(track==null?0:track-90)+')"><circle r="15" fill="transparent"/>'+(track==null?'<circle r="4" fill="#129B9C" stroke="'+halo+'"/>':'<path d="M10 0 L-7 -6 L-3 0 L-7 6 Z" fill="#129B9C" stroke="'+halo+'" stroke-width="1.3"/>')+'</g><text x="'+(10*size)+'" y="'+(-5*size)+'" font-size="'+(10*size)+'" fill="'+ink+'" paint-order="stroke" stroke="'+halo+'" stroke-width="'+(2*size)+'">'+esc(a.callsign)+'</text></g>';
+  }).join('');
+}
+function mapContactDetail(target) {
+  const row=target.closest('[data-adstrack]');if(!row)return false;
+  const text=row.getAttribute('aria-label');
+  const detail=$(row.closest('#map')?'mapTrafficDetail':'liveTrafficDetail');
+  detail.dataset.contact=row.dataset.adstrack;detail.textContent=text;
+  return true;
+}
+document.addEventListener('click',e=>mapContactDetail(e.target));
+document.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&mapContactDetail(e.target))e.preventDefault();});
+let observationPending=false;
+async function sampleMapTraffic() {
+  const which=$('tab-vol')?.classList.contains('on')?'vol':$('tab-infos')?.classList.contains('on')?'ligne':null;
+  if(!which||!S.layers[which].traffic||observationPending)return;
+  const c=which==='vol'?S.mapCur:liveVB&&{cx:liveVB[0]+liveVB[2]/2,cy:liveVB[1]+liveVB[3]/2};
+  if(!c||!Number.isFinite(c.cx)||!Number.isFinite(c.cy))return;
+  observationPending=true;
+  try { S.mapTraffic=await afv.mapTraffic(geographicCenter(c.cx,c.cy)); } catch { S.mapTraffic={status:'unavailable'}; }
+  finally { observationPending=false; }
+  if(which==='vol'&&S.layers.vol.traffic)renderMap(null);
+  else if(S.layers.ligne.traffic)scheduleLiveMapRender();
+}
+setInterval(sampleMapTraffic,5000);
+setInterval(()=>{if($('tab-vol')?.classList.contains('on')&&(S.layers.vol.taxi||S.layers.vol.radar||S.layers.vol.traffic))renderMap(null);
+  if($('tab-infos')?.classList.contains('on')&&S.layers.ligne.radar)scheduleLiveMapRender();},10000);
+
 // Squelette d'une carte : océan, satellite, terres, radar, puis le dessin du vol par-dessus.
 function mapSkeleton(svg) {
   if (svg.querySelector('.fg')) return;
@@ -553,14 +633,19 @@ function renderMap(t) {
   if (t && t.lat != null) S.lastPos = t; else t = t || S.lastPos;
   const pts = pl ? (pl.route_points && pl.route_points.length ? pl.route_points : [pl.origin, pl.destination]).map((p) => ({ lat: p.lat, lon: p.lon })) : [];
   if (!pl && !t) {
+    $('mapSyncStatus').textContent='Charge un OFP SimBrief identifié pour la liaison ATC / LAT Charts.';
+    $('mapFrom').textContent=''; $('mapTo').textContent='';
+    S.mapCur={cx:180,cy:140,sc:.8};
     applyLayers(svg, 'vol', [0.8, 0, 0, 0.8, 300 - 180 * 0.8, 150 - 140 * 0.8], [0, 0, 360, 360], 0.8, () => renderMap(null));
-    fg.innerHTML = '<rect x="120" y="128" width="360" height="34" rx="8" fill="rgba(255,255,255,.9)"/><text x="300" y="150" text-anchor="middle" fill="#5B667D" font-size="13">La carte suit l’avion dès le début du suivi</text>';
+    fg.innerHTML = drawRealTraffic('vol',geographicCenter(180,140),a=>MapLayers.LX(a.lon)*.8+156,a=>MapLayers.LY(a.lat)*.8+38,1,'#0A1E4A','#fff') + '<rect x="120" y="128" width="360" height="34" rx="8" fill="rgba(255,255,255,.9)"/><text x="300" y="150" text-anchor="middle" fill="#5B667D" font-size="13">La carte suit l’avion dès le début du suivi</text>';
     return;
   }
   let box = S.mapMode === 'avion' && t ? [{ lat: t.lat - 2.2, lon: t.lon - 2.2 }, { lat: t.lat + 2.2, lon: t.lon + 2.2 }] : (pts.length ? pts.concat(S.trail) : [{ lat: t.lat - 2.2, lon: t.lon - 2.2 }, { lat: t.lat + 2.2, lon: t.lon + 2.2 }]);
+  const taxi=currentMapTaxi();
+  if(S.mapMode==='taxi'&&taxi)box=taxi.points.concat(taxi.anchor,ownGroundForMap());
   const xs = box.map((p) => MapLayers.LX(p.lon)), ys = box.map((p) => MapLayers.LY(p.lat));
   const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  let sc = Math.min(540 / Math.max(0.3, x1 - x0), 240 / Math.max(0.3, y1 - y0));
+  let sc = Math.min(20000,540 / Math.max(S.mapMode==='taxi'&&taxi?0.015:0.3, x1 - x0), 240 / Math.max(S.mapMode==='taxi'&&taxi?0.015:0.3, y1 - y0));
   let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   // vue libre : le pilote a déplacé ou zoomé la carte (molette, glisser, boutons + / −)
   if (S.mapMode === 'libre' && S.mapView) ({ cx, cy, sc } = S.mapView);
@@ -583,25 +668,46 @@ function renderMap(t) {
     }
     if (pl.tod) h2 += '<circle cx="' + X(pl.tod) + '" cy="' + Y(pl.tod) + '" r="4" fill="#E0A800"/><text x="' + X(pl.tod) + '" y="' + (Y(pl.tod) - 8) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#7A5B00" paint-order="stroke" stroke="#fff" stroke-width="3">TOD</text>';
   }
+  if (taxi && sc>80) {
+    for (const w of taxi.ways) h2+='<path d="'+line(w.g.map(g=>({lat:g[0],lon:g[1]})))+'" fill="none" stroke="'+(w.k==='rwy'?'#777':'#A6B0BD')+'" stroke-width="'+(w.k==='rwy'?5:1.6)+'"/>';
+    h2+='<path d="'+line(taxi.points)+'" fill="none" stroke="#FF9F00" stroke-width="4"'+(taxi.complete?'':' stroke-dasharray="5 4"')+'/>' + '<circle cx="'+X(taxi.anchor)+'" cy="'+Y(taxi.anchor)+'" r="5" fill="#FF9F00"/>';
+  }
+  h2+=drawRealTraffic('vol',geographicCenter(cx,cy),X,Y,1,ink,halo,a=>+X(a)>-20&&+X(a)<620&&+Y(a)>-20&&+Y(a)<320);
   if (t) h2 += '<g transform="translate(' + X(t) + ' ' + Y(t) + ') rotate(' + ((t.hdg || 0) - 90).toFixed(0) + ')"><path d="M12 0 L-8 -8 L-4 0 L-8 8 Z" fill="#C8102E" stroke="#fff" stroke-width="1.5"/></g>';
-  if (S.layers.vol.radar) h2 += '<text x="592" y="292" text-anchor="end" font-size="10" fill="' + ink + '" paint-order="stroke" stroke="' + halo + '" stroke-width="3">Radar : RainViewer' + (MapLayers.state.radar ? ' · ' + new Date(MapLayers.state.radar.time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : '') + '</text>';
+  if (S.layers.vol.radar) h2 += '<text x="592" y="292" text-anchor="end" font-size="10" fill="' + ink + '" paint-order="stroke" stroke="' + halo + '" stroke-width="3">Radar : RainViewer' + (MapLayers.currentRadar() ? ' · ' + new Date(MapLayers.state.radar.time).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ' · données indisponibles') + '</text>';
   else if (sat) h2 += '<text x="592" y="292" text-anchor="end" font-size="10" fill="#fff">Images : Sentinel-2 cloudless (EOX)</text>';
   fg.innerHTML = h2;
-  $('mapFrom').textContent = pl ? pl.origin.icao + (pl.origin.rwy ? ' · piste ' + pl.origin.rwy : '') : '';
-  $('mapTo').textContent = pl ? pl.destination.icao + (pl.destination.rwy ? ' · piste ' + pl.destination.rwy : '') : '';
+  const atc=mapAtcSnapshot();
+  const dep=atc?.code==='ok'?atc.departure:null, arr=atc?.code==='ok'?atc.arrival:null;
+  const dBlocked=atc?.departureUnavailable,aBlocked=atc?.arrivalUnavailable;
+  $('mapFrom').textContent = pl ? pl.origin.icao+' · '+(dBlocked?'piste ATC indisponible':dep?'ATC '+dep.rwy:pl.origin.rwy?'SimBrief '+pl.origin.rwy:'piste inconnue') : '';
+  $('mapTo').textContent = pl ? pl.destination.icao+' · '+(aBlocked?'piste ATC indisponible':arr?'ATC '+arr.rwy:pl.destination.rwy?'SimBrief '+pl.destination.rwy:'piste inconnue') : '';
+  let status='Route pointillée : SimBrief (pas une clairance).';
+  if(pl&&atc?.code==='ok') {
+    status+=' OFP concordant avec ATC LAT (même source locale que LAT Charts).';
+    if(dep?.sid)status+=' SID '+dep.sid+' annoncée.';
+    if(arr?.star)status+=' STAR associée '+arr.star+'.';
+    if(dBlocked||aBlocked||dep&&dep.rwy!==MaxDeparture.runway(pl.origin.rwy)||arr&&arr.rwy!==MaxDeparture.runway(pl.destination.rwy)||dep?.sid&&dep.sid!==pl.sid||arr?.star&&arr.star!==pl.star)status+=' Piste/procédure différente : route SimBrief non recalculée.';
+  } else if(pl) status+=' '+(atc?.code==='mismatch'?'ATC sur un autre OFP : pas de synchronisation.':'Clairance ATC non confirmée ou liaison inactive.');
+  if(taxi)status+=' Roulage orange : scène MSFS / ATC LAT'+(taxi.complete?' confirmé.':', raccord final non confirmé.')+(sc<=80?' Zoom roulage pour l’afficher.':'');
+  else if(S.mapMode==='taxi')status+=' Aucun trajet de roulage ATC frais confirmé.';
+  $('mapSyncStatus').textContent=status;
+  const detail=$('mapTrafficDetail');if(detail&&!S.layers.vol.traffic)detail.textContent='';
 }
 // Boutons Plan / Satellite / Radar (carte du tracker et carte des vols réels)
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-layer]'); if (!b) return;
   const [which, kind] = b.dataset.layer.split(':');
   const L = S.layers[which];
-  if (kind === 'radar') L.radar = !L.radar; else L.sat = kind === 'sat';
+  if (['radar','traffic','taxi'].includes(kind)) L[kind] = !L[kind]; else L.sat = kind === 'sat';
   document.querySelectorAll('[data-layer^="' + which + ':"]').forEach((x) => {
     const k = x.dataset.layer.split(':')[1];
-    const on = k === 'radar' ? L.radar : (k === 'sat' ? L.sat : !L.sat);
+    const on = ['radar','traffic','taxi'].includes(k) ? L[k] : (k === 'sat' ? L.sat : !L.sat);
     x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on));
   });
   if (which === 'vol') renderMap(null); else if (which === 'ligne') renderLiveMap();
+  if(kind==='traffic'&&L.traffic)sampleMapTraffic();
+  if(kind==='taxi'&&L.taxi)refreshLatClearance();
 });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-mapmode]'); if (!b) return;
@@ -637,7 +743,7 @@ document.addEventListener('click', (e) => {
   svg.addEventListener('dblclick', (e) => { const p = toView(e); zoomAt(2, p.x, p.y); });
   let drag = null;
   svg.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || e.target.closest('[data-adstrack]')) return;
     e.preventDefault();
     const v = free(); const p = toView(e);
     drag = { x: p.x, y: p.y, cx: v.cx, cy: v.cy, id: e.pointerId, moved: false };
@@ -686,6 +792,8 @@ function renderPlan() {
   if (!p.demo && (!S.pistes || S.pistes.for !== planKey(p))) refreshPistes(false, true);
 }
 // ---------- pistes en service : trafic réel autour de l'aéroport, pistes fermées par NOTAM, vent ----------
+const ofpIdentity = p => p ? JSON.stringify([p.generatedAt||null,p.callsign||'',p.origin?.icao||'',p.destination?.icao||'',p.route||'']) : '';
+const completedOfp = p => !!p && (S.reports||[]).some(r=>r.mode!=='demo' && r.ofpIdentity && r.ofpIdentity===ofpIdentity(p));
 const planKey = (p) => p ? p.origin.icao + '-' + p.destination.icao + '-' + (p.origin.rwy || '') + '-' + (p.destination.rwy || '') : '';
 const SRC = { trafic: 'vue sur le trafic réel', sens: 'même sens que le trafic', vent: 'la plus face au vent', plan: 'pas de trafic ni de vent net : piste du plan' };
 function pisteLine(d, label) {
@@ -729,12 +837,15 @@ function renderAircraftSelect() {
 }
 
 $('btnSimbrief').addEventListener('click', async () => {
+  if(S.flight)return;
   $('sbMsg').textContent = 'Chargement…';
   try {
     const p = await afv.loadSimbrief();
+    if(S.flight)return false;
+    if(completedOfp(p)){S.rotationBlocked=true;$('sbMsg').textContent='Ce plan a déjà été volé. Génère le dossier SimBrief de la prochaine rotation.';return false;}
     const fit = planFitsPlanning(p);
     if (!fit.ok) { $('sbMsg').textContent = fit.why; return; }
-    S.plan = p;
+    S.rotationBlocked=false; S.plan = p;
     $('sbMsg').textContent = 'Plan chargé.';
     renderPlan(); renderDayNext(false);
     renderMissionHint();
@@ -745,7 +856,9 @@ $('btnSimbrief').addEventListener('click', async () => {
 });
 
 async function startFlight(mode) {
+  if(S.flight) return;
   S.waitStart = null;
+  if(mode==='sim' && (S.rotationBlocked || completedOfp(S.plan))) { $('startMsg').textContent='Prépare un nouveau plan SimBrief pour le prochain vol.'; return; }
   if (mode === 'sim' && !S.simOk) { $('startMsg').textContent = 'Lance d’abord Microsoft Flight Simulator.'; return; }
   if (mode === 'demo') {
     S.plan = await afv.demoPlan();
@@ -753,7 +866,10 @@ async function startFlight(mode) {
   }
   const aircraft = $('selAircraft').value;
   const missionId = mode === 'demo' ? null : ($('selMission').value || null);
-  await afv.startFlight({ mode, plan: S.plan, aircraft, demoHard: $('demoHard').checked, speed: 20, missionId });
+  const started=await afv.startFlight({ mode, plan: S.plan, aircraft, demoHard: $('demoHard').checked, speed: 20, missionId });
+  if(started?.ok===false){ $('startMsg').textContent=started.error||'Démarrage impossible.'; return; }
+  clearInterval(S.nextPoll); S.sbWatch=null; S.rotationBlocked=false; setPrompt(null);
+  S.lastLanding=null; S.lastTod=null; S.resumeSay=0; S.paused=false;
   S.flight = { mode, aircraft };
   try { renderPlanning(); loadInfosNext(); } catch (e) { /* planning pas encore prêt */ }
   S.phase = 0; S.trail = []; queue.length = 0;
@@ -773,14 +889,14 @@ async function startFlight(mode) {
   maxSays(adviceFor(0));
   pushMax();
   playPhaseAnnouncements(0);
-  if (mode !== 'demo' && S.plan) refreshPistes(true, false).then((P) => { if (P && P.dep && P.dep.say) setTimeout(() => maxSays(P.dep.say), 12000); });
+  if (mode !== 'demo' && S.plan) {const current=S.flight;refreshPistes(true,false).then(P=>{if(P?.dep?.say)setTimeout(()=>{if(S.flight===current&&!S.paused)maxSays(P.dep.say);},12000);});}
 }
 // Le tracker a été fermé en plein vol (ou la fenêtre rouverte) : on reprend le vol là où il en était.
 async function resumeFlight(fl) {
   S.plan = fl.plan || S.plan;
   S.flight = { mode: fl.mode, aircraft: fl.aircraft };
   try { renderPlanning(); loadInfosNext(); } catch (e) { /* planning pas encore prêt */ }
-  S.phase = fl.phase; S.trail = []; queue.length = 0;
+  S.phase = fl.phase; S.paused=!!fl.paused; S.trail = []; queue.length = 0;
   opsReset();
   $('alerts').innerHTML = '';
   $('prep').hidden = true; $('live').hidden = false; $('btnStop').hidden = false;
@@ -795,6 +911,7 @@ async function resumeFlight(fl) {
   if (S.store && S.store.settings.maxOverlay !== false) await openMax();
   pushMax();
   S.resumeSay = Date.now();
+  if(fl.paused){$('flightSub').textContent='Vol sauvegardé · '+(fl.recoveryReason||'reprise à vérifier dans MSFS');return;}
   maxSays('Je reprends le vol' + (S.plan ? ' ' + S.plan.origin.icao + ' vers ' + S.plan.destination.icao : '') + ' là où on en était : phase ' + PHASES[fl.phase].toLowerCase() + '.' + (S.simOk ? '' : ' J’attends que le simulateur soit reconnecté.'));
 }
 // Dès que la position revient du simulateur, Max dit où on en est.
@@ -844,7 +961,8 @@ $('btnStop').addEventListener('click', async () => {
     return;
   }
   stopAsk = 0; b.textContent = 'Annuler le vol';
-  await afv.stopFlight();
+  const stopped=await afv.stopFlight();
+  if(stopped?.ok===false){addAlert('Rapport sauvegardé',stopped.error,'red');return;}
   resetFlightUi();
   try { await cancelPlanned(); } catch (e) { /* planning indisponible */ } // le vol du Planning du jour est annulé aussi
   addAlert('Vol annulé', 'Tu as annulé le vol : aucun rapport n’est enregistré, et il est retiré de ton Planning du jour.', 'red');
@@ -919,15 +1037,15 @@ afv.on('flight:paused', (d) => {
   if (!S.flight || S.flight.mode === 'demo') return;
   S.paused = !!(d && d.paused);
   const sub = $('flightSub');
-  if (S.paused) { if (!/en pause/.test(sub.textContent)) sub.dataset.txt = sub.textContent; sub.textContent = 'Vol en pause : simulateur fermé ou au menu'; }
-  else if (sub.dataset.txt) sub.textContent = sub.dataset.txt;
+  if (S.paused) { if (!/en pause/.test(sub.textContent) && !/Vol sauvegardé/.test(sub.textContent)) sub.dataset.txt = sub.textContent; sub.textContent = 'Vol en pause : ' + (d?.reason || 'simulateur indisponible'); }
+  else sub.textContent = sub.dataset.txt || (S.plan ? (S.plan.callsign || '')+' · '+S.plan.origin.icao+' → '+S.plan.destination.icao : 'Vol repris');
   loadInfosNext();
   if (S.paused) {
     // simulateur fermé : Max se tait (voix coupée, questions en attente annulées) ; le message reste écrit dans le tracker
     maxStop(); setPrompt(null);
-    const text = 'Je ne reçois plus rien du simulateur : ton vol est en pause. Tu as terminé ? Sinon, relance MSFS et le vol reprendra tout seul.';
+    const text = 'Ton vol est sauvegardé et mis en pause. Reviens dans MSFS avec le même avion au dernier endroit : la reprise sera vérifiée avant de repartir.';
     maxSays(text, true);
-    setPrompt({ text: 'Simulateur fermé : arrêter le vol ?', yes: 'Arrêter le vol', no: 'Je vais reprendre', onYes: async () => { await afv.stopFlight(); resetFlightUi(); }, onNo: () => maxSays('D’accord, je garde ton vol en pause. Relance le simulateur au même endroit.', true) });
+    setPrompt({ text: 'Simulateur fermé : arrêter le vol ?', yes: 'Arrêter le vol', no: 'Je vais reprendre', onYes: async () => { const r=await afv.stopFlight();if(r?.ok!==false)resetFlightUi();else addAlert('Rapport sauvegardé',r.error,'red'); }, onNo: () => maxSays('D’accord, je garde ton vol en pause. Relance le simulateur au même endroit.', true) });
   } else {
     if (S.maxPrompt && /Simulateur fermé/.test(S.maxPrompt.text)) setPrompt(null);
     maxSays('Simulateur de retour : le vol reprend.');
@@ -1036,7 +1154,9 @@ const maintMinutes = (flightMin) => Math.min(180, 30 + Math.round((flightMin || 
 async function autoHangar(rep) {
   try {
     await loadBookings(true);
-    const b = (S.plan2.book.list || []).find((x) => x.mine && !x.maint && x.until > Date.now());
+    // Ne jamais comptabiliser un vol précédent sur l'avion réservé pour la rotation suivante.
+    const reg=String(rep?.companyReg || rep?.registration || rep?.aircraft || '').trim().toUpperCase();
+    const b = (S.plan2.book.list || []).find((x) => String(x.reg||'').toUpperCase()===reg && x.mine && !x.maint && x.until > Date.now());
     if (!b) return;
     const arr = (rep && rep.to) || (S.plan && S.plan.destination && S.plan.destination.icao);
     const next = (S.gen.day || []).filter((f) => !f.doneAt && f.from === arr && !(rep && f.from === rep.from && f.to === rep.to));
@@ -1061,18 +1181,20 @@ async function autoHangar(rep) {
   } catch (e) { /* l'avion se libérera tout seul à l'heure prévue */ }
 }
 afv.on('flight:report', (r) => {
+  if(r.recoveryId && (S.reports||[]).some(x=>x.recoveryId===r.recoveryId))return;
   S.reports = [r].concat(S.reports || []);
+  if(r.mode!=='demo'&&S.plan&&completedOfp(S.plan)){S.plan=null;S.rotationBlocked=true;S.pistes=null;}
   resetFlightUi({ completed: true });
   sideRefresh(); trayPush();
   flightOver();
   playPhaseAnnouncements(8);
   showReport(r);
-  if (r.mode !== 'demo') setTimeout(() => autoHangar(r), 6000);
-  if (r.mode !== 'demo') setTimeout(() => offerNextLeg(r), 14000); // après le message du hangar
+  if (r.mode !== 'demo') {const token=r.recoveryId||r.date;S.lastReportToken=token;setTimeout(()=>{if(S.lastReportToken===token&&!S.flight)autoHangar(r);},6000);}
+  if (r.mode !== 'demo') setTimeout(() => {if(!S.flight&&S.lastReportToken===(r.recoveryId||r.date))offerNextLeg(r);}, 14000); // après le message du hangar
   if (r.mission) maxSays(r.mission.validated ? 'Bravo commandant ! Mission validée, ' + r.mission.points + ' points de plus pour ta carrière.' : 'Mission non validée cette fois. ' + (r.mission.reason || ''));
 });
 // ---------- Arrivé à la gate : Max propose de préparer le vol suivant de « Ma journée » ----------
-const samePlan = (p, f) => p && p.origin && p.destination && p.origin.icao === f.from && p.destination.icao === f.to;
+const samePlan = (p, f) => p && !completedOfp(p) && p.origin && p.destination && p.origin.icao === f.from && p.destination.icao === f.to;
 function setPrompt(p) { S.maxPrompt = p; renderPrompt(); pushMax(); }
 function renderPrompt() {
   const box = $('maxPrompt'); if (!box) return;
@@ -1135,9 +1257,9 @@ async function checkSimbrief() {
   S.sbBusy = true;
   try {
     const p = await afv.loadSimbrief();
-    if (samePlan(p, w.f) && (!p.generatedAt || p.generatedAt >= w.since - 120000)) {
+    if (!S.flight && S.sbWatch===w && samePlan(p, w.f) && p.generatedAt && p.generatedAt >= w.since - 120000) {
       clearInterval(S.nextPoll); S.sbWatch = null;
-      S.plan = p; renderPlan(); renderMissionHint(); renderDayNext(); try { renderPlanning(); } catch (e) { /* rien */ }
+      S.rotationBlocked=false; S.plan = p; renderPlan(); renderMissionHint(); renderDayNext(); try { renderPlanning(); } catch (e) { /* rien */ }
       maxSays('Plan ' + (w.num || '') + ' ' + w.f.from + ' → ' + w.f.to + ' reçu de SimBrief et chargé dans le tracker' + (p.fuelPlanKg ? ', carburant prévu ' + Math.round(p.fuelPlanKg).toLocaleString('fr-FR') + ' kilos' : '') + '.');
     }
   } catch (e) { /* pas encore de plan ou SimBrief injoignable */ } finally { S.sbBusy = false; }
@@ -1153,13 +1275,13 @@ async function autoSimbrief() {
     const first = S.sbLast == null;
     if (id === S.sbLast) return;
     S.sbLast = id;
-    if (S.flight) return;
+    if (S.flight || completedOfp(p)) return;
     const same = S.plan && !S.plan.demo && planKey(S.plan) === planKey(p) && S.plan.generatedAt === p.generatedAt;
     if (same) return; // déjà chargé (bouton, journée de vols…)
     if (!planFitsPlanning(p).ok) return; // pas le vol choisi dans le Planning du jour : pas chargé
     // au lancement du tracker : seulement un plan récent (moins de 3 h) et s'il n'y en a pas déjà un
     if (first && (S.plan || !p.generatedAt || Date.now() - p.generatedAt > 3 * 3600000)) return;
-    S.plan = p; renderPlan(); renderMissionHint(); renderDayNext(false); try { renderPlanning(); } catch (e) { /* rien */ }
+    S.rotationBlocked=false; S.plan = p; renderPlan(); renderMissionHint(); renderDayNext(false); try { renderPlanning(); } catch (e) { /* rien */ }
     $('sbMsg').textContent = 'Plan chargé : ' + (p.callsign ? p.callsign + ' · ' : '') + p.origin.icao + ' → ' + p.destination.icao + '.';
     maxSays('Ton plan de vol est prêt dans SimBrief' + (p.callsign ? ', ' + p.callsign : '') + ', de ' + p.origin.icao + ' vers ' + p.destination.icao + ' : je l’ai chargé tout seul dans le tracker' + (p.fuelPlanKg ? ', carburant prévu ' + Math.round(p.fuelPlanKg).toLocaleString('fr-FR') + ' kilos' : '') + '.');
   } catch (e) { /* pas de plan ou SimBrief injoignable */ } finally { S.sbBusy = false; }
@@ -1170,7 +1292,7 @@ window.addEventListener('focus', () => { if (S.sbWatch) checkSimbrief(); else au
 document.addEventListener('click', (e) => { const a = e.target.closest('[data-daysb]'); if (a && S.gen && S.gen.flight) { watchSimbrief(S.gen.flight, S.gen.flight.number); maxSays('Je surveille SimBrief : dès que tu as cliqué sur « Generate Flight », je charge le plan tout seul.'); } });
 async function loadNextPlan(f, num) {
   clearInterval(S.nextPoll);
-  const tryLoad = async () => { try { const p = await afv.loadSimbrief(); if (samePlan(p, f)) { S.plan = p; renderPlan(); renderMissionHint(); renderDayNext(); return true; } } catch (e) { /* pas encore de plan ou SimBrief injoignable */ } return false; };
+  const tryLoad = async () => { try { const p = await afv.loadSimbrief(); if (!S.flight && samePlan(p, f)) { S.rotationBlocked=false; S.plan = p; renderPlan(); renderMissionHint(); renderDayNext(); return true; } } catch (e) { /* pas encore de plan ou SimBrief injoignable */ } return false; };
   const done = () => maxSays('Plan ' + num + ' ' + f.from + ' → ' + f.to + ' chargé dans le tracker' + (S.plan.fuelPlanKg ? ', carburant prévu ' + Math.round(S.plan.fuelPlanKg).toLocaleString('fr-FR') + ' kilos' : '') + '. Place l’avion à ' + f.from + ' et démarre le suivi quand tu es prêt.');
   if (await tryLoad()) { done(); return; }
   window.open(planSimbrief(f), '_blank');
@@ -1198,7 +1320,7 @@ function showReport(r) {
   const h = (m) => (m == null ? '—' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'));
   $('reportBody').innerHTML = '<div class="muted">' + esc(r.callsign || '') + ' ' + esc(r.from) + ' → ' + esc(r.to) + (r.aircraft ? ' · ' + esc(r.aircraft) : '') + '</div><div class="rep">' +
     [['Temps bloc', h(r.blockMinutes)], ['Temps de vol', h(r.flightMinutes)], ['Distance', fmt(r.distanceNm) + ' NM'], ['Carburant utilisé', r.fuelUsedKg == null ? '—' : fmt(r.fuelUsedKg) + ' kg'], ['Atterrissage', r.landingRate == null ? '—' : r.landingRate + ' ft/min'], ['Altitude max', 'FL' + Math.round(r.maxAlt / 100)]].concat(r.gsx ? [['Passagers (GSX)', r.gsx.pax != null ? String(r.gsx.pax) : '—'], ['Embarquement', r.gsx.boardingMin != null ? r.gsx.boardingMin + ' min' : '—']].concat(r.gsx.refuelMin != null ? [['Plein', r.gsx.refuelMin + ' min']] : []) : [])
-      .map(([k, v]) => '<div><div class="k">' + k + '</div><div class="v">' + v + '</div></div>').join('') + '</div>' + ponctBox(r.ponctualite) + missionResult(r.mission) + '<p class="muted small">Rapport enregistré dans « Mes vols ».</p>';
+      .map(([k, v]) => '<div><div class="k">' + k + '</div><div class="v">' + v + '</div></div>').join('') + '</div>' + ponctBox(r.ponctualite) + missionResult(r.mission) + DebriefView.render(r) + '<p class="muted small">Rapport enregistré dans « Mes vols ».</p>';
   $('reportModal').hidden = false;
 }
 $('btnCloseReport').addEventListener('click', () => { $('reportModal').hidden = true; });
@@ -1242,21 +1364,58 @@ if ($('btnAddPlane')) $('btnAddPlane').addEventListener('click', async () => {
 });
 
 // ---------------- mes vols ----------------
-async function renderReports() {
-  // les vols de démonstration ne sont visibles que pour la direction
-  const list = (await afv.listReports()).filter((r) => S.isAdmin || r.mode !== 'demo');
-  if (!list.length) { $('reports').innerHTML = '<div class="empty">Aucun vol enregistré pour l’instant.</div>'; return; }
-  const rated = list.filter((r) => r.mode !== 'demo' && r.ponctualite);
-  const ok = rated.filter((r) => r.ponctualite.onTime).length;
-  $('ponctHead').hidden = !rated.length;
-  if (rated.length) {
-    const avg = Math.round(rated.reduce((a, r) => a + r.ponctualite.arrDelay, 0) / rated.length);
-    $('ponctHead').innerHTML = '<div class="ponct-pct">' + Math.round(ok / rated.length * 100) + ' %</div><div><b>Ta ponctualité</b><div class="muted small">' + ok + ' vol' + (ok > 1 ? 's' : '') + ' à l’heure sur ' + rated.length + ' vol' + (rated.length > 1 ? 's' : '') + ' du programme · écart moyen à l’arrivée ' + (avg > 0 ? '+' : '') + avg + ' min</div></div>';
-  }
-  $('reports').innerHTML = '<table><thead><tr><th>Date</th><th>Vol</th><th>Trajet</th><th>Appareil</th><th>Temps de vol</th><th>Atterrissage</th><th>Ponctualité</th><th>Mission</th></tr></thead><tbody>' +
-    list.map((r) => '<tr><td>' + esc(new Date(r.date).toLocaleString('fr-FR')) + (r.mode === 'demo' ? ' (démo)' : '') + '</td><td>' + esc(r.flightNumber || r.callsign) + '</td><td>' + esc(r.from) + ' → ' + esc(r.to) + '</td><td>' + esc(r.aircraft) + '</td><td>' + (r.flightMinutes == null ? '—' : Math.floor(r.flightMinutes / 60) + ' h ' + String(r.flightMinutes % 60).padStart(2, '0')) + '</td><td>' + (r.landingRate == null ? '—' : r.landingRate + ' ft/min') + '</td>' +
-      '<td>' + (r.ponctualite ? '<span class="pz ' + (r.ponctualite.onTime ? 'ok' : 'late') + '">' + esc(ponctLabel(r.ponctualite)) + '</span>' : '<span class="muted">—</span>') + '</td><td>' + (r.mission ? (r.mission.validated ? '✓ +' + r.mission.points + ' pts' : 'Non validée') : '—') + '</td></tr>').join('') + '</tbody></table>';
+let logbookRequest = 0;
+const logbookHours = m => Number.isFinite(m) && m >= 0 ? Math.floor(m / 60).toLocaleString('fr-FR') + ' h ' + String(Math.round(m) % 60).padStart(2, '0') : '—';
+const logbookCoverage = (count, flights) => count === flights ? '' : ' · ' + count + '/' + flights + ' vols mesurés';
+function renderPersonalLogbook(book) {
+  const box = $('personalLogbook'), t = book.total;
+  const tile = (name, value, note='') => '<div class="lb-kpi"><div class="muted small">' + esc(name) + '</div><b>' + esc(value) + '</b>' + (note ? '<div class="muted small">' + esc(note) + '</div>' : '') + '</div>';
+  const typeRows = g => '<tr><td><b>' + esc(g.label) + '</b>' + (g.types ? '<span class="muted small"> · ' + esc(g.types.join(' / ')) + (g.declaredOnly ? ' (OFP)' : '') + '</span>' : '') + '</td><td>' + g.flights + '</td><td title="' + esc(logbookCoverage(g.blockKnown,g.flights).replace(/^ · /,'')) + '">' + logbookHours(g.blockMinutes) + '</td><td title="' + esc(logbookCoverage(g.flightKnown,g.flights).replace(/^ · /,'')) + '">' + logbookHours(g.flightMinutes) + '</td></tr>';
+  const group = (title, items) => '<details class="card lb-details"><summary><b>' + esc(title) + '</b> · ' + items.length + '</summary>' + (items.length ? '<div class="lb-scroll"><table><thead><tr><th>Appareil</th><th>Vols</th><th>Bloc</th><th>Vol</th></tr></thead><tbody>' + items.map(typeRows).join('') + '</tbody></table></div>' : '<p class="muted">Aucune donnée renseignée.</p>') + '</details>';
+  const max = Math.max(1,...book.recentMonths.map(m=>m.flightMinutes||0));
+  const monthLabel = m => new Date(m+'-01T00:00:00Z').toLocaleDateString('fr-FR',{month:'short',year:'2-digit',timeZone:'UTC'});
+  box.innerHTML = '<div class="card"><h2>Mon activité</h2><p class="muted small">Total de tes rapports clôturés sur ce PC, sans démo ni doublon. Les durées manquantes ne sont pas estimées.</p><div class="lb-grid">' +
+    tile('Vols terminés', t.flights) +
+    tile('Temps de vol mesuré',logbookHours(t.flightMinutes),logbookCoverage(t.flightKnown,t.flights).replace(/^ · /,'')) +
+    tile('Temps de bloc mesuré',logbookHours(t.blockMinutes),logbookCoverage(t.blockKnown,t.flights).replace(/^ · /,'')) +
+    tile('Destinations',t.destinations) +
+    tile('Atterrissage moyen',t.averageLandingRate==null?'—':t.averageLandingRate+' ft/min',t.measuredLandings+' mesures') +
+    tile('Missions validées',t.missions) +
+    '</div><p class="muted small">' + [book.legacy ? book.legacy+' rapports anciens associés à ton nom de pilote' : '',book.duplicates ? book.duplicates+' doublons écartés' : '',book.incomplete ? book.incomplete+' rapports incomplets non comptabilisés' : ''].filter(Boolean).map(esc).join(' · ') + '</p>' +
+    '<h3>Progression sur 6 mois (UTC)</h3><div class="lb-months">' + book.recentMonths.map(m=>'<div class="lb-month"><strong>'+esc(monthLabel(m.month))+'</strong><div class="lb-meter" aria-hidden="true"><i style="width:'+Math.round((m.flightMinutes||0)/max*100)+'%"></i></div><b>' + logbookHours(m.flightMinutes)+'</b><span class="muted small">'+m.flights+' vol'+(m.flights===1?'':'s')+'</span></div>').join('') + '</div></div>' +
+    group('Statistiques par type d’avion',book.byType)+group('Statistiques par immatriculation renseignée',book.byRegistration);
 }
+async function renderReports() {
+  const seq = ++logbookRequest;
+  $('personalLogbook').innerHTML = '<div class="card muted">Chargement de ton carnet…</div>';
+  $('reports').innerHTML = '';
+  $('ponctHead').hidden = true;
+  let book;
+  try { book = await afv.logbookData(); } catch (_) {
+    if(seq===logbookRequest) $('personalLogbook').innerHTML='<div class="card muted">Carnet indisponible. Clique sur Actualiser.</div>';
+    return;
+  }
+  if(seq!==logbookRequest) return;
+  if(!book?.total) { $('personalLogbook').innerHTML='<div class="card muted">Carnet indisponible.</div>'; return; }
+  renderPersonalLogbook(book);
+  const t = book.total;
+  $('ponctHead').hidden = !t.rated;
+  if (t.rated) {
+    $('ponctHead').innerHTML = '<div class="ponct-pct">' + Math.round(t.onTime / t.rated * 100) + ' %</div><div><b>Ta ponctualité</b><div class="muted small">' + t.onTime + ' vol' + (t.onTime > 1 ? 's' : '') + ' à l’heure sur ' + t.rated + ' vols du programme · écart moyen à l’arrivée ' + (t.averageDelay > 0 ? '+' : '') + t.averageDelay + ' min</div></div>';
+  }
+  const real = book.reports || [];
+  const demo = S.isAdmin ? (book.demo || []) : [];
+  const list = real.concat(demo);
+  const table = (rows, offset) => rows.length ? '<div class="lb-scroll"><table><thead><tr><th>Date</th><th>Vol</th><th>Trajet</th><th>Appareil</th><th>Temps de vol</th><th>Atterrissage</th><th>Ponctualité</th><th>Mission</th><th>Détail</th></tr></thead><tbody>' +
+    rows.map((r,i) => {const a=r.logbook, time=a?a.flightMinutes:r.flightMinutes, landing=a?a.averageLandingRate:r.landingRate;
+      return '<tr><td>' + esc(new Date(r.date).toLocaleString('fr-FR')) + '</td><td>' + esc(r.flightNumber || r.callsign) + '</td><td>' + esc(r.from || '—') + ' → ' + esc(r.to || '—') + '</td><td>' + esc(a ? a.type : r.planAircraft || r.aircraft) + (a?.reg ? '<div class="muted small">'+esc(a.reg)+(a.source==='plan'?' (OFP)':'')+'</div>':'') + '</td><td>' + logbookHours(time) + '</td><td>' + (Number.isFinite(landing) ? esc(landing) + ' ft/min' : '—') + '</td><td>' +
+      (r.ponctualite && typeof r.ponctualite.onTime==='boolean' && Number.isFinite(r.ponctualite.arrDelay) ? '<span class="pz ' + (r.ponctualite.onTime ? 'ok' : 'late') + '">' + esc(ponctLabel(r.ponctualite)) + '</span>' : '<span class="muted">—</span>') + '</td><td>' + (r.mission ? (r.mission.validated===true ? '✓ +' + esc(Number.isFinite(r.mission.points)?r.mission.points:0) + ' pts' : 'Non validée') : '—') + '</td><td><button class="btn small ghost" data-debrief-row="'+(offset+i)+'">Débriefing</button></td></tr>';
+    }).join('') + '</tbody></table></div>' : '<div class="empty">Aucun vol personnel clôturé enregistré.</div>';
+  $('reports').innerHTML = '<div class="card"><h2>Historique · ' + real.length + ' vols récents sur ' + t.flights + '</h2><p class="muted small">Le PDF contient le carnet complet.</p>' + table(real,0) + '</div>' +
+    (demo.length ? '<details class="card lb-details"><summary>Vols de démonstration (direction, hors statistiques)</summary>'+table(demo,real.length)+'</details>' : '');
+  $('reports').querySelectorAll('[data-debrief-row]').forEach(b=>b.addEventListener('click',()=>showReport(list[+b.dataset.debriefRow])));
+}
+$('btnRefreshLogbook').addEventListener('click', renderReports);
 $('btnOpenReports').addEventListener('click', () => afv.openFolder('rapports'));
 $('btnLogbook').addEventListener('click', async () => {
   const b = $('btnLogbook'); b.disabled = true; $('logbookMsg').textContent = 'Préparation du carnet de vol…';
@@ -2487,10 +2646,12 @@ async function loadPlanForStart() {
   $('sbMsg').textContent = 'Chargement de ton dernier plan SimBrief…';
   try {
     const p = await afv.loadSimbrief();
+    if(S.flight)return false;
+    if(completedOfp(p)){S.rotationBlocked=true;$('sbMsg').textContent='Ce plan a déjà été volé. Génère le dossier SimBrief de la prochaine rotation.';return false;}
     const fit = planFitsPlanning(p);
     if (!fit.ok) { $('sbMsg').textContent = fit.why; dropPlanIfNotPlanned(); return false; }
     const changed = !S.plan || planKey(S.plan) !== planKey(p) || S.plan.callsign !== p.callsign;
-    S.plan = p;
+    S.rotationBlocked=false; S.plan = p;
     $('sbMsg').textContent = 'Plan chargé : ' + (p.callsign ? p.callsign + ' · ' : '') + p.origin.icao + ' → ' + p.destination.icao + '.';
     renderPlan(); renderDayNext(false); renderMissionHint();
     return changed;
@@ -2576,7 +2737,7 @@ function trayPush() {
   if (S.flight && !S.flightStartedAt) S.flightStartedAt = Date.now();
   if (!S.flight) S.flightStartedAt = 0;
   const st = {
-    flying: !!S.flight,
+    flying: !!S.flight && !S.paused,
     callsign: S.flight ? ((pl && (pl.callsign || pl.flightNumber)) || 'Vol libre') : '',
     route: S.flight && pl ? pl.origin.icao + ' → ' + pl.destination.icao : '',
     phase: S.flight && S.phase != null ? PHASES[S.phase] : '',
@@ -2922,22 +3083,12 @@ function renderLiveMap() {
       '<g transform="rotate(' + (p.hdg || 0) + ') scale(' + sz + ')"><circle r="7" fill="transparent"/><path d="' + PLANE + '" style="fill:' + col + ';stroke:' + halo + ';stroke-width:.6"/></g>' +
       '<text x="' + (2.6 * k) + '" y="' + (-1.6 * k) + '" font-size="' + (2.6 * k) + '" font-weight="700" fill="' + ink + '" paint-order="stroke" stroke="' + halo + '" stroke-width="' + (0.7 * k) + '">' + esc(p.pseudo) + (p.cs ? ' · ' + esc(p.cs) : '') + '</text></g>';
   }
-  // trafic de l'ATC Les Ailes Tricolores : avions LAT pilotés par l'ordinateur (bleu clair, « IA »)
-  for (const a of S.atcTraffic || []) {
-    const sz = 0.34 * k;
-    h2 += '<g transform="translate(' + MX(a.lon).toFixed(3) + ' ' + MY(a.lat).toFixed(3) + ')"><title>' + esc(a.callsign + ' · trafic de l’ATC' + (a.from ? ' · ' + a.from + ' → ' + a.to : '') + (a.onGround ? ' · au sol' : ' · ' + (a.alt >= 18000 ? 'FL' + Math.round(a.alt / 100) : a.alt + ' ft'))) + '</title>' +
-      '<g transform="rotate(' + (a.hdg || 0) + ') scale(' + sz + ')"><path d="' + PLANE + '" style="fill:#5B9BD5;stroke:' + halo + ';stroke-width:.6;opacity:.9"/></g>' +
-      (w < 60 ? '<text x="' + (2.2 * k) + '" y="' + (-1.3 * k) + '" font-size="' + (2.1 * k) + '" font-weight="600" fill="' + ink + '" opacity=".8" paint-order="stroke" stroke="' + halo + '" stroke-width="' + (0.6 * k) + '">' + esc(a.callsign) + ' · IA</text>' : '') + '</g>';
-  }
+  // Contacts ADS-B observés dans la zone demandée (distincts des pilotes LAT).
+  h2+=drawRealTraffic('ligne',geographicCenter(x+w/2,yy+hh/2),a=>MX(a.lon).toFixed(3),a=>MY(a.lat).toFixed(3),0.7*k,ink,halo,
+    a=>MX(a.lon)>=x&&MX(a.lon)<=x+w&&MY(a.lat)>=yy&&MY(a.lat)<=yy+hh);
   svg.querySelector('.fg').innerHTML = h2;
   $('liveCredit').textContent = svg.dataset.credit || '';
 }
-afv.on('atc:traffic', (list) => {
-  S.atcTraffic = Array.isArray(list) ? list : [];
-  const n = S.atcTraffic.length, sub = $('liveTrafic');
-  if (sub) sub.textContent = n ? '+ ' + n + ' avion' + (n > 1 ? 's' : '') + ' LAT du trafic de l’ATC (bleu clair)' : '';
-  renderLiveMap();
-});
 function setLiveView(vb) {
   liveVB = vb;
   document.querySelectorAll('[data-liveview]').forEach((b) => b.classList.toggle('on', VIEWS[b.dataset.liveview].join() === vb.join()));
@@ -2964,7 +3115,7 @@ document.addEventListener('click', (e) => {
   }, { passive: false });
   let drag = null;
   svg.addEventListener('mousedown', (e) => e.preventDefault());
-  svg.addEventListener('pointerdown', (ev) => { if (ev.target.closest('.pl')) return; drag = { x: ev.clientX, y: ev.clientY, vb: liveVB.slice() }; svg.setPointerCapture(ev.pointerId); });
+  svg.addEventListener('pointerdown', (ev) => { if (ev.target.closest('.pl, [data-adstrack]')) return; drag = { x: ev.clientX, y: ev.clientY, vb: liveVB.slice() }; svg.setPointerCapture(ev.pointerId); });
   svg.addEventListener('pointermove', (ev) => {
     if (!drag) return;
     const r = svg.getBoundingClientRect();
@@ -3040,7 +3191,8 @@ function renderHangar() {
   }).join('') : '<div class="empty">Aucun avion dans cette catégorie.</div>';
   // historique de l'avion choisi
   const L = (S.hg.log || []).filter((l) => l.reg === S.hg.sel).slice(0, 12);
-  $('hgHist').innerHTML = '<div class="row between"><h2>Historique de ' + esc(S.hg.sel || '') + '</h2><span class="sub">vols et maintenances</span></div>' + (L.length ? '<table class="hg-hist"><thead><tr><th>Date</th><th>Événement</th><th>Pilote</th><th class="r">Durée</th><th class="r">État</th></tr></thead><tbody>' +
+  const wear = typeof HangarWear !== 'undefined' ? HangarWear.render(hangarState(S.hg.sel), S.hg.log, {admin:S.hg.admin, stale:!!S.hg.error}) : '';
+  $('hgHist').innerHTML = wear + '<div class="row between"><h2>Historique de ' + esc(S.hg.sel || '') + '</h2><span class="sub">vols et maintenances</span></div>' + (L.length ? '<table class="hg-hist"><thead><tr><th>Date</th><th>Événement</th><th>Pilote</th><th class="r">Durée</th><th class="r">État</th></tr></thead><tbody>' +
     L.map((l) => {
       const ev = l.kind === 'vol' ? '<b>✈ ' + esc(l.callsign || 'Vol') + '</b> ' + esc(l.dep) + ' → ' + esc(l.arr) + (l.rate != null ? ' · atterrissage ' + l.rate + ' ft/min' : '')
         : l.kind === 'maintenance' ? '<b>🔧 Maintenance</b> · ' + esc(l.note) : '<b>Direction</b> · ' + esc(l.note);

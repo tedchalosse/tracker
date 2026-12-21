@@ -142,13 +142,14 @@ class SimLink extends EventEmitter {
       this.inSim = true;
       try {
         handle.subscribeToSystemEvent(EV_SIM, 'Sim');
-        handle.on('event', (e) => { if (e && e.clientEventId === EV_SIM) { this.inSim = e.data === 1; this.emit('insim', this.inSim); this.emit('log', 'MSFS : ' + (this.inSim ? 'vol chargé' : 'vol quitté (menu)')); if (!this.inSim) { this.lastData = null; this.fx = null; } } });
+        handle.on('event', (e) => { if (e && e.clientEventId === EV_SIM) { this.inSim = e.data === 1; this.emit('insim', this.inSim); this.emit('log', 'MSFS : ' + (this.inSim ? 'vol chargé' : 'vol quitté (menu)')); if (!this.inSim) { this.lastData = null; this.fx = null; this.extraAt = null; } } });
       } catch (e) { /* ancienne version de SimConnect : on se fie aux données */ }
       handle.on('simObjectData', (r) => {
         if (r.requestID === REQ2) {
           try {
             const d = r.data; const v = XVARS.map(() => d.readFloat64());
             if (v.every((x) => typeof x === 'number' && Number.isFinite(x))) {
+              this.extraAt = Date.now();
               this.extra = { flapsIdx: Math.round(v[0]), landLt: v[1] > 0.5, beacon: v[2] > 0.5, strobe: v[3] > 0.5, baroMb: v[4], spoilers: v[5], ap: v[6] > 0.5, pushback: v[10] < 2.5, magVar: ((v[11] - v[12] + 540) % 360) - 180, zuluSec: v[13], weightKg: v[14] * 0.45359237 };
               // Écart entre l'altitude affichée par l'avion et l'altitude géométrique : au-dessus de 18 000 ft on montre
               // le niveau de vol (altitude pression, 1013), en dessous l'altitude indiquée (calage du pilote).
@@ -183,12 +184,12 @@ class SimLink extends EventEmitter {
           lat: v[0], lon: v[1], alt: v[2] + (this.altCorr || 0), altTrue: v[2], agl: v[3], ias: v[4], gs: v[5], vs: v[6], hdg: v[7],
           onGround: v[8] > 0.5, fuelKg: v[9] * 0.4536, engOn: v[10] > 0.5 || v[11] > 0.5,
           parkBrake: v[12] > 0.5, gearDown: v[13] > 0.5, tdVel: v[14], simRate: v[15], windDir: v[16], windKt: v[17], title,
-          time: Date.now() / 1000, ...(this.extra || {})
+          time: Date.now() / 1000, ...(this.extra || {}), debriefExtraFresh: Number.isFinite(this.extraAt) && now >= this.extraAt && now - this.extraAt <= 2500
         });
       });
       handle.on('exception', (e) => this.emit('log', 'SimConnect : exception ' + JSON.stringify(e)));
       const lost = () => {
-        this.handle = null; this.fenixOn = false; this.fx = null;
+        this.handle = null; this.fenixOn = false; this.fx = null; this.extraAt = null;
         this.setConnected(false);
         this.retryLater();
       };
