@@ -8,6 +8,7 @@ const { SimLink } = require('./sim');
 const { FlightEngine, PHASES } = require('./flight');
 const recovery = require('./recovery');
 const hangarCompletion = require('./hangar-completion');
+const discordPlanning = require('./planning-discord');
 const { advisory } = require('./paliers');
 const { fetchOfp } = require('./simbrief');
 const { DemoFlight, demoPlan } = require('./demo');
@@ -764,7 +765,7 @@ app.whenReady().then(() => {
   handlePilot('fleet:bookings', () => { chatProfile(); return chat.aircraftList(); });
   handlePilot('fleet:take', (_e, reg, until) => { chatProfile(); return chat.aircraftTake(String(reg || ''), +until || 0); });
   handlePilot('hangar:get', async () => { chatProfile(); const r=await chat.hangarGet(); return {...r,localCompletion:hangarCompletion.view(store,pilotAccess.state.matricule)}; });
-  handlePilot('hangar:admin', (_e, a, reg, v, t) => { chatProfile(); return chat.hangarAdmin(String(a || ''), String(reg || ''), v, t); });
+  handlePilot('hangar:admin', async (_e, a, reg, v, t) => { chatProfile(); const r=await chat.hangarAdmin(String(a || ''), String(reg || ''), v, t); if(r?.ok)regenShown(true); return r; });
   handlePilot('fleet:release', (_e, reg, maint) => { chatProfile(); return chat.aircraftRelease(String(reg || ''), +maint || 0); });
   Promise.all([careerData.refresh('missions.json'), careerData.refresh('infos.json')])
     .then(() => { send('career:changed', careerState()); send('infos:changed', careerData.get('infos.json')); });
@@ -993,7 +994,7 @@ app.whenReady().then(() => {
     } finally { logBusy = false; }
   }
   const hangarOutbox=new hangarCompletion.Outbox({store,save:saveStore,chat,matricule:()=>pilotAccess.allowed?pilotAccess.state.matricule:null,
-    notify:x=>{jlog('hangar',x.reg+' : '+x.reason);send('hangar:completion',{reg:x.reg,status:x.status,reason:x.reason,result:x.result||null});}});
+    notify:x=>{jlog('hangar',x.reg+' : '+x.reason);send('hangar:completion',{reg:x.reg,status:x.status,reason:x.reason,result:x.result||null});if(x.status==='done')regenShown(true);}});
   function flushHangar(){if(!pilotAccess.allowed)return;chatProfile();hangarOutbox.flush().catch(e=>jlog('hangar','Sauvegarde en attente : '+e.message));}
   onFlightDone = (rep, completed, planned) => {
     recovery.queueReport(store,rep);
@@ -1010,33 +1011,32 @@ app.whenReady().then(() => {
   // générateur de vols du Planning du jour
   // Discord : la rotation du jour de chaque avion de la compagnie (court ou moyen-courrier selon l'avion et le jour),
   // envoyée par Planning du jour ; la journée choisie par le pilote remplace celle de son avion
-  let genShown = null;
-  const CAT_NAME = { court: 'Court-courrier', moyen: 'Moyen-courrier', long: 'Long-courrier' };
+  let genShown = null, genSignature = '', genRefreshAt = 0, genRefreshEpoch = 0;
+  const CAT_NAME = discordPlanning.CAT_NAME;
   const shown = (_o, r) => r;
   handlePilot('gen:fleet', (_e, list) => {
-    const ok = (x) => x && ['A320','B77W'].includes(x.type) && /^[A-Z0-9-]{3,10}$/.test(String(x.reg || '')) && CAT_NAME[x.cat] && /^[A-Z0-9]{3,4}$/.test(String(x.from || ''));
-    store.genFleet = (Array.isArray(list) ? list : []).filter(ok).slice(0, 12).map((x) => ({ reg: x.reg, type: String(x.type || 'A320').slice(0, 6), cat: x.cat, from: x.from, seed: Number.isInteger(x.seed) ? x.seed : 0 }));
-    saveStore(); regenShown(); return true;
+    // Renderer may supply a generation seed, never a new aircraft or location.
+    store.genFleet = (Array.isArray(list)?list:[]).filter(x=>x&&/^[A-Z0-9-]{3,10}$/.test(x.reg||'')&&Number.isSafeInteger(x.seed)).slice(0,200).map(x=>({reg:x.reg,seed:x.seed}));
+    saveStore(); regenShown(false); return true;
   });
-  async function regenShown() {
-    const fleet = store.genFleet || []; if (!fleet.length) return;
+  async function regenShown(force=false) {
+    if(!pilotAccess.allowed||store.settings.chat===false)return;
+    const who=pilotAccess.state.matricule, epoch=++genRefreshEpoch;
     try {
-      const p = await program(false);
-      const flights = [];
-      // chaque avion : une rotation du jour pour chaque catégorie qu'il peut faire (A320 : court et moyen ; 777 : moyen et long)
-      const CATS = { A320: ['court', 'moyen'], B77W: ['moyen', 'long'] };
-      for (const a of fleet) {
-        for (const cat of CATS[a.type] || ['court', 'moyen']) {
-          const r = generateur.day({ type: a.type, cat, from: a.from, seed: a.seed || 0, // même rotation que dans Planning du jour
-            now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() });
-          if (r && r.ok) for (const f of r.legs || []) flights.push(Object.assign({}, f, { reg: a.reg, cat, grp: a.reg + ' · ' + CAT_NAME[cat] }));
-        }
-      }
-      genShown = { flights };
+      chatProfile();const actual=await chat.planningFleet();
+      if(epoch!==genRefreshEpoch||!pilotAccess.allowed||pilotAccess.state.matricule!==who)return;
+      if(!actual.ok){genShown=null;return;} // do not announce a guessed/stale fleet
+      const list=discordPlanning.fleet(actual.list,store.genFleet),signature=JSON.stringify(list);
+      if(!force&&genShown&&signature===genSignature&&Date.now()-genRefreshAt<60*60000){onDayChanged();return;}
+      const p=await program(false);
+      if(epoch!==genRefreshEpoch||!pilotAccess.allowed||pilotAccess.state.matricule!==who)return;
+      const next=discordPlanning.rotations(list,{now:Date.now(),program:p.list,airports:lat.BUNDLED.airports,recent:recentRoutes(3),hub:myHub()});
+      genShown=next;genSignature=signature;genRefreshAt=Date.now();
+      if(next.unavailable.length)jlog('planning',next.unavailable.map(x=>x.reg+' '+x.cat+' : '+x.reason).join('; '));
       onDayChanged();
-    } catch (e) { /* rien : la liste reste celle d'avant */ }
+    }catch(e){if(epoch===genRefreshEpoch)genShown=null;jlog('planning','Actualisation hangar indisponible : '+e.message);}
   }
-  setInterval(regenShown, 60 * 60 * 1000); // toutes les heures (et au changement de jour, nouvelles catégories)
+  setInterval(()=>regenShown(false),60*1000); // ajout, déplacement, retrait, nouvelle rotation
   handlePilot('gen:flights', async (_e, o) => { const p = await program(false); return shown(o, generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'vol'); });
   handlePilot('gen:day', async (_e, o) => { const p = await program(false); return shown(o, generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'jour'); });
   // date locale du PC (AAAA-MM-JJ)
@@ -1065,37 +1065,25 @@ app.whenReady().then(() => {
     dayDate: store.genDayDate || (store.genDay && store.genFlight && store.genFlight.pickedAt ? localDate(store.genFlight.pickedAt) : null), today: localDate() }));
   // « Ma journée » sur Discord (#planning-du-jour) : les vols qui restent à faire, envoyés quand la journée change
   // ce qui s'affiche : les rotations du jour de chaque avion, une par catégorie (la journée choisie remplace celle de sa catégorie)
-  let dayTimer = null; let daySent = '';
-  function discordDayList() {
-    if (store.settings.discordFlights === false) return { list: [], label: '' };
-    const mine = Array.isArray(store.genDay) ? store.genDay.filter((f) => !f.doneAt) : store.genFlight && !store.genFlight.doneAt ? [store.genFlight] : [];
-    if (mine.some(f => f.type && !['A320','B77W'].includes(f.type))) return { list: [], label: '' }; // planning A350 de test : pas d’annonce Discord
-    const myReg = mine.length ? mine[0].reg || '' : '';
-    const myCat = CAT_NAME[(mine[0] || {}).cat] ? ' · ' + CAT_NAME[mine[0].cat] : '';
-    if (genShown && genShown.flights.length) {
-      // rotations de tous les avions ; celle de l'avion du pilote remplacée par sa journée (vols restant à faire)
-      const myCatKey = (mine[0] || {}).cat;
-      const others = genShown.flights.filter((f) => !myReg || f.reg !== myReg || (myCatKey && f.cat !== myCatKey)); // l'autre catégorie de ton avion reste affichée
-      const my = mine.map((f) => Object.assign({}, f, { grp: (myReg || 'Mon avion') + ' · ma journée' + myCat }));
-      return { list: my.concat(others), label: 'Rotations du jour' };
-    }
-    if (Array.isArray(store.genDay)) return { list: mine, label: 'Ma journée' + myCat };
-    if (mine.length) return { list: mine, label: 'Mon vol' + myCat };
-    return { list: [], label: '' };
-  }
+  let dayTimer = null; let daySent = '', dayBusy=false, dayDirty=false;
+  function discordDayList() { return discordPlanning.dayList(store,genShown); }
   function discordDayPush() {
     clearTimeout(dayTimer);
-    dayTimer = setTimeout(async () => {
-      if (store.settings.chat === false) return;
-      if ([store.genFlight, ...(store.genDay || [])].some(f => f?.type && !['A320','B77W'].includes(f.type))) return;
-      const d = discordDayList();
-      const key = JSON.stringify([d.label, d.list.map((f) => [f.number, f.from, f.to, f.depEst, f.reg, f.grp])]);
-      if (key === daySent) return; // rien n'a changé : pas de nouveau message
-      try { chatProfile(); const r = await chat.discordDay(d.list, d.label); if (r.ok) daySent = key; } catch (e) { /* Discord indisponible : la liste se refera au prochain changement */ }
-    }, 2500);
+    dayTimer=setTimeout(async()=>{
+      if(!pilotAccess.allowed||store.settings.chat===false)return;
+      if(dayBusy){dayDirty=true;return;}
+      const d=discordDayList();if(!d)return;
+      const key=discordPlanning.fingerprint(d);if(key===daySent)return;
+      const who=pilotAccess.state.matricule;dayBusy=true;
+      try{chatProfile();const r=await chat.discordDay(d.list,d.label);if(r.ok&&pilotAccess.allowed&&pilotAccess.state.matricule===who)daySent=key;
+        if(!r.ok)jlog('planning','Planning Discord : '+(r.error||'envoi non confirmé'));
+        if(d.omitted)jlog('planning',d.omitted+' étapes supplémentaires non envoyées : limite du serveur (40 vols).');
+      }catch(e){jlog('planning','Planning Discord : '+e.message);}
+      finally{dayBusy=false;if(dayDirty){dayDirty=false;discordDayPush();}}
+    },2500);
   }
-  onDayChanged = discordDayPush;
-  setTimeout(async () => { if (!genShown) await regenShown(); discordDayPush(); }, 15000); // au lancement : la liste Discord reprend la journée en cours (ou la dernière catégorie choisie)
+  onDayChanged=discordDayPush;
+  setTimeout(()=>regenShown(true),15000);
   // journée complète : tous les vols sont gardés, le premier devient le vol en cours
   handlePilot('gen:pickDay', (_e, legs) => {
     const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg', 'toHub'];
@@ -1724,12 +1712,14 @@ app.whenReady().then(() => {
       accessWindow?.close();
       if (!tray) createTray();
       startCommunity();
+      genShown=null;daySent='';regenShown(true);
       batcApply();
       discordApply();
       sim.start();
       return;
     }
 
+    genRefreshEpoch++;genShown=null;daySent='';
     showPilotAccess();
     stopFlight(true);
     sim.stop();

@@ -2116,20 +2116,10 @@ async function loadPlanning(refresh) {
 }
 const genPlane = () => companyPlane(S.plan2.myReg) || (S.plan2.company || [])[0] || null;
 const genFromOf = (p) => { const h = p && hangarState(p.reg); return S.gen.from || (h && h.location) || 'LFPG'; };
-// Catégorie du jour de chaque avion, pour Discord seulement (#planning-du-jour) : la compagnie alterne court et moyen-courrier
-// (777 : moyen et long) d'un avion à l'autre, et chaque avion change de catégorie d'un jour à l'autre. Planning du jour reste au choix.
-function regCat(p) {
-  if (!p) return null;
-  const cats = GEN_CATS[p.type] || ['court', 'moyen'];
-  const same = (S.plan2.company || []).filter((x) => x.type === p.type).map((x) => x.reg).sort();
-  const i = Math.max(0, same.indexOf(p.reg));
-  const day = Math.floor((Date.now() + 3600000) / 86400000); // jour (heure de Paris en hiver)
-  return cats[(i + day) % cats.length];
-}
 // Discord : la rotation du jour de chaque avion de la compagnie, refaite par le tracker
 let fleetSent = '';
 function sendFleet() {
-  const list = (S.plan2.company || []).filter(x => ['A320','B77W'].includes(x.type)).map((x) => { const h = hangarState(x.reg); return { reg: x.reg, type: x.type, cat: regCat(x), from: (h && h.location) || 'LFPG', seed: S.gen.seed || 0 }; }); // même graine que Planning du jour : mêmes rotations
+  const list = (S.hg?.fleet || []).filter(x => x.active === true && Object.hasOwn(GEN_CATS,x.type) && /^[A-Z0-9]{3,4}$/.test(x.location||'')).map((x) => ({reg:x.reg,seed:S.gen.seed||0})); // même graine que Planning du jour : mêmes rotations
   const k = JSON.stringify(list); if (!list.length || k === fleetSent) return;
   fleetSent = k; afv.genFleet(list).catch(() => { fleetSent = ''; });
 }

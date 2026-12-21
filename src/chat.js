@@ -157,6 +157,15 @@ class Chat extends EventEmitter {
   }
 
   // ---------- hangar : état de la flotte, historique, fin de vol, actions de la direction ----------
+  // Actual active Hangar only, no local fallback or livery catalogue.
+  async planningFleet() {
+    try {
+      await this.session();
+      const r=await this.sb.from('aircraft_state').select('reg,type,location,active').eq('active',true).order('reg');
+      if(r.error)throw r.error;
+      return {ok:true,list:r.data||[]};
+    } catch(e){return {ok:false,error:friendlyFleet(e)};}
+  }
   async hangarGet() {
     try {
       await this.session();

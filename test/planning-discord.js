@@ -1,0 +1,23 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const D=require('../src/planning-discord'),G=require('../src/generateur'),lat=require('../src/lat');
+const now=Date.parse('2026-12-21T08:00:00Z'),types=Object.keys(G.TYPES),rows=types.map((type,i)=>({reg:'F-LAT'+i,type,location:'LFPG',active:true}));
+const actual=rows.concat([{reg:'F-RETI',type:'A359',location:'LFPG',active:false},{reg:'F-FAKE',type:'UNKNOWN',location:'LFPG',active:true},{reg:'F-VOID',type:'A359',location:'',active:true}]);
+const opts={now,airports:lat.BUNDLED.airports,program:[],recent:[],hub:'LFPG'};
+const fleet=D.fleet(actual,[{reg:'F-LAT0',seed:42,type:'B77W',from:'RJTT'},{reg:'F-FAKE',seed:0}]);assert.equal(fleet.length,7);assert.equal(fleet[0].from,'LFPG');assert.equal(fleet[0].type,types[0]);assert.equal(fleet[0].seed,42);
+const show=D.rotations(fleet,opts);const day=D.dayList({settings:{}},show);assert.equal(day.list.length<=40,true);assert.deepEqual(new Set(day.list.map(f=>f.type)),new Set(types));assert.deepEqual(new Set(day.list.map(f=>f.reg)),new Set(rows.map(a=>a.reg)));
+const a350=rows.find(a=>a.type==='A359'),f=show.flights.find(x=>x.reg===a350.reg&&x.cat==='long');assert.ok(f);assert.match(f.number,/^LAT9/);
+const mine=D.dayList({settings:{},genDay:[{...f,doneAt:null},{...f,number:'LAT9999',doneAt:now}]},show);assert.ok(mine.list.some(x=>x.reg===a350.reg&&x.grp.includes('ma journée')));assert.ok(!mine.list.some(x=>x.number==='LAT9999'));assert.ok(mine.list.some(x=>x.type==='B38M'));
+assert.equal(D.dayList({settings:{}},null),null);assert.deepEqual(D.dayList({settings:{discordFlights:false}},show),{list:[],label:''});
+// Add and remove aircraft in mocked authoritative Hangar. No local livery entry or hint can add a plane.
+let server=actual.slice();let posted=[],timers=[],handlers={},state={settings:{},genFleet:[]};
+const main=fs.readFileSync(require.resolve('../src/main'),'utf8'),a=main.indexOf('  let genShown = null,'),b=main.indexOf("  handlePilot('gen:flights'",a),c=main.indexOf('  let dayTimer = null;'),d=main.indexOf('  // journée complète',c);
+assert.ok(a>=0&&b>a&&c>=0&&d>c);
+const context=vm.createContext({discordPlanning:D,lat,store:state,pilotAccess:{allowed:true,state:{matricule:'LAT123'}},chatProfile(){},chat:{planningFleet:async()=>({ok:true,list:server}),discordDay:async(list,label)=>{posted.push({list,label});return {ok:true};}},program:async()=>({list:[]}),recentRoutes:()=>[],myHub:()=> 'LFPG',saveStore(){},setTimeout:f=>{timers.push(f);return timers.length;},clearTimeout(){},setInterval(){},jlog(){},onDayChanged(){},handlePilot:(k,f)=>handlers[k]=f,Date:{now:()=>now},console});
+vm.runInContext(main.slice(a,b)+main.slice(c,d),context);
+(async()=>{await context.regenShown(true);await context.discordDayPush();for(const t of timers.splice(0))await t();assert.ok(posted.length);assert.equal(new Set(posted.at(-1).list.map(f=>f.reg)).size,7);
+ const previous=posted.length;server=server.concat([{reg:'F-NEW',type:'A359',location:'EDDB',active:true}]);await context.regenShown(true);await context.discordDayPush();for(const t of timers.splice(0))await t();assert.ok(posted.length>previous);assert.ok(posted.at(-1).list.some(f=>f.reg==='F-NEW'&&f.from==='EDDB'));
+ server=server.map(a=>a.reg==='F-NEW'?{...a,active:false}:a);await context.regenShown(true);await context.discordDayPush();for(const t of timers.splice(0))await t();assert.ok(!posted.at(-1).list.some(f=>f.reg==='F-NEW'));
+ assert.match(main,/hangarAdmin\(String\(a[^]*?if\(r\?\.ok\)regenShown\(true\)/);assert.match(main,/setInterval\(\(\)=>regenShown\(false\),60\*1000\)/);
+ console.log('Planning Discord : les sept types, ajout/retrait réel, emplacement, rotation A350, limite 40 équitable et régénération automatique OK (RPC simulée).');
+})().catch(e=>{console.error(e);process.exitCode=1;});
