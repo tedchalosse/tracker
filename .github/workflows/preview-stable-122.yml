@@ -3,7 +3,7 @@
 name: Vérifier Tracker Stable 1.2.2
 on:
   push:
-    branches: ['preview-stable-1.2.2']
+    branches: ['preview-stable-1.2.2-verified']
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,7 @@ jobs:
       - name: Tester migration Discord avec pg_net simulé, sans réseau externe
         run: PGPASSWORD=postgres psql -h localhost -U postgres -d mock_achievements -v ON_ERROR_STOP=1 -f test/discord-achievements-postgres.sql
   test:
-    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-stable-1.2.2'
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-stable-1.2.2-verified'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -104,7 +104,7 @@ jobs:
           if (!(Test-Path $app)) { throw 'Ancienne application absente' }
           $env:QA_ASAR = $app
           node -e "const a=require('@electron/asar'); const p=JSON.parse(a.extractFile(process.env.QA_ASAR,'package.json'));if(p.version!=='1.2.1'||p.name!=='air-france-virtuel-tracker')process.exit(1)"
-          if ($LASTEXITCODE -ne 0) { throw 'Identité de l’ancienne application incorrecte' }
+          if ($LASTEXITCODE -ne 0) { throw 'Identité ancienne application incorrecte' }
           New-Item -ItemType Directory -Force -Path "$data\rapports","$data\voix","$data\planning" | Out-Null
           Set-Content -Encoding utf8 -Path "$data\donnees.json" -Value '{"settings":{"pilot":"Pilote QA fictif","volume":0.47},"fleet":[],"sounds":{},"feedback":[],"career":{"accepted":[],"active":null}}'
           Set-Content -Encoding utf8 -Path "$data\rapports\qa.json" -Value '{"id":"rapport-qa","distance":123}'
