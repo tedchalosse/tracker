@@ -60,6 +60,12 @@ contextBridge.exposeInMainWorld('afv', {
   updateFailedSeen: () => ipcRenderer.invoke('update:failedSeen'),
   getChangelog: () => ipcRenderer.invoke('changelog:get'),
   changelogSeen: () => ipcRenderer.invoke('changelog:seen'),
+  voiceLegacyTest: (engine) => ipcRenderer.invoke('voice:legacy-test',engine),
+  voiceLocalStatus: () => ipcRenderer.invoke('voice:local-status'),
+  voiceLocalInstall: () => ipcRenderer.invoke('voice:local-install'),
+  voiceLocalCancel: () => ipcRenderer.invoke('voice:local-cancel'),
+  voiceLocalStop: () => ipcRenderer.invoke('voice:local-stop'),
+  voiceLocalTest: (id) => ipcRenderer.invoke('voice:local-test',id),
   voiceStatus: () => ipcRenderer.invoke('voice:status'),
   voiceDownload: () => ipcRenderer.invoke('voice:download'),
   voiceRemove: () => ipcRenderer.invoke('voice:remove'),
@@ -124,7 +130,7 @@ contextBridge.exposeInMainWorld('afv', {
   trayStatus: (st) => ipcRenderer.send('tray:status', st),
   fileUrl: (p) => pathToFileURL(p).href,
   on: (ch, fn) => {
-    const ok = ['sim:status', 'flight:cancelled', 'flight:tick', 'flight:event', 'flight:report', 'hangar:completion', 'fleet:changed', 'update:status', 'voice:status', 'career:changed', 'infos:changed', 'compact:state', 'compact:data', 'planning:changed', 'tray:go', 'settings:changed', 'chat:status', 'live:list', 'max:data', 'max:action', 'max:state', 'chat:history', 'chat:message', 'chat:removed', 'livrees:job', 'ua:status', 'ach:new', 'ach:discord', 'gen:changed', 'batc:taxi', 'auto:say', 'flight:paused', 'batc:push', 'scenes:changed', 'gsx:event', 'auto:askAppr', 'batc:clearance', 'auto:askDescent', 'mcdu:offer', 'brief:data', 'brief:closed', 'brief:listen', 'taxi:data', 'taxi:guide', 'atc:traffic'];
+    const ok = ['sim:status', 'flight:cancelled', 'flight:tick', 'flight:event', 'flight:report', 'hangar:completion', 'fleet:changed', 'update:status', 'voice:status', 'voice:local-status', 'career:changed', 'infos:changed', 'compact:state', 'compact:data', 'planning:changed', 'tray:go', 'settings:changed', 'chat:status', 'live:list', 'max:data', 'max:action', 'max:state', 'chat:history', 'chat:message', 'chat:removed', 'livrees:job', 'ua:status', 'ach:new', 'ach:discord', 'gen:changed', 'batc:taxi', 'auto:say', 'flight:paused', 'batc:push', 'scenes:changed', 'gsx:event', 'auto:askAppr', 'batc:clearance', 'auto:askDescent', 'mcdu:offer', 'brief:data', 'brief:closed', 'brief:listen', 'taxi:data', 'taxi:guide', 'atc:traffic'];
     if (ok.includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d));
   }
 });

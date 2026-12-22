@@ -444,9 +444,15 @@
         </section>
         <div class="card settings" data-page-title="Voix de Max" data-new-page>
           <h2>Voix de Max</h2>
-          <div id="voiceCard"></div>
-          <h3 style="margin-top:14px">Voix Azure (meilleure qualité, internet)</h3>
-          <p class="muted small">Avec une clé Microsoft Azure Speech (gratuite jusqu’à 500 000 caractères par mois), Max parle avec une voix bien plus naturelle. La clé reste sur ton PC. Sans clé ou si Azure ne répond pas, Max reprend la voix installée ci-dessus.</p>
+          <label class="field">Moteur de voix <select id="sVoiceEngine"><option value="auto">Automatique (Azure / Pierre, choix historique)</option><option value="piper">Pierre (local)</option><option value="supertonic">Supertonic 3 (local naturel)</option></select></label>
+          <h3>Voix naturelles locales · français / anglais</h3>
+          <label class="field">Voix <select id="sLocalVoice"><option value="M1">M1 · Homme</option><option value="F1">F1 · Femme</option></select></label>
+          <p class="muted small">Téléchargement explicite unique d’environ 154 Mo ; aucun abonnement, aucune clé, synthèse hors ligne. Les annonces françaises restent françaises, les callouts anglais restent anglais. Enregistre tes réglages pour l’utiliser.</p>
+          <div id="localVoiceCard"></div>
+          <p class="muted small">Supertonic 3 par Supertone (modèle OpenRAIL-M : huggingface.co/Supertone/supertonic-3) ; moteur sherpa-onnx (github.com/k2-fsa/sherpa-onnx). Simulation uniquement. Pas de redistribution du moteur ou des poids dans cet installateur.</p>
+          <h3>Pierre · voix locale historique</h3><div id="voiceCard"></div>
+          <h3 style="margin-top:14px">Voix Azure (option internet)</h3>
+          <p class="muted small">Avec une clé Microsoft Azure Speech (gratuite jusqu’à 500 000 caractères par mois), Max parle avec une voix bien plus naturelle. La clé reste sur ton PC. En mode automatique, sans clé ou si Azure ne répond pas, Max reprend Pierre. En mode Supertonic, aucun appel Azure.</p>
           <div>
             <label class="field">Clé Azure Speech <input type="password" id="sAzKey" autocomplete="off" placeholder="colle ta clé ici"></label>
             <label class="field">Région <input id="sAzRegion" placeholder="francecentral"></label>

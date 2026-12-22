@@ -230,7 +230,7 @@ function speechEnvelope(r) {
   return env.map((v) => Math.min(9, Math.round((9 * v / m) * 1.15)));
 }
 let maxGen = 0;
-function maxStop() { maxGen++; maxQueue.splice(0).forEach((it) => { if (it.onEnd) it.onEnd(); }); if (S.maxSpeech) { S.maxSpeech = null; pushMax(); } if (maxSrc) { try { maxSrc.stop(); } catch (e) { /* déjà arrêté */ } maxSrc = null; } }
+function maxStop() { if(afv.voiceLocalStop) afv.voiceLocalStop().catch(()=>{}); maxGen++; maxQueue.splice(0).forEach((it) => { if (it.onEnd) it.onEnd(); }); if (S.maxSpeech) { S.maxSpeech = null; pushMax(); } if (maxSrc) { try { maxSrc.stop(); } catch (e) { /* déjà arrêté */ } maxSrc = null; } }
 
 function destName() { return S.plan && S.plan.destination ? (S.plan.destination.name || S.plan.destination.icao) : '[destination]'; }
 function ANNOUNCEMENTS() {
@@ -1488,11 +1488,12 @@ $('btnCopyFb').addEventListener('click', async () => {
 
 // ---------------- réglages ----------------
 // Max peut parler : voix installée sur le PC, ou voix Azure (clé réglée)
-function voiceReady() { return !!((S.voice && S.voice.installed) || (S.store && S.store.settings && S.store.settings.azureKey)); }
+function voiceReady() { const s=S.store?.settings||{};return s.voiceEngine==='supertonic'?!!S.localVoice?.ready:!!(S.voice?.installed||(s.voiceEngine!=='piper'&&s.azureKey)); }
 function renderSettings() {
   const s = S.store.settings;
   $('sPilot').value = s.pilot; $('sSimbrief').value = s.simbrief; $('sAnn').checked = s.announcements;
   $('sVol').value = s.volume; $('sHard1').value = s.hard1; $('sHard2').value = s.hard2;
+  $('sVoiceEngine').value=s.voiceEngine||'auto'; $('sLocalVoice').value=s.localVoice==='F1'?'F1':'M1';
   $('sAzKey').value = s.azureKey || ''; $('sAzRegion').value = s.azureRegion || 'francecentral'; $('sAzVoice').value = s.azureVoice || 'fr-FR-HenriNeural';
   $('sMaxVoice').checked = s.maxVoice !== false; $('sDiscord').checked = s.discord !== false; $('sChat').checked = s.chat !== false; $('sMaxOverlay').checked = s.maxOverlay !== false; $('sLive').checked = s.liveShare !== false; $('sDiscordFlights').checked = s.discordFlights !== false; $('sBatc').checked = s.batcSync !== false; $('sScenes').checked = s.scenesAuto !== false; $('sCloseRex').checked = s.closeRex !== false; scenesInfo(); $('sTray').checked = s.closeToTray !== false; $('sMaxVol').value = s.maxVolume != null ? s.maxVolume : 0.9;
 }
@@ -1503,7 +1504,7 @@ function renderVoice() {
   let h;
   if (v.downloading) h = '<p class="muted">Installation de la voix… ' + (v.percent || 0) + ' %</p><div class="progress"><i style="width:' + (v.percent || 0) + '%"></i></div>';
   else if (v.installed) h = '<p class="muted"><b style="color:#1B5E32">Voix installée' + (v.name ? ' : ' + esc(v.name) : '') + '.</b> Max parle à chaque phase et pour ses alertes, sans connexion internet.</p>' +
-    '<div class="row wrap"><button class="btn ghost" id="btnVoiceTest">Écouter Max</button><button class="btn ghost" id="btnVoiceRemove">Supprimer la voix</button></div>';
+    '<div class="row wrap"><button class="btn ghost" id="btnVoiceTest">Écouter Pierre</button><button class="btn ghost" id="btnVoiceRemove">Supprimer la voix</button></div>';
   else h = '<p class="muted">Pour que Max parle, installe sa voix une seule fois (' + (v.name ? esc(v.name) + ', ' : '') + (v.sizeMb || 80) + ' Mo à télécharger). Elle fonctionne ensuite sans internet.</p>' +
     (v.error ? '<p class="muted" style="color:#8A1026">' + esc(v.error) + '</p>' : '') +
     '<button class="btn red" id="btnVoiceDl">Installer la voix de Max</button>';
@@ -1513,10 +1514,10 @@ function renderVoice() {
   const ts = $('btnVoiceTest'); if (ts) ts.addEventListener('click', async () => {
     ts.disabled = true; ts.textContent = 'Max prépare sa phrase…';
     // essai direct : si la voix ne produit rien, on le dit au lieu de rester muet
-    const r = await afv.voiceSpeak('Salut commandant ! C’est Max, ton copilote. Je te préviendrai pour le TOD, les paliers et l’approche. Bon vol !', true);
-    if (r && r.samples && r.samples.length) { maxStop(); await playSamples(r); ts.textContent = 'Écouter Max'; }
+    const r = await afv.voiceLegacyTest('piper');
+    if (r && r.samples && r.samples.length) { maxStop(); await playSamples(r); ts.textContent = 'Écouter Pierre'; }
     else {
-      ts.textContent = 'Écouter Max';
+      ts.textContent = 'Écouter Pierre';
       const m = document.getElementById('voiceErr') || Object.assign(document.createElement('p'), { id: 'voiceErr', className: 'muted small' });
       m.style.color = '#8A1026';
       m.textContent = 'Max n’a pas pu parler. Cause : ' + ((r && r.error) || 'pas de réponse du moteur de voix') + '.';
@@ -1525,11 +1526,19 @@ function renderVoice() {
     ts.disabled = false;
   });
 }
+function renderLocalVoice(){
+  const v=S.localVoice||{};
+  $('localVoiceCard').innerHTML=v.installing?'<p class="muted">Installation vérifiée… '+(v.progress||0)+' %</p><button class="btn ghost" id="localCancel">Annuler</button>':v.ready?'<p class="muted">Voix locales installées.</p><button class="btn ghost" id="localTest">Écouter la voix choisie</button><span class="muted small" id="localMsg"></span>':'<p class="muted">'+(v.supported===false?'Windows x64 requis.':esc(v.error||'Pack non installé.'))+'</p>'+ (v.supported===false?'':'<button class="btn red" id="localInstall">Installer les deux voix locales</button>');
+  $('localInstall')?.addEventListener('click',async()=>{S.localVoice={...v,installing:true};renderLocalVoice();S.localVoice=await afv.voiceLocalInstall();renderLocalVoice();renderMaxVoiceHint();});
+  $('localCancel')?.addEventListener('click',()=>afv.voiceLocalCancel());
+  $('localTest')?.addEventListener('click',async()=>{const b=$('localTest');b.disabled=true;maxStop();$('localMsg').textContent='Préparation locale…';const r=await afv.voiceLocalTest($('sLocalVoice').value);if(r?.samples?.length){$('localMsg').textContent='Voix locale.';await playSamples(r);}else $('localMsg').textContent=r?.error||'Synthèse non disponible.';b.disabled=false;});
+}
+afv.on('voice:local-status',v=>{S.localVoice=v;renderLocalVoice();renderMaxVoiceHint();});
 afv.on('voice:status', (v) => { S.voice = v; renderVoice(); renderMaxVoiceHint(); });
 $('btnSaveSettings').addEventListener('click', async () => {
   const h1 = Math.max(200, +$('sHard1').value || 600);
   const h2 = Math.max(h1 + 50, +$('sHard2').value || 900);
-  S.store.settings = await afv.setSettings({ azureKey: $('sAzKey').value.trim(), azureRegion: $('sAzRegion').value.trim() || 'francecentral', azureVoice: $('sAzVoice').value, pilot: $('sPilot').value.trim(), simbrief: $('sSimbrief').value.trim(), announcements: $('sAnn').checked, volume: +$('sVol').value, hard1: h1, hard2: h2, maxVoice: $('sMaxVoice').checked, maxVolume: +$('sMaxVol').value, discord: $('sDiscord').checked, chat: $('sChat').checked, maxOverlay: $('sMaxOverlay').checked, liveShare: $('sLive').checked, discordFlights: $('sDiscordFlights').checked, batcSync: $('sBatc').checked, scenesAuto: $('sScenes').checked, closeRex: $('sCloseRex').checked, closeToTray: $('sTray').checked });
+  maxStop(); S.store.settings = await afv.setSettings({ voiceEngine: $('sVoiceEngine').value, localVoice: $('sLocalVoice').value, azureKey: $('sAzKey').value.trim(), azureRegion: $('sAzRegion').value.trim() || 'francecentral', azureVoice: $('sAzVoice').value, pilot: $('sPilot').value.trim(), simbrief: $('sSimbrief').value.trim(), announcements: $('sAnn').checked, volume: +$('sVol').value, hard1: h1, hard2: h2, maxVoice: $('sMaxVoice').checked, maxVolume: +$('sMaxVol').value, discord: $('sDiscord').checked, chat: $('sChat').checked, maxOverlay: $('sMaxOverlay').checked, liveShare: $('sLive').checked, discordFlights: $('sDiscordFlights').checked, batcSync: $('sBatc').checked, scenesAuto: $('sScenes').checked, closeRex: $('sCloseRex').checked, closeToTray: $('sTray').checked });
   $('setMsg').textContent = 'Réglages enregistrés.';
   if (!S.store.settings.maxVoice) maxStop();
   renderSettings(); renderFleet(); renderMaxVoiceHint();
@@ -1539,7 +1548,7 @@ $('btnOpenData').addEventListener('click', () => afv.openFolder('donnees'));
 $('btnAzTest').addEventListener('click', async () => {
   const b = $('btnAzTest'); b.disabled = true; $('azMsg').textContent = 'Max prépare sa phrase…';
   S.store.settings = await afv.setSettings({ azureKey: $('sAzKey').value.trim(), azureRegion: $('sAzRegion').value.trim() || 'francecentral', azureVoice: $('sAzVoice').value });
-  const r = await afv.voiceSpeak('Salut commandant ! C’est Max, ton copilote, avec ma nouvelle voix. Bon vol !', true);
+  const r = await afv.voiceLegacyTest('azure');
   if (r && r.samples && r.samples.length) { maxStop(); $('azMsg').textContent = S.store.settings.azureKey ? 'Voix Azure active.' : 'Pas de clé : voix du PC.'; await playSamples(r); }
   else $('azMsg').textContent = 'Max n’a pas pu parler : ' + ((r && r.error) || 'pas de réponse') + '.';
   b.disabled = false; renderMaxVoiceHint();
@@ -1645,7 +1654,7 @@ function renderAnnHint() { $('annHint').hidden = !!S.uaFound; }
   $('ver').textContent = d.version;
   setSim(d.sim.connected);
   renderAircraftSelect(); renderFleet(); renderSounds(); renderFb(); renderSettings(); renderPhases(null); renderAnnHint();
-  S.voice = await afv.voiceStatus(); renderVoice(); renderMaxVoiceHint();
+  S.voice = await afv.voiceStatus(); S.localVoice=await afv.voiceLocalStatus();renderLocalVoice(); renderVoice(); renderMaxVoiceHint();
   S.infos = await afv.getInfos(); await refreshCareer(); loadMetar();
   if (d.flight && d.flight.mode !== 'demo' && d.flight.phase != null) resumeFlight(d.flight);
   UPD = await afv.getUpdate(); renderUpdate(); if (UPD.failed) updFailPopup(); else updPopup();
@@ -2569,7 +2578,7 @@ function pushVol(force) {
 }
 // « Écouter » lit le briefing une fois ; pendant la lecture le bouton devient « Arrêter » et coupe la voix
 function briefListenUi() {
-  $('btnBriefListen').textContent = S.briefTalking ? 'Arrêter la voix' : 'Écouter Max';
+  $('btnBriefListen').textContent = S.briefTalking ? 'Arrêter la voix' : 'Écouter Pierre';
   if (S.briefDetached) afv.briefPush({ sub: $('briefSub').textContent, html: $('briefBody').innerHTML, talking: !!S.briefTalking });
 }
 function briefListen() {

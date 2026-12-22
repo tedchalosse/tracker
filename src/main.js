@@ -1196,17 +1196,26 @@ app.whenReady().then(() => {
   // ---------- voix de Max ----------
   const voice = new MaxVoice(path.join(dataDir(), 'voix'));
   voice.on('status', (s) => send('voice:status', s));
-  // Ancienne voix (Kokoro) installée : la nouvelle voix de Max (Pierre 25 ans) s'installe toute seule à sa place
-  try { if (!voice.status().installed && fs.existsSync(path.join(dataDir(), 'voix', 'kokoro-v1.0.onnx'))) setTimeout(() => voice.download(), 8000); } catch (e) { /* rien */ }
+  // Aucun téléchargement automatique. Les choix historiques Pierre et Azure sont conservés.
+  const {LocalVoice,wavToSamples}=require('./supertonic-voice');
+  const localVoice=new LocalVoice(path.join(dataDir(),'voix'));
+  const localVoiceStatus=()=>localVoice.status();
+  handlePilot('voice:local-status',localVoiceStatus);
+  handlePilot('voice:local-install',async()=>{await localVoice.install(s=>send('voice:local-status',s));return localVoiceStatus();});
+  handlePilot('voice:local-cancel',()=>localVoice.cancel());
+  handlePilot('voice:local-stop',()=>localVoice.stop());
+  const localSpeak=async(text,id,force)=>{try{return wavToSamples(await localVoice.speak(String(text||'').replace(/\s+/g,' ').slice(0,600),id==='F1'?'F1':'M1'));}catch(e){return force?{error:e.message}:null;}};
+  handlePilot('voice:local-test',(_e,id)=>localSpeak('Bonjour, bienvenue à bord. Pour notre départ de Paris Charles de Gaulle, piste vingt-six gauche.',id,true));
   handlePilot('voice:status', () => voice.status());
   handlePilot('voice:download', () => voice.download());
   // La voix tourne dans son propre processus, fermé après 3 minutes sans parler : la mémoire est rendue à Windows.
   const voiceProc = new Proc(path.join(__dirname, 'voice-worker.js'), [path.join(dataDir(), 'voix')], 3 * 60000, 'Voix de Max');
   // voix Azure (si une clé est réglée), sinon la voix installée sur le PC
   let azureVoice = null, azureFail = '';
-  handlePilot('voice:speak', async (_e, text, force) => {
+  const speakVoice=async (text,force,testEngine) => {
     if (!force && !store.settings.maxVoice) return null;
-    const st = store.settings;
+    const st = testEngine?{...store.settings,voiceEngine:testEngine}:store.settings;
+    if (st.voiceEngine==='supertonic') return localSpeak(text,st.localVoice,force);
     if (st.azureKey && st.voiceEngine !== 'piper') {
       try {
         if (!azureVoice) azureVoice = new (require('./azure-voice').AzureVoice)(app.getPath('userData'));
@@ -1226,8 +1235,10 @@ app.whenReady().then(() => {
       console.error('voix de Max :', e);
       return force ? { error: msg } : null; // l'essai « Écouter Max » affiche la cause
     }
-  });
-  handlePilot('voice:preload', () => { if (store.settings.maxVoice && voice.status().installed) voiceProc.post({ warm: true }); return true; });
+  };
+  handlePilot('voice:speak',(_e,text,force)=>speakVoice(text,force));
+  handlePilot('voice:legacy-test',(_e,engine)=>speakVoice('Salut commandant ! C’est Max, ton copilote. Bon vol !',true,engine==='azure'?'auto':'piper'));
+  handlePilot('voice:preload', () => { if(store.settings.maxVoice&&store.settings.voiceEngine==='supertonic') localVoice.warm(store.settings.localVoice==='F1'?'F1':'M1'); else if (store.settings.maxVoice && voice.status().installed) voiceProc.post({ warm: true }); return true; });
   handlePilot('voice:remove', () => { voiceProc.stop(); return voice.remove(); });
 
   // ---------- pistes en service (trafic réel, NOTAM, vent) ----------
@@ -1437,7 +1448,7 @@ app.whenReady().then(() => {
   handlePilot('atc:departure', () => store.settings.batcSync === false ? null : require('./paliers').readTrackerDeparture());
   handlePilot('batc:status', () => ({ on: store.settings.batcSync !== false, found: batc.exists(), last: batc.last }));
 
-  app.on('will-quit', () => { voiceProc.stop(); });
+  app.on('will-quit', () => { localVoice.close();voiceProc.stop(); });
   app.on('before-quit', () => saveFlightState(true));
 
   handlePilot('app:init', () => {
@@ -1482,7 +1493,7 @@ app.whenReady().then(() => {
     store.settings.wallpaper = { kind: 'photo', veil: (store.settings.wallpaper || {}).veil || 0.8 }; saveStore();
     return Object.assign({ ok: true }, store.settings.wallpaper, { photo: wallData(), hasPhoto: true });
   });
-  handlePilot('settings:set', (_e, s) => { const df = store.settings.discordFlights; store.settings = Object.assign({}, store.settings, s); saveStore(); if (store.settings.discordFlights !== df) onDayChanged(); discordApply(); trayRefresh(); chatUpdate(); try { batcApply(); } catch (e) { /* pas encore prêt */ } return store.settings; });
+  handlePilot('settings:set', (_e, s) => { const df = store.settings.discordFlights; if(s.voiceEngine!==undefined&&!['auto','piper','supertonic'].includes(s.voiceEngine)) delete s.voiceEngine; if(s.localVoice!==undefined&&!['M1','F1'].includes(s.localVoice)) delete s.localVoice; if((s.voiceEngine!==undefined&&s.voiceEngine!==store.settings.voiceEngine)||(s.localVoice!==undefined&&s.localVoice!==store.settings.localVoice)||s.maxVoice===false){localVoice.stop();voiceProc.stop();} store.settings = Object.assign({}, store.settings, s); saveStore(); if (store.settings.discordFlights !== df) onDayChanged(); discordApply(); trayRefresh(); chatUpdate(); try { batcApply(); } catch (e) { /* pas encore prêt */ } return store.settings; });
   handlePilot('fleet:set', (_e, fleet) => { store.fleet = Array.isArray(fleet) ? fleet : []; saveStore(); return store.fleet; });
   handlePilot('simbrief:load', async () => fetchOfp(store.settings.simbrief));
   // vol de démonstration : réservé à la direction (admin du tracker), vérifié auprès du serveur
