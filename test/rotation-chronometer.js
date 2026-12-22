@@ -1,0 +1,25 @@
+'use strict';
+const A=require('node:assert/strict'),R=require('../src/rotation'),rec=require('../src/recovery');
+const now=Date.parse('2026-12-22T11:00:00Z'),who='LAT001',reg='F-HLAT',other='LAT002';
+const p={mode:'sim',pilotMatricule:who,companyReg:reg,recoveryId:'prev',date:new Date(now-20*60000).toISOString(),blockMinutes:75,from:'LFPG',to:'LFBD',flightNumber:'LAT100'};
+const next={key:'2',from:'LFBD',to:'LFQQ',number:'LAT200',reg,depEst:now+5*60000};
+const done={key:'1',...p,reg,doneAt:now-20*60000};
+const next2={key:'3',from:'LFQQ',to:'LFPG',number:'LAT300',reg,depEst:now+90*60000};
+const store={genPilotMatricule:who,genFlight:next,genDay:[done,next,next2],hangarCompletions:[{id:'prev',reg,matricule:who,status:'done',result:{kept:true,state:{location:'LFBD'}}}]};
+let snap=R.snapshot({store,reports:[p],who,now});
+A.equal(snap.turnaroundMinutes,20);A.equal(snap.turnaroundComplete,false);A.equal(snap.next.number,'LAT200');A.equal(snap.hangar.status,'done');A.deepEqual(snap.progress,{done:1,total:3});
+A.equal(R.snapshot({store,reports:[p],who:other,now}),null,'no other pilot data');
+A.equal(R.snapshot({store:{...store,genPilotMatricule:null},reports:[p],who,now}),null,'legacy unowned planning not inferred');
+A.equal(R.capture([{...p,pilotMatricule:other}],who,reg,'LFBD',now),null);
+A.equal(R.capture([p,{...p,date:new Date(now-60000).toISOString(),to:'LFBO'}],who,reg,'LFBD',now),null,'latest flight disproves location');
+A.equal(R.capture([p],who,'F-HLAU','LFBD',now),null);
+let f={id:'next',mode:'sim',pilotMatricule:who,companyReg:reg,plan:{flightNumber:'LAT200',origin:{icao:'LFBD'},destination:{icao:'LFQQ'}},plannedKey:'2',
+  rotationBasis:R.capture([p],who,reg,'LFBD',now),rotationBlockOffAt:null,engine:{phase:0},log:[]};
+snap=R.snapshot({store,reports:[p],flight:f,who,now});A.equal(snap.turnaroundMinutes,20);A.equal(snap.next.number,'LAT300');
+A.equal(R.blockOff(f,now),true);A.equal(R.blockOff(f,now+60000),false);
+snap=R.snapshot({store,reports:[p],flight:f,who,now:now+15*60000});A.equal(snap.turnaroundMinutes,20);A.equal(snap.turnaroundComplete,true);
+A.equal(R.result(f).minutes,20);const saved=rec.snapshot(f,now,'test.9',{});A.equal(saved.rotationBasis.id,'prev');A.equal(saved.rotationBlockOffAt,now);
+f={...f,rotationBlockOffAt:null,engine:{phase:4,flags:{joinedInFlight:true}}};
+A.equal(R.result(f),null);A.equal(R.snapshot({store,reports:[p],flight:f,who,now}).turnaroundMinutes,null);
+A.equal(R.capture([p],who,reg,'LFBD',now+49*3600000),null);
+console.log('Rotation : escale chronométrée entre deux vols même pilote/avion, reprise, vol suivant et statut réel de l’outbox OK');

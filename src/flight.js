@@ -207,7 +207,7 @@ class FlightEngine {
       }
     }
 
-    debrief.observe(s, t, now, ph, this.plan);
+    debrief.observe(s, t, now, ph, this.plan,{previous:this.last,runways:this.debriefRunways});
     if (air) this.lastAirborne = t;
     this.last = t;
     return ev;

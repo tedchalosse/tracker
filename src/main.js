@@ -7,6 +7,8 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } = 
 const { SimLink } = require('./sim');
 const { FlightEngine, PHASES } = require('./flight');
 const recovery = require('./recovery');
+const rotation = require('./rotation');
+const debrief = require('./debrief');
 const hangarCompletion = require('./hangar-completion');
 const discordPlanning = require('./planning-discord');
 const { advisory } = require('./paliers');
@@ -32,6 +34,7 @@ let companyProgram = require('./lat').BUNDLED.flights;
 let onFlightDone = () => {};
 let flightStarting = false;
 let onAchievementChanged = () => {};
+let onRotationReport = () => {};
 let onDayChanged = () => {}; // « Ma journée » a changé : liste Discord mise à jour (branché au démarrage)
 
 const VERSION = require('../package.json').version;
@@ -271,7 +274,7 @@ function handleTelemetry(t) {
     // Aucun toucher ou segment de route n'est inventé entre les deux sessions.
     flight.engine.last = t; flight.engine.lastAirborne = t.onGround ? flight.engine.lastAirborne : t;
     flight.engine.since = {};
-    if(flight.engine.stats.debrief)flight.engine.stats.debrief.previous=null; // no gate interpolation over a gap
+    debrief.breakContinuity(flight.engine.stats); // aucune interpolation de finale au-dessus d’une interruption
     flight.recoveryGate = null; flight.resumed = true;
     flight.log.push({time:new Date().toISOString(),type:'resume',text:'Reprise vérifiée ; intervalle sans télémétrie exclu.'});
     saveFlightState(true);
@@ -288,6 +291,7 @@ function handleTelemetry(t) {
   }
   const evs = flight.engine.update(t, t.time - (flight.offset || 0));
   for (const e of evs) {
+    if(e.type==='phase'&&e.prev===0&&e.phase===1)rotation.blockOff(flight);
     flight.log.push({ time: new Date().toISOString(), ...e });
     if (e.type === 'step' || e.type === 'stepSoon') {
       const current = flight;
@@ -359,7 +363,7 @@ function restoreFlightState() {
   Object.assign(engine, st.engine, { since: {} });
   flight = { id:st.id, mode:st.mode, plan:st.plan, aircraft:st.aircraft || '', log:st.log || [], missionId:st.missionId || null,
     title:st.title, engine, resumed:true, offset:st.offset, checkpointAt:st.at, discordSent:!!st.discordSent || engine.phase>=2,
-    plannedKey:st.plannedKey || null, companyReg:st.companyReg || '', hangarProof:st.hangarProof||null, hangarExpected:!!st.hangarExpected||!!st.companyReg, pilot:st.pilot || store.settings.pilot, pilotMatricule:st.pilotMatricule || matricule, pendingReport:st.pendingReport||null };
+    plannedKey:st.plannedKey || null, rotationBasis:st.rotationBasis||null, rotationBlockOffAt:st.rotationBlockOffAt??null, companyReg:st.companyReg || '', hangarProof:st.hangarProof||null, hangarExpected:!!st.hangarExpected||!!st.companyReg, pilot:st.pilot || store.settings.pilot, pilotMatricule:st.pilotMatricule || matricule, pendingReport:st.pendingReport||null };
   if(st.gsxStats)Object.assign(gsxWatch.stats,st.gsxStats);
   if (flight.pendingReport || engine.phase===PHASES.length-1) { finishFlight(); return true; }
   flight.recoveryGate = new recovery.Gate({last:engine.last,title:flight.title,plan:flight.plan,expired:st.expired});
@@ -397,6 +401,8 @@ function finishFlight() {
     pilotMatricule: flight.pilotMatricule || '',
     recoveryId: flight.id,
     companyReg: flight.companyReg || '',
+    plannedKey: flight.plannedKey || null,
+    rotation: rotation.result(flight),
     ofpIdentity: recovery.ofpIdentity(p),
     mode: flight.mode,
     callsign: p ? p.callsign : '',
@@ -451,6 +457,7 @@ function finishFlight() {
   flight.finished = true;
   // Clôturer seulement après l’écriture du rapport. Ne pas passer par l’UI d’annulation.
   stopFlight();
+  onRotationReport();
   send('flight:report', rep);
   if (rep.mission) send('career:changed', careerState());
   // succès débloqués par ce vol
@@ -1018,26 +1025,36 @@ app.whenReady().then(() => {
   setInterval(flushLog, 15 * 60 * 1000);
   let achBusy=false;
   const achWho=()=>pilotAccess.allowed?pilotAccess.state.matricule:null;
-  async function flushAchievements(){
+  async function flushAchievements(manual=false){
     const who=achWho(),r=achievementDiscord.record(store,who);
     if(achBusy||!r?.enabled||!r.pending.length||store.settings.chat===false)return achievementDiscord.view(store,who);
+    const due=achievementDiscord.due(store,who,Date.now(),manual===true);
+    if(!due.length)return achievementDiscord.view(store,who);
     achBusy=true;
     try{
       chatProfile();await flushLog();
-      if(achWho()!==who||!r.enabled)return achievementDiscord.view(store,who);
-      const result=await chat.discordAchievements(r.pending,who,()=>achWho());
-      if(achWho()===who&&result.ok&&achievementDiscord.apply(store,who,result)){saveStore();send('ach:discord',achievementDiscord.view(store,who));}
-      if(!result.ok&&achWho()===who){for(const id of r.pending)if(!['uncertain','pending'].includes(r.statuses[id]))r.statuses[id]='service';saveStore();send('ach:discord',achievementDiscord.view(store,who));jlog('discord','Succès en attente : '+(result.error||'envoi non confirmé'));}
-    }catch(e){jlog('discord','Succès conservés localement : '+e.message);}
+      if(achWho()!==who||!r.enabled||store.settings.chat===false)return achievementDiscord.view(store,who);
+      const ids=due.filter(id=>r.pending.includes(id));
+      if(!ids.length)return achievementDiscord.view(store,who);
+      const result=await chat.discordAchievements(ids,who,()=>r.enabled&&store.settings.chat!==false?achWho():null);
+      if(achWho()===who){
+        if(result.ok)achievementDiscord.apply(store,who,result,ids);
+        else{achievementDiscord.failed(store,who,ids);jlog('discord','Vérification des succès en attente : service non confirmé');}
+        saveStore();send('ach:discord',achievementDiscord.view(store,who));
+      }
+    }catch(e){
+      if(achWho()===who){achievementDiscord.failed(store,who,due);try{saveStore();}catch{}send('ach:discord',achievementDiscord.view(store,who));}
+      jlog('discord','Vérification des succès indisponible : file locale conservée.');
+    }
     finally{achBusy=false;}
     return achievementDiscord.view(store,achWho());
   }
   onAchievementChanged=(list)=>{const who=achWho();if(achievementDiscord.observe(store,who,list)){saveStore();setTimeout(flushAchievements,4000);}};
-  setInterval(flushAchievements,60000);
+  setInterval(flushAchievements,30000);
   handlePilot('ach:discord-state',()=>achievementDiscord.view(store,achWho()));
   handlePilot('ach:discord-enable',(_e,enabled)=>{const who=achWho();achievementDiscord.enable(store,who,enabled===true,personalAchievements());saveStore();return achievementDiscord.view(store,who);});
-  handlePilot('ach:discord-backfill',async()=>{const who=achWho();if(!achievementDiscord.backfill(store,who,personalAchievements()))return achievementDiscord.view(store,who);saveStore();return flushAchievements();});
-  handlePilot('ach:discord-retry',()=>flushAchievements());
+  handlePilot('ach:discord-backfill',async()=>{const who=achWho();if(!achievementDiscord.backfill(store,who,personalAchievements()))return achievementDiscord.view(store,who);saveStore();return flushAchievements(true);});
+  handlePilot('ach:discord-retry',()=>flushAchievements(true));
   handlePilot('stats:get', async () => { chatProfile(); flushLog(); return chat.companyStats(); });
 
   // générateur de vols du Planning du jour
@@ -1093,6 +1110,13 @@ app.whenReady().then(() => {
     if (store.genDay) scenesApply(store.genDay.flatMap((f) => [f.from, f.to])); else if (store.genFlight && !store.genFlight.doneAt) scenesApply([store.genFlight.from, store.genFlight.to]);
     return store.settings.scenesLib;
   });
+  let rotationCache={at:0,who:null,reports:[]};
+  onRotationReport=()=>{rotationCache.at=0;};
+  handlePilot('rotation:get', () => {
+    const who=pilotAccess.state.matricule,now=Date.now();
+    if(!flight&&(rotationCache.who!==who||now-rotationCache.at>=30000)){rotationCache={at:now,who,reports:allReports()};}
+    return rotation.snapshot({store,reports:rotationCache.reports,flight,who,paused:flightPaused,now});
+  });
   handlePilot('gen:get', () => ({ flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports, hub: myHub(), hubName: (hubs.byIcao(myHub()) || {}).short || myHub(),
     dayDate: store.genDayDate || (store.genDay && store.genFlight && store.genFlight.pickedAt ? localDate(store.genFlight.pickedAt) : null), today: localDate() }));
   // « Ma journée » sur Discord (#planning-du-jour) : les vols qui restent à faire, envoyés quand la journée change
@@ -1121,6 +1145,7 @@ app.whenReady().then(() => {
     const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg', 'toHub'];
     store.genDay = Array.isArray(legs) && legs.length ? legs.slice(0, 8).map((f) => Object.fromEntries(k.map((x) => [x, f[x]]))) : null;
     store.genFlight = store.genDay ? Object.assign({}, store.genDay[0], { pickedAt: Date.now() }) : null;
+    store.genPilotMatricule=store.genDay?pilotAccess.state.matricule:null;
     store.genDayDate = store.genDay ? localDate() : null; // jour de la journée : le lendemain, une journée pas finie est remplacée
     saveStore();
     if (store.genDay) scenesApply(store.genDay.flatMap((f) => [f.from, f.to])); else scenesRelease();
@@ -1132,6 +1157,7 @@ app.whenReady().then(() => {
       const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg', 'toHub'];
       store.genFlight = Object.assign(Object.fromEntries(k.map((x) => [x, f[x]])), { pickedAt: Date.now() });
     } else store.genFlight = null;
+    store.genPilotMatricule=store.genFlight?pilotAccess.state.matricule:null;
     store.genDay = null; store.genDayDate = null; // un vol seul remplace une journée
     saveStore();
     if (store.genFlight) scenesApply([store.genFlight.from, store.genFlight.to]); else scenesRelease();
@@ -1269,6 +1295,12 @@ app.whenReady().then(() => {
   airportsPrefetch = (plan) => {
     const aps = [plan && plan.origin, plan && plan.destination].filter((a) => a && /^[A-Z0-9]{4}$/.test(a.icao || '') && isFinite(+a.lat) && isFinite(+a.lon));
     const fl = flight;
+    // Geometry is fetched outside the flight telemetry loop. Late responses
+    // are attached only to the same active flight/arrival.
+    const arrival=plan?.destination?.icao;
+    if(fl&&/^[A-Z0-9]{4}$/.test(arrival||''))pistes.base().then(csv=>{
+      if(flight===fl&&fl.plan?.destination?.icao===arrival)fl.engine.debriefRunways=runwayEnds(csv,arrival).map(e=>({...e,icao:arrival}));
+    }).catch(()=>{});
     const go = (a, n) => roulage.airport(a.icao, +a.lat, +a.lon).catch(() => { if (n < 20 && flight === fl && fl) setTimeout(() => go(a, n + 1), 180000); });
     aps.forEach((a, i) => setTimeout(() => go(a, 1), 2000 + i * 5000));
   };
@@ -1479,7 +1511,7 @@ app.whenReady().then(() => {
     stopFlight();
     flight = {
       id:recovery.id(), mode: o.mode, plan, aircraft: o.aircraft || '', log: [], missionId: o.missionId || null,
-      pilot:store.settings.pilot, pilotMatricule:pilotAccess?.state?.matricule || '', offset:0, plannedKey:store.genFlight?.key || null, companyReg:expected?reg:'', hangarProof:proof, hangarExpected:expected,
+      pilot:store.settings.pilot, pilotMatricule:pilotAccess?.state?.matricule || '', rotationBasis:o.mode==='sim'&&expected?rotation.capture(allReports(),matricule,reg,plan?.origin?.icao):null, rotationBlockOffAt:null, offset:0, plannedKey:store.genFlight?.key || null, companyReg:expected?reg:'', hangarProof:proof, hangarExpected:expected,
       engine: new FlightEngine({ plan, hardLanding: store.settings.hard1, veryHardLanding: store.settings.hard2 })
     };
     if (o.mode !== 'demo') { saveFlightState(true); try { airportsPrefetch(plan); } catch (e) { /* rien */ } }

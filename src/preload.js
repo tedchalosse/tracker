@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('afv', {
   getStats: () => ipcRenderer.invoke('stats:get'),
   genFlights: (o) => ipcRenderer.invoke('gen:flights', o),
   genGet: () => ipcRenderer.invoke('gen:get'),
+  rotationGet: () => ipcRenderer.invoke('rotation:get'),
   genPick: (f) => ipcRenderer.invoke('gen:pick', f),
   genDay: (o) => ipcRenderer.invoke('gen:day', o),
   genFleet: (list) => ipcRenderer.invoke('gen:fleet', list),

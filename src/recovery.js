@@ -20,7 +20,7 @@ function atomic(file, value) {
 function snapshot(flight, now, version, gsxStats) {
   const e=flight.engine;
   return { at:now, version, id:flight.id, mode:flight.mode, plan:flight.plan, aircraft:flight.aircraft,
-    missionId:flight.missionId, plannedKey:flight.plannedKey || null, companyReg:flight.companyReg || '', hangarProof:flight.hangarProof||null, hangarExpected:!!flight.hangarExpected, title:flight.title || '', pilot:flight.pilot || '', pilotMatricule:flight.pilotMatricule || '', log:flight.log.slice(-200),
+    missionId:flight.missionId, plannedKey:flight.plannedKey || null, rotationBasis:flight.rotationBasis||null, rotationBlockOffAt:flight.rotationBlockOffAt??null, companyReg:flight.companyReg || '', hangarProof:flight.hangarProof||null, hangarExpected:!!flight.hangarExpected, title:flight.title || '', pilot:flight.pilot || '', pilotMatricule:flight.pilotMatricule || '', log:flight.log.slice(-200),
     discordSent:!!flight.discordSent, offset:flight.offset || 0, gsxStats,
     pendingReport:flight.pendingReport || null,
     engine:{phase:e.phase,flags:e.flags,warnAt:e.warnAt,last:e.last,lastAirborne:e.lastAirborne,stats:e.stats,

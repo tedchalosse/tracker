@@ -13,7 +13,7 @@ function showTab(name) {
   document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + name));
   if (name === 'vols') renderReports();
   if (name === 'stats') loadStats();
-  if (name === 'vol') { renderDayNext(true); if (S.layers) renderMap(null); }
+  if (name === 'vol') { refreshRotation(); renderDayNext(true); if (S.layers) renderMap(null); }
   if (name === 'livrees') loadLiveries(false);
   if (name === 'infos' || name === 'ligne') loadLive();
   if (name === 'planning') loadPlanning(false);
@@ -1163,6 +1163,7 @@ afv.on('flight:report', (r) => {
   flightOver();
   playPhaseAnnouncements(8);
   showReport(r);
+  refreshRotation();
   if (r.mode !== 'demo') S.lastReportToken=r.recoveryId||r.date;
   if (r.mode !== 'demo') setTimeout(() => {if(!S.flight&&S.lastReportToken===(r.recoveryId||r.date))offerNextLeg(r);}, 14000); // après le message du hangar
   if (r.mission) maxSays(r.mission.validated ? 'Bravo commandant ! Mission validée, ' + r.mission.points + ' points de plus pour ta carrière.' : 'Mission non validée cette fois. ' + (r.mission.reason || ''));
@@ -1293,8 +1294,8 @@ function ponctBox(p) {
 function showReport(r) {
   const h = (m) => (m == null ? '—' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'));
   $('reportBody').innerHTML = '<div class="muted">' + esc(r.callsign || '') + ' ' + esc(r.from) + ' → ' + esc(r.to) + (r.aircraft ? ' · ' + esc(r.aircraft) : '') + '</div><div class="rep">' +
-    [['Temps bloc', h(r.blockMinutes)], ['Temps de vol', h(r.flightMinutes)], ['Distance', fmt(r.distanceNm) + ' NM'], ['Carburant utilisé', r.fuelUsedKg == null ? '—' : fmt(r.fuelUsedKg) + ' kg'], ['Atterrissage', r.landingRate == null ? '—' : r.landingRate + ' ft/min'], ['Altitude max', 'FL' + Math.round(r.maxAlt / 100)]].concat(r.gsx ? [['Passagers (GSX)', r.gsx.pax != null ? String(r.gsx.pax) : '—'], ['Embarquement', r.gsx.boardingMin != null ? r.gsx.boardingMin + ' min' : '—']].concat(r.gsx.refuelMin != null ? [['Plein', r.gsx.refuelMin + ' min']] : []) : [])
-      .map(([k, v]) => '<div><div class="k">' + k + '</div><div class="v">' + v + '</div></div>').join('') + '</div>' + ponctBox(r.ponctualite) + missionResult(r.mission) + DebriefView.render(r) + '<p class="muted small">Rapport enregistré dans « Mes vols ».</p>';
+    [['Temps bloc', h(r.blockMinutes)], ['Temps de vol', h(r.flightMinutes)], ['Distance', fmt(r.distanceNm) + ' NM'], ['Carburant utilisé', r.fuelUsedKg == null ? '—' : fmt(r.fuelUsedKg) + ' kg'], ['Atterrissage', Number.isFinite(r.debrief?.version===2?r.debrief.landing?.rate:r.landingRate) ? (r.debrief?.version===2?r.debrief.landing.rate:r.landingRate) + ' ft/min' : '—'], ['Altitude max', 'FL' + Math.round(r.maxAlt / 100)]].concat(r.gsx ? [['Passagers (GSX)', r.gsx.pax != null ? String(r.gsx.pax) : '—'], ['Embarquement', r.gsx.boardingMin != null ? r.gsx.boardingMin + ' min' : '—']].concat(r.gsx.refuelMin != null ? [['Plein', r.gsx.refuelMin + ' min']] : []) : [])
+      .map(([k, v]) => '<div><div class="k">' + k + '</div><div class="v">' + v + '</div></div>').join('') + '</div>' + ponctBox(r.ponctualite) + missionResult(r.mission) + DebriefView.render(r) + (r.rotation?.version===1&&Number.isFinite(r.rotation.minutes)?'<div class="debrief-card"><h4>Escale de rotation</h4><p>'+esc(r.rotation.reg)+' · '+esc(r.rotation.airport)+' · '+esc(r.rotation.minutes)+' min après le vol '+esc(r.rotation.previousNumber)+' (parking enregistré → début roulage confirmé)</p></div>':'') + '<p class="muted small">Rapport enregistré dans « Mes vols ».</p>';
   $('reportModal').hidden = false;
 }
 $('btnCloseReport').addEventListener('click', () => { $('reportModal').hidden = true; });
@@ -2076,7 +2077,33 @@ function nextDayLeg() {
   return i < 0 ? null : { f: mine[i], i, n: mine.length };
 }
 // Tracker de vol : rappel du prochain vol de la journée, et vérification que le plan SimBrief chargé est le bon
+let rotationRequest=0;
+async function refreshRotation(){
+  const target=$('rotationNow');if(!target)return;
+  const request=++rotationRequest;let r=null;
+  try{r=await afv.rotationGet();}catch(e){/* non autorisé, hors ligne */}
+  if(request!==rotationRequest)return;
+  target.hidden=!r;
+  if(!r){target.textContent='';return;}
+  const parts=['Rotation · '+r.stage];
+  if(r.reg)parts.push('Avion suivi '+r.reg);
+  if(r.progress)parts.push(r.progress.done+'/'+r.progress.total+' vols terminés');
+  if(Number.isFinite(r.turnaroundMinutes))parts.push('Escale '+(r.turnaroundComplete?'mesurée ':'en cours ')+Math.floor(r.turnaroundMinutes/60)+' h '+String(r.turnaroundMinutes%60).padStart(2,'0'));
+  else if(r.previous)parts.push('Escale : non mesurée');
+  if(r.current)parts.push(r.current.number+' '+r.current.from+' → '+r.current.to);
+  if(r.next)parts.push('Prochain : '+r.next.number+' '+r.next.from+' → '+r.next.to+(r.next.reg&&r.next.reg!==r.reg?' · '+r.next.reg:'')+(r.next.departureAt?' à '+hhZ(r.next.departureAt):''));
+  if(r.hangar){
+    const labels={queued:'mise à jour hangar en attente',sending:'mise à jour hangar en cours',uncertain:'hangar à vérifier (aucun double envoi)',review:'hangar à vérifier',done:r.hangar.kept?'avion conservé (hangar confirmé)':'hangar mis à jour'};
+    parts.push(labels[r.hangar.status]+(r.hangar.location?' · '+r.hangar.location:''));
+  }else if(r.reg)parts.push('État serveur de l’avion : non confirmé');
+  target.textContent=parts.join(' · ');
+}
+setInterval(()=>{if($('tab-vol').classList.contains('on'))refreshRotation();},15000);
+afv.on('flight:event',e=>{if(e?.type==='phase')refreshRotation();});
+afv.on('flight:paused',()=>refreshRotation());
+afv.on('hangar:completion',()=>refreshRotation());
 async function renderDayNext(load) {
+  refreshRotation();
   const box = $('dayNext'); if (!box) return;
   if (load && !S.plan2.data) { try { S.plan2.data = await afv.getPlanning(false); } catch (e) { /* hors ligne */ } }
   dropPlanIfNotPlanned();
@@ -3298,7 +3325,15 @@ async function loadAchievements() {
 function renderAchievementDiscord(s){
   if(!s)return;$('achDiscordOpt').checked=!!s.enabled;$('achDiscordBackfill').disabled=!s.enabled;$('achDiscordRetry').disabled=!s.enabled;
   const issues=new Set(s.issues||[]),hint=issues.has('no_webhook')?' · salon Discord non configuré':issues.has('uncertain')?' · envoi incertain, demander à la direction':issues.has('evidence')?' · preuve du journal commun attendue':issues.has('service')?' · serveur Discord non configuré ou indisponible':'';
-  $('achDiscordStatus').textContent=s.enabled?s.sent+' succès confirmés sur Discord · '+s.pending+' en attente'+hint:'Désactivé : aucun succès transmis.';
+  const next=Number.isFinite(s.nextCheckAt)?' · prochaine vérification '+new Date(s.nextCheckAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'';
+  $('achDiscordStatus').textContent=s.enabled?s.sent+' succès confirmés sur Discord · '+s.pending+' en attente'+hint+next:'Désactivé : aucun nouvel envoi de succès.';
+  const labels={sent:'Confirmé par Discord',queued:'À transmettre',pending:'Confirmation HTTP attendue',retry:'Refus confirmé · nouvel essai prévu',no_webhook:'Salon non configuré',evidence:'Preuve du vol attendue',uncertain:'Envoi incertain · pas de renvoi automatique',invalid:'Identifiant non pris en charge',service:'Serveur indisponible · vérification prévue'};
+  const titles=new Map((S.ach.list||[]).map(a=>[a.id,a.title||a.name]));
+  const rows=(s.journal||[]).map(x=>{
+    const time=Number.isFinite(x.changedAt)?new Date(x.changedAt).toLocaleString('fr-FR'):'date inconnue';
+    return '<div><b>'+esc(titles.get(x.id)||x.id)+'</b> · '+esc(labels[x.status]||'Non confirmé')+' · '+esc(time)+'</div>';
+  });
+  const journal=$('achDiscordJournal');if(journal)journal.innerHTML=rows.length?'<p>Date du changement constaté par le Tracker (pas l’heure exacte du message Discord).</p>'+rows.join(''):'Aucun succès transmis ou en attente.';
 }
 $('achDiscordOpt').onchange=async()=>{try{renderAchievementDiscord(await afv.achievementDiscordEnable($('achDiscordOpt').checked));}catch(e){$('achDiscordStatus').textContent='Réglage non enregistré.';}};
 $('achDiscordBackfill').onclick=async()=>{if(!window.confirm('Publier tes succès déjà obtenus dans le salon Discord de la compagnie ?'))return;try{renderAchievementDiscord(await afv.achievementDiscordBackfill());}catch(e){$('achDiscordStatus').textContent='Publication non confirmée.';}};

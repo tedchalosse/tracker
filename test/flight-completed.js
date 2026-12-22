@@ -30,7 +30,7 @@ try {
     dispatchFor:()=>null, clearFlightState(){cleared++;}, clearInterval:i=>stoppedTimers.push(i),
     send:(event, value)=>sent.push([event,value]), VERSION:'1.2.1', store:{settings:{pilot:'TEST'}},
     gsxWatch:{stats:{},next(){}}, ponct:{check:()=>null}, companyProgram:[],
-    reportsDir:()=>files, fs,path,recovery,saveStore(){},saveFlightState:()=>true,jlog:(k,v)=>{throw Error(v);},onFlightDone(){queued++;}, achievements:{compute:()=>[]},
+    reportsDir:()=>files, fs,path,recovery,rotation:require('../src/rotation'),debrief:require('../src/debrief'),saveStore(){},saveFlightState:()=>true,jlog:(k,v)=>{throw Error(v);},onRotationReport(){},onFlightDone(){queued++;}, achievements:{compute:()=>[]},personalAchievements:()=>[],pilotAccess:{state:{matricule:'LAT123'}},onAchievementChanged(){},
     allReports:()=>[], careerState:()=>({}), console
   });
   vm.runInContext(range(main,'function handleTelemetry(t) {','// ---------- vol en cours gardé') +
@@ -64,7 +64,7 @@ const ui = vm.createContext({
   afv:{on:(n,f)=>events.set(n,f),maxClose:call('max fermé')},
   setTimeout(){}, maxStop(){}, sideRefresh:call('badge rafraîchi'),trayPush:call('icône rafraîchie'),
   flightOver:call('annonce finale'),playPhaseAnnouncements:phase=>steps.push('phase '+phase),
-  showReport:call('rapport affiché')
+  showReport:call('rapport affiché'),refreshRotation(){}
 });
 vm.runInContext(range(renderer,'function resetFlightUi({ completed = false } = {}) {','// Bouton « Lancer MSFS') +
   range(renderer,"afv.on('flight:report', (r) => {",'// ---------- Arrivé à la gate'),ui);
