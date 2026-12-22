@@ -1,0 +1,134 @@
+# Version de test : fabrique l'installateur SANS rien publier (pas de release, les pilotes ne la reçoivent pas).
+# Se lance quand on pousse une branche « test-… ». L'installateur est rangé dans les fichiers du lancement (Actions).
+name: Vérifier Tracker Stable 1.2.2
+on:
+  push:
+    branches: ['preview-stable-1.2.2']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_achievements
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester migration Discord avec pg_net simulé, sans réseau externe
+        run: PGPASSWORD=postgres psql -h localhost -U postgres -d mock_achievements -v ON_ERROR_STOP=1 -f test/discord-achievements-postgres.sql
+  test:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-stable-1.2.2'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer NSIS
+        shell: pwsh
+        run: |
+          # NSIS déjà présent sur la machine GitHub ? Sinon, le paquet d'electron-builder hébergé sur GitHub
+          # (le même que pour les essais locaux), sans dépendre du site Chocolatey.
+          if ((Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe') -or (Test-Path 'C:\Program Files\NSIS\makensis.exe')) { Write-Host 'NSIS déjà installé'; exit 0 }
+          $url = 'https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z'
+          for ($i = 1; $i -le 3; $i++) {
+            curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\nsis.7z" $url
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 20
+          }
+          7z x "$env:RUNNER_TEMP\nsis.7z" "-o$env:RUNNER_TEMP\nsis" -y | Out-Null
+          $exe = "$env:RUNNER_TEMP\nsis\Bin\makensis.exe"
+          if (-not (Test-Path $exe)) { $exe = "$env:RUNNER_TEMP\nsis\makensis.exe" }
+          if (-not (Test-Path $exe)) { Write-Error 'makensis introuvable'; exit 1 }
+          "MAKENSIS=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $exe -VERSION
+      - name: Installer les dépendances
+        run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Tests du moteur de vol
+        run: npm test
+      - name: Vérifier les deux voix réelles hors ligne sur Windows
+        timeout-minutes: 14
+        run: node test/supertonic-voice-real.cjs
+      - name: Vérifier le tracé compact dans Electron
+        timeout-minutes: 2
+        run: npx --no-install electron test/taxi-overlay.cjs
+      - name: Vérifier la réduction et restauration des deux fenêtres dans Electron
+        timeout-minutes: 2
+        run: npx --no-install electron test/brief-minimize.cjs
+      - name: Installer et vérifier la livrée Prestige dans un dossier temporaire
+        run: node test/prestige.cjs
+      - name: Fabriquer l'appli et l'installateur
+        run: npm run dist
+      - name: Vérifier installateur et manifeste Stable
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'), crypto=require('node:crypto'), assert=require('node:assert/strict');
+          const file='LesAilesTricolores-Tracker-Setup-1.2.2.exe';
+          const exe=fs.readFileSync('dist/'+file);
+          assert.equal(exe.subarray(0,2).toString(),'MZ');
+          const manifest=fs.readFileSync('dist/latest.yml','utf8').replace(/\r/g,'').split('\n').map(l=>l.trim());
+          assert.deepEqual(fs.readFileSync('dist/latest.yml'),fs.readFileSync('dist/beta.yml'));
+          assert.ok(!fs.existsSync('dist/test.yml'));
+          assert.equal(require('./package.json').build.publish[0].repo,'tracker');
+          assert.equal(require('./package.json').build.publish[0].releaseType,'release');
+          const hash=crypto.createHash('sha512').update(exe).digest('base64');
+          for(const line of ['version: 1.2.2','path: '+file,'- url: '+file,'sha512: '+hash,'size: '+exe.length])
+            assert.ok(manifest.includes(line),'Entrée manquante : '+line);
+          NODE
+      - name: Vérifier mise à niveau réelle NSIS de Stable 1.2.1 vers 1.2.2
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $old = Join-Path $env:RUNNER_TEMP 'tracker-stable-121.exe'
+          curl.exe -fsSL --retry 3 'https://github.com/tedchalosse/tracker/releases/download/v1.2.1/LesAilesTricolores-Tracker-Setup-1.2.1.exe' -o $old
+          if ($LASTEXITCODE -ne 0) { throw 'Téléchargement de la version Stable 1.2.1 impossible' }
+          if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'f375ce5beb2b536f75a0f56e60b4216efcaa1b27902b416098f59c35daafe984') { throw 'Intégrité Stable 1.2.1 non vérifiée' }
+          $install = Join-Path $env:LOCALAPPDATA 'Programs\Air France Virtuel Tracker'
+          $data = Join-Path $env:APPDATA 'Air France Virtuel Tracker'
+          $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\fr.airfrancevirtuel.tracker'
+          if (Test-Path $install) { throw 'Dossier de test non vierge' }
+          $p = Start-Process -FilePath $old -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Ancien installateur : $($p.ExitCode)" }
+          if ((Get-ItemProperty $registry).DisplayVersion -ne '1.2.1') { throw 'Ancienne version non installée' }
+          $app = Join-Path $install 'resources\app.asar'
+          if (!(Test-Path $app)) { throw 'Ancienne application absente' }
+          $env:QA_ASAR = $app
+          node -e "const a=require('@electron/asar'); const p=JSON.parse(a.extractFile(process.env.QA_ASAR,'package.json'));if(p.version!=='1.2.1'||p.name!=='air-france-virtuel-tracker')process.exit(1)"
+          if ($LASTEXITCODE -ne 0) { throw 'Identité de l’ancienne application incorrecte' }
+          New-Item -ItemType Directory -Force -Path "$data\rapports","$data\voix","$data\planning" | Out-Null
+          Set-Content -Encoding utf8 -Path "$data\donnees.json" -Value '{"settings":{"pilot":"Pilote QA fictif","volume":0.47},"fleet":[],"sounds":{},"feedback":[],"career":{"accepted":[],"active":null}}'
+          Set-Content -Encoding utf8 -Path "$data\rapports\qa.json" -Value '{"id":"rapport-qa","distance":123}'
+          Set-Content -Encoding utf8 -Path "$data\voix\qa.txt" -Value 'voix locale de test'
+          Set-Content -Encoding utf8 -Path "$data\planning\qa.txt" -Value 'planning de test'
+          $before = Get-ChildItem -File -Recurse $data | Get-FileHash -Algorithm SHA256
+          $new = (Resolve-Path 'dist/LesAilesTricolores-Tracker-Setup-1.2.2.exe').Path
+          $p = Start-Process -FilePath $new -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Nouvel installateur : $($p.ExitCode)" }
+          if ((Get-ItemProperty $registry).DisplayVersion -ne '1.2.2') { throw 'Mise à niveau du registre échouée' }
+          if ((Get-ItemProperty $registry).InstallLocation -ne $install) { throw 'Dossier installation modifié' }
+          foreach ($f in $before) { if ((Get-FileHash $f.Path -Algorithm SHA256).Hash -ne $f.Hash) { throw 'Données utilisateur modifiées par NSIS' } }
+          node -e "const a=require('@electron/asar'); const p=JSON.parse(a.extractFile(process.env.QA_ASAR,'package.json'));if(p.version!=='1.2.2'||p.name!=='air-france-virtuel-tracker')process.exit(1)"
+          if ($LASTEXITCODE -ne 0) { throw 'Nouvelle application/canal incorrect' }
+          $feed = Get-Content -Raw (Join-Path $install 'resources\app-update.yml')
+          if ($feed -notmatch 'repo:\s*tracker\s*(\r?\n|$)' -or $feed -match 'repo:\s*tracker-test') { throw 'Mauvais canal embarqué' }
+          Write-Host 'NSIS 1.2.1 → 1.2.2, identité application, registre, canal Stable, données/rapports/voix/planning identiques.'
+      - name: Garder l'installateur (pas de publication)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Stable-1.2.2
+          path: |
+            dist/LesAilesTricolores-Tracker-Setup-*.exe
+            dist/latest.yml
+            dist/beta.yml
+          if-no-files-found: error
+          retention-days: 7
