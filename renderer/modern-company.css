@@ -137,3 +137,12 @@
 #tab-vols #personalLogbook .discovery-kpis .lb-kpi{background:#11253d;border-color:#365572;color:#fff}
 #tab-vols #personalLogbook .discovery-kpis .lb-kpi :is(b,.muted){color:#ecf6ff}
 #tab-vols .discovery-map{height:clamp(240px,44vh,440px)}
+
+/* Encarts carnet étroits : les tables gardent leur propre défilement, jamais la page. */
+#tab-vols #personalLogbook :is(.personal-carnet,.personal-discovery){grid-template-columns:minmax(0,1fr)}
+#tab-vols #personalLogbook :is(.personal-carnet,.personal-discovery)>*{min-width:0;max-width:100%}
+#tab-vols #personalLogbook .discovery-kpis{grid-template-columns:repeat(4,minmax(0,1fr));min-width:0}
+#tab-vols #personalLogbook .discovery-kpis>.lb-kpi{min-width:0;overflow-wrap:anywhere}
+#tab-vols #personalLogbook :is(.personal-aircraft-history,.personal-discovery details) .lb-scroll{min-width:0;max-width:100%;overflow-x:auto}
+#tab-vols #personalLogbook .discovery-visual{min-width:0;max-width:100%}
+@media(max-width:1100px){#tab-vols #personalLogbook .discovery-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
