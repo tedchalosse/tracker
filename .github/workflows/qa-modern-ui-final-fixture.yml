@@ -1,0 +1,23 @@
+name: QA fixture complete Tracker 1.2.2-test.12
+on:
+  push:
+    branches: ['qa-modern-ui-test12-complete-fixture']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - shell: bash
+        run: |
+          npx --no-install electron test/modern-ui.cjs
+          test -f ui-validation/PASS.txt
+          test "$(find ui-validation -name '*.png' | wc -l)" -ge 31

@@ -64,5 +64,5 @@ app.whenReady().then(async()=>{
  }
  fs.writeFileSync(path.join(out,'PASS.txt'),'48 navigations + interactions et captures Electron valides\n');
  console.log('Electron navigation, filtres, débriefing et voix : OK; captures avant/après; environnement fixture sans réseau.');
- if(errors.length)console.log('Console renderer (à examiner): '+errors.slice(0,12).join(' | '));win.destroy();clearTimeout(timer);app.exit(0);
+ assert.deepEqual(errors,[],'Aucune exception renderer : '+errors.join(' | '));win.destroy();clearTimeout(timer);app.exit(0);
 }).catch(err=>{clearTimeout(timer);console.error(err);app.exit(1)});
