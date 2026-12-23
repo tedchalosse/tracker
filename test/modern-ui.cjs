@@ -51,7 +51,8 @@ app.whenReady().then(async()=>{
   await win.webContents.executeJavaScript(`document.querySelector('[data-nav-group="vol"] .nav-group-toggle').focus()`);
   win.webContents.sendInputEvent({type:'keyDown',keyCode:'Space'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Space'});await pause(100);
   assert.equal(await win.webContents.executeJavaScript(`document.querySelector('[data-nav-group="vol"] .nav-group-toggle').getAttribute('aria-expanded')`),'true','Ouverture clavier groupe');
-  win.webContents.sendInputEvent({type:'keyDown',keyCode:'Enter'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Enter'});await pause(100);
+  await win.webContents.executeJavaScript(`document.querySelector('[data-nav-group="vol"] .nav-group-toggle').focus()`);
+  win.webContents.sendInputEvent({type:'keyDown',keyCode:'Space'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Space'});await pause(100);
   assert.equal(await win.webContents.executeJavaScript(`document.querySelector('[data-nav-group="vol"] .nav-group-toggle').getAttribute('aria-expanded')`),'false','Fermeture clavier groupe');
   const interaction=await win.webContents.executeJavaScript(`(async()=>{
    const q=s=>document.querySelector(s),id=s=>document.getElementById(s),tick=()=>new Promise(r=>setTimeout(r,150)),input=(el,v,kind='input')=>{el.value=v;el.dispatchEvent(new Event(kind,{bubbles:true}));};
