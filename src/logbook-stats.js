@@ -1,6 +1,7 @@
 'use strict';
 // Carnet personnel calculé exclusivement depuis les rapports locaux clôturés.
 // Aucun appel réseau, aucun ajout à l'historique de la compagnie.
+const AIRPORTS = require('./data/vols.json').airports;
 const normalized = s => typeof s === 'string' ? s.normalize('NFKC').trim().replace(/\s+/g,' ').toUpperCase() : '';
 const matricule = s => /^LAT\d{3,19}$/.test(normalized(s)) ? normalized(s) : '';
 const validDate = s => typeof s === 'string' && /^\d{4}-\d\d-\d\dT/.test(s) && Number.isFinite(Date.parse(s));
@@ -100,6 +101,31 @@ function group(rows,keyFn) {
   for (const r of rows) { const key=keyFn(r); if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(r); }
   return [...grouped].map(([label,group])=>({ label,...accumulate(group) })).sort((a,b)=>b.flights-a.flights||a.label.localeCompare(b.label));
 }
+// Carnet de découverte : base locale et rapports clôturés, sans géolocalisation déduite.
+// Le départ et l'arrivée d'un rapport sont déclarés dans son plan (pas une position GPS).
+function discovery(rows) {
+  const visits=new Map();
+  let missingDeparture=0,missingArrival=0;
+  for(const r of rows){
+    const from=airport(r.from),to=airport(r.to);
+    if(!from)missingDeparture++;if(!to)missingArrival++;
+    for(const [code,field] of [[from,'departures'],[to,'arrivals']]){
+      if(!code)continue;
+      if(!visits.has(code))visits.set(code,{code,departures:0,arrivals:0,lastArrival:null});
+      const a=visits.get(code);a[field]++;
+      // rows sont triés du plus récent au plus ancien.
+      if(field==='arrivals'&&!a.lastArrival)a.lastArrival=r.date;
+    }
+  }
+  const known=Object.entries(AIRPORTS).filter(([code,a])=>airport(code)&&a&&Number.isFinite(a.lat)&&Math.abs(a.lat)<=85&&Number.isFinite(a.lon)&&Math.abs(a.lon)<=180);
+  const catalogue=known.map(([code,a])=>({...(visits.get(code)||{code,departures:0,arrivals:0,lastArrival:null}),lat:a.lat,lon:a.lon,name:typeof a.name==='string'?a.name:'',city:typeof a.city==='string'?a.city:''}));
+  const knownCodes=new Set(catalogue.map(a=>a.code));
+  const unknown=[...visits.values()].filter(a=>!knownCodes.has(a.code)).map(a=>({...a,lat:null,lon:null,name:'',city:''}));
+  const rowsWithSource=catalogue.concat(unknown).sort((a,b)=>a.code.localeCompare(b.code));
+  return {airports:rowsWithSource,source:'Catalogue intégré LAT · vols.json',catalogueTotal:catalogue.length,
+    distinctArrivals:rowsWithSource.filter(a=>a.arrivals>0).length,distinctDepartures:rowsWithSource.filter(a=>a.departures>0).length,
+    catalogueArrived:catalogue.filter(a=>a.arrivals>0).length,missingDeparture,missingArrival,unknownCodes:unknown.length};
+}
 function summary(reports,person={},opts={}) {
   const {real,demo,duplicates,incomplete}=selectReports(reports,person,opts);
   const now=new Date(Number.isFinite(opts.now)?opts.now:Date.now());
@@ -111,10 +137,17 @@ function summary(reports,person={},opts={}) {
   }
   const byRegistration=group(real,r=>registrationOf(r).reg||'Non renseignée').map(g=>{
     const same=real.filter(r=>(registrationOf(r).reg||'Non renseignée')===g.label);
-    return {...g,types:[...new Set(same.map(typeOf))].sort(),declaredOnly:same.every(r=>registrationOf(r).source==='plan')};
+    const latest=same[0], oldest=same.at(-1);
+    return {...g,types:[...new Set(same.map(typeOf))].sort(),declaredOnly:same.every(r=>registrationOf(r).source==='plan'),
+      trackerFlights:same.filter(r=>registrationOf(r).source==='tracker').length,planFlights:same.filter(r=>registrationOf(r).source==='plan').length,
+      firstDate:oldest?.date||null,lastDate:latest?.date||null,lastFrom:airport(latest?.from)||null,lastTo:airport(latest?.to)||null,
+      destinations:new Set(same.map(r=>airport(r.to)).filter(Boolean)).size,
+      history:g.label==='Non renseignée'?[]:same.slice(0,10).map(r=>({date:r.date,from:airport(r.from)||null,to:airport(r.to)||null,
+        callsign:normalized(r.flightNumber||r.callsign).slice(0,32)||null,type:typeOf(r),source:registrationOf(r).source,
+        flightMinutes:accumulate([r]).flightMinutes,blockMinutes:accumulate([r]).blockMinutes}))};
   });
   const result={total:{...accumulate(real),destinations:new Set(real.map(r=>airport(r.to)).filter(Boolean)).size},
-    byType:group(real,typeOf),byRegistration,recentMonths,duplicates,incomplete,legacy:real.filter(r=>!r.pilotMatricule).length,
+    byType:group(real,typeOf),byRegistration,discovery:discovery(real),recentMonths,duplicates,incomplete,legacy:real.filter(r=>!r.pilotMatricule).length,
     reports:real.slice(0,50).map(r=>({...r,logbook:{type:typeOf(r),...registrationOf(r),...accumulate([r])}})),demo:demo.slice(0,20)};
   return result;
 }

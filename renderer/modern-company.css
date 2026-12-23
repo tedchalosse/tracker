@@ -105,3 +105,30 @@
 :is(#tab-operations .ops-kpi,#tab-hgc .hg-kpi,#tab-stats .st-kpi) :is(b,.v){color:#fff;font-variant-numeric:tabular-nums}
 #tab-stats .st-days i{background:linear-gradient(180deg,#2c8bc3,#193751)}
 #tab-chat .chat-conversation-head{border-bottom:2px solid #49799d}
+
+/* Test.16 — Mes vols : carnet individuel & découverte locale. */
+#tab-vols :is(.personal-carnet,.personal-discovery){min-width:0;display:grid;gap:12px;border-top:3px solid #347ba4}
+#tab-vols :is(.personal-carnet,.personal-discovery) h2{margin-bottom:4px}
+#tab-vols .personal-counter{padding:7px 10px;border-radius:8px;background:#11253d;color:#eaf6ff;font-size:13px;font-variant-numeric:tabular-nums}
+#tab-vols .personal-inline-note{padding:8px 10px;border-left:3px solid #cb8a32;background:#fff2dc;color:#684300;border-radius:3px;font-size:12px;margin:0}
+#tab-vols .personal-aircraft-table{min-width:700px}
+#tab-vols .personal-fleet-source{display:inline-flex;font-size:11px;color:#15446b;background:#e6f4ff;padding:3px 6px;border-radius:4px;margin:2px}
+#tab-vols .personal-fleet-source.ofp{background:#fff0d6;color:#74500a}
+#tab-vols .discovery-kpis .lb-kpi{background:#11253d;border-color:#365572;color:#fff}
+#tab-vols .discovery-kpis .lb-kpi :is(b,.muted){color:#ecf6ff}
+#tab-vols .discovery-visual{border:1px solid #29475f;border-radius:10px;overflow:hidden;background:#0b1c2f;color:#cfe6f5}
+#tab-vols .discovery-map{display:block;width:100%;height:clamp(210px,32vw,350px)}
+#tab-vols .discovery-land{fill:#1e3a51;stroke:#547184;stroke-width:.35;vector-effect:non-scaling-stroke}
+#tab-vols .discovery-marker{stroke-width:.4;stroke:#0b1c2f}
+#tab-vols .discovery-marker.arrival,#tab-vols .discovery-legend .arrival{fill:#65e8c1;background:#65e8c1}
+#tab-vols .discovery-marker.departure,#tab-vols .discovery-legend .departure{fill:#ffc77a;background:#ffc77a}
+#tab-vols .discovery-marker.discover,#tab-vols .discovery-legend .discover{fill:#8fa4b5;background:#8fa4b5}
+#tab-vols .discovery-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 20px;font-size:12px;padding:8px 12px;border-top:1px solid #29475f}
+#tab-vols .discovery-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+#tab-vols .personal-discovery details{border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+
+#tab-vols .personal-aircraft-history{padding:9px 12px;box-shadow:none;background:#f8fafc}
+#tab-vols .personal-aircraft-history summary{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;list-style-position:inside}
+#tab-vols .personal-aircraft-history summary::marker{color:#347ba4}
+#tab-vols .personal-aircraft-history summary b:before{content:'▸ ';color:#347ba4}
+#tab-vols .personal-aircraft-history[open] summary b:before{content:'▾ '}

@@ -23,7 +23,7 @@ function showTab(name) {
   if (name === 'vol') { refreshRotation(); renderDayNext(true); if (S.layers) renderMap(null); }
   if (name === 'livrees') loadLiveries(false);
   if (name === 'infos' || name === 'ligne') loadLive();
-  if (name === 'infos') { renderHomeActivity(); refreshHomeActivity(false); renderHomeHeadline(); }
+  if (name === 'infos') { renderHomeActivity(); refreshHomeActivity(false); renderHomeHeadline(); void collectiveAction(); }
   if (name === 'planning') loadPlanning(false);
   if (name === 'hgc') loadHangar(true);
   if (name === 'sons') loadUa();
@@ -1382,6 +1382,31 @@ if ($('btnAddPlane')) $('btnAddPlane').addEventListener('click', async () => {
 let logbookRequest = 0;
 const logbookHours = m => Number.isFinite(m) && m >= 0 ? Math.floor(m / 60).toLocaleString('fr-FR') + ' h ' + String(Math.round(m) % 60).padStart(2, '0') : '—';
 const logbookCoverage = (count, flights) => count === flights ? '' : ' · ' + count + '/' + flights + ' vols mesurés';
+// Mes vols : carnets calculés par le main sur tous les rapports locaux clôturés et dédupliqués.
+function renderAircraftCarnet(book) {
+  const groups=Array.isArray(book.byRegistration)?book.byRegistration:[];
+  const known=groups.filter(g=>g.label!=='Non renseignée');
+  const unknown=groups.find(g=>g.label==='Non renseignée');
+  const date=d=>Number.isFinite(Date.parse(d))?new Date(d).toLocaleDateString('fr-FR',{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'}):'—';
+  const dateTime=d=>Number.isFinite(Date.parse(d))?new Date(d).toLocaleString('fr-FR',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'}):'—';
+  const histories=known.filter(g=>Array.isArray(g.history)&&g.history.length).map(g=>'<details class="card lb-details personal-aircraft-history"><summary><b>'+esc(g.label)+' · Historique des vols</b> <span class="muted small">'+g.history.length+' / '+g.flights+' derniers rapports</span></summary><div class="lb-scroll"><table><thead><tr><th>Date UTC</th><th>Vol</th><th>Route déclarée</th><th>Type</th><th>Temps en vol</th><th>Temps au bloc</th><th>Source</th></tr></thead><tbody>'+g.history.map(r=>'<tr><td>'+dateTime(r.date)+'</td><td>'+esc(r.callsign||'—')+'</td><td>'+esc(r.from||'—')+' → '+esc(r.to||'—')+'</td><td>'+esc(r.type||'—')+'</td><td>'+logbookHours(r.flightMinutes)+'</td><td>'+logbookHours(r.blockMinutes)+'</td><td>'+esc(r.source==='tracker'?'Tracker':r.source==='plan'?'OFP':'Non renseignée')+'</td></tr>').join('')+'</tbody></table></div></details>').join('');
+  const rows=known.map(g=>'<tr><td><strong>'+esc(g.label)+'</strong><div class="muted small">'+esc((g.types||[]).join(' / ')||'Type inconnu')+'</div></td><td>'+g.flights+'</td><td>'+logbookHours(g.flightMinutes)+'<div class="muted small">'+esc(logbookCoverage(g.flightKnown,g.flights).replace(/^ · /,''))+'</div></td><td>'+logbookHours(g.blockMinutes)+'<div class="muted small">'+esc(logbookCoverage(g.blockKnown,g.flights).replace(/^ · /,''))+'</div></td><td>'+(Number.isInteger(g.destinations)?g.destinations:'—')+'</td><td>'+date(g.lastDate)+'<div class="muted small">'+esc(g.lastFrom||'—')+' → '+esc(g.lastTo||'—')+'</div></td><td>'+(g.trackerFlights?'<span class="personal-fleet-source">Tracker : '+g.trackerFlights+'</span>':'')+(g.planFlights?'<span class="personal-fleet-source ofp">OFP : '+g.planFlights+'</span>':'')+'</td></tr>').join('');
+  return '<section class="card personal-carnet"><div class="row between wrap"><div><h2>Mon carnet par avion</h2><p class="muted small">Immatriculations déclarées dans tes rapports clôturés. Une immatriculation OFP seule ne confirme pas l’avion réellement utilisé.</p></div><b class="personal-counter">'+known.length+' appareil'+(known.length===1?'':'s')+' renseigné'+(known.length===1?'':'s')+'</b></div>'+(unknown?'<p class="personal-inline-note">'+unknown.flights+' vol'+(unknown.flights===1?'':'s')+' sans immatriculation ; aucun avion n’est supposé.</p>':'')+(rows?'<div class="lb-scroll"><table class="personal-aircraft-table"><thead><tr><th>Immatriculation / type</th><th>Vols</th><th>Temps en vol</th><th>Temps au bloc</th><th>Destinations</th><th>Dernier rapport (UTC)</th><th>Source</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="muted">Aucune immatriculation renseignée dans tes rapports clôturés.</div>')+histories+'</section>';
+}
+function renderDiscoveryCarnet(book) {
+  const d=book.discovery;
+  if(!d||!Array.isArray(d.airports))return '<section class="card"><h2>Destinations à découvrir</h2><p class="muted">Données de découverte indisponibles.</p></section>';
+  const arrived=d.airports.filter(a=>a.arrivals>0),departOnly=d.airports.filter(a=>a.departures>0&&a.arrivals===0),discover=d.airports.filter(a=>Number.isFinite(a.lat)&&Number.isFinite(a.lon)&&a.arrivals===0);
+  const date=v=>Number.isFinite(Date.parse(v))?new Date(v).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'—';
+  const rows=list=>list.map(a=>'<tr><td><strong>'+esc(a.code)+'</strong></td><td>'+esc(a.name||'Coordonnées non disponibles')+'</td><td>'+a.departures+'</td><td>'+a.arrivals+'</td><td>'+date(a.lastArrival)+'</td></tr>').join('');
+  const table=list=>list.length?'<div class="lb-scroll"><table><thead><tr><th>Code</th><th>Aéroport</th><th>Départs</th><th>Arrivées</th><th>Dernière arrivée (UTC)</th></tr></thead><tbody>'+rows(list)+'</tbody></table></div>':'<p class="muted small">Aucun aéroport dans cette catégorie.</p>';
+  const maps=d.airports.filter(a=>Number.isFinite(a.lat)&&Math.abs(a.lat)<=85&&Number.isFinite(a.lon)&&Math.abs(a.lon)<=180);
+  const marker=a=>{const x=a.lon+180,y=180-Math.log(Math.tan(Math.PI/4+a.lat*Math.PI/360))*180/Math.PI,kind=a.arrivals?'arrival':a.departures?'departure':'discover';return '<circle class="discovery-marker '+kind+'" cx="'+x.toFixed(3)+'" cy="'+y.toFixed(3)+'" r="'+(kind==='discover'?.9:1.55)+'"><title>'+esc(a.code+' · '+(a.name||'')+' · '+a.departures+' départ(s), '+a.arrivals+' arrivée(s) déclarée(s)')+'</title></circle>';};
+  const land=typeof window!=='undefined'&&typeof window.WORLD_PATH==='string'&&window.WORLD_PATH.length>0?window.WORLD_PATH:null;
+  const map=land?'<svg class="discovery-map" viewBox="0 50 360 245" role="img" aria-label="Carte du catalogue LAT ; repères d’arrivées et de départs déclarés"><path class="discovery-land" d="'+esc(land)+'"/>'+maps.filter(a=>!a.arrivals&&!a.departures).map(marker).join('')+maps.filter(a=>a.departures&&!a.arrivals).map(marker).join('')+maps.filter(a=>a.arrivals).map(marker).join('')+'</svg>':'<p class="muted small">Fond cartographique local indisponible ; les listes restent consultables.</p>';
+  const pct=d.catalogueTotal?Math.round(d.catalogueArrived/d.catalogueTotal*100):null;
+  return '<section class="card personal-discovery"><div class="row between wrap"><div><h2>Destinations à découvrir</h2><p class="muted small">Départs et arrivées déclarés dans tes plans de vols clôturés (pas de vérification GPS de l’aéroport réel). Aucun trajet ou vol inventé.</p></div><b class="personal-counter">'+(pct==null?'—':pct+' %')+' du catalogue en arrivée</b></div><div class="lb-grid discovery-kpis"><div class="lb-kpi"><div class="muted small">Aéroports d’arrivée distincts</div><b>'+d.distinctArrivals+'</b></div><div class="lb-kpi"><div class="muted small">Aéroports de départ distincts</div><b>'+d.distinctDepartures+'</b></div><div class="lb-kpi"><div class="muted small">Catalogue : arrivées déclarées</div><b>'+d.catalogueArrived+' / '+d.catalogueTotal+'</b></div><div class="lb-kpi"><div class="muted small">Catalogue : à découvrir</div><b>'+discover.length+'</b></div></div><div class="discovery-visual">'+map+'<div class="discovery-legend"><span><i class="arrival"></i>Arrivée déclarée</span><span><i class="departure"></i>Départ uniquement</span><span><i class="discover"></i>Aucun départ ni arrivée</span></div></div><p class="muted small">Données : '+esc(d.source||'catalogue local')+' ; fond Natural Earth · couverture limitée au catalogue, usage simulation. '+d.unknownCodes+' code(s) sans coordonnées conservé(s) dans les listes, '+d.missingDeparture+' départ(s) et '+d.missingArrival+' arrivée(s) sans code exploitable.</p><details class="lb-details" open><summary><b>Arrivées déclarées</b> · '+arrived.length+'</summary>'+table(arrived)+'</details><details class="lb-details"><summary><b>Départ uniquement</b> · '+departOnly.length+'</summary>'+table(departOnly)+'</details><details class="lb-details"><summary><b>Catalogue sans arrivée déclarée</b> · '+discover.length+'</summary><p class="muted small">Suggestions limitées aux aéroports du catalogue intégré. Leur présence ne signifie pas qu’un vol est disponible aujourd’hui.</p>'+table(discover)+'</details></section>';
+}
 function renderPersonalLogbook(book) {
   const box = $('personalLogbook'), t = book.total;
   const tile = (name, value, note='') => '<div class="lb-kpi"><div class="muted small">' + esc(name) + '</div><b>' + esc(value) + '</b>' + (note ? '<div class="muted small">' + esc(note) + '</div>' : '') + '</div>';
@@ -1398,7 +1423,7 @@ function renderPersonalLogbook(book) {
     tile('Missions validées',t.missions) +
     '</div><p class="muted small">' + [book.legacy ? book.legacy+' rapports anciens associés à ton nom de pilote' : '',book.duplicates ? book.duplicates+' doublons écartés' : '',book.incomplete ? book.incomplete+' rapports incomplets non comptabilisés' : ''].filter(Boolean).map(esc).join(' · ') + '</p>' +
     '<h3>Progression sur 6 mois (UTC)</h3><div class="lb-months">' + book.recentMonths.map(m=>'<div class="lb-month"><strong>'+esc(monthLabel(m.month))+'</strong><div class="lb-meter" aria-hidden="true"><i style="width:'+Math.round((m.flightMinutes||0)/max*100)+'%"></i></div><b>' + logbookHours(m.flightMinutes)+'</b><span class="muted small">'+m.flights+' vol'+(m.flights===1?'':'s')+'</span></div>').join('') + '</div></div>' +
-    group('Statistiques par type d’avion',book.byType)+group('Statistiques par immatriculation renseignée',book.byRegistration);
+    renderAircraftCarnet(book)+renderDiscoveryCarnet(book)+group('Statistiques par type d’avion',book.byType);
 }
 async function renderReports() {
   const seq = ++logbookRequest;
@@ -1909,7 +1934,65 @@ setInterval(()=>{renderHomeActivity();renderLiveStatus();},30000);
 setTimeout(()=>{if($('tab-infos').classList.contains('on'))refreshHomeActivity(false);},2000);
 
 
+// Vols collectifs: authoritative shared catalogue only, no fallback synthetic event or local roster.
+const CE={data:null,at:0,busy:false,msg:''};
+const collectiveDate=v=>{const t=Date.parse(v);return Number.isFinite(t)?new Date(t).toLocaleString('fr-FR',{timeZone:'UTC',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' UTC':'Horaire indisponible';};
+function renderCollectiveEvents(){
+  const data=CE.data,ok=data?.ok===true&&Array.isArray(data.events);
+  $('collectiveRefresh').disabled=CE.busy;
+  $('collectiveStatus').textContent=CE.busy?'Vérification des événements…':ok&&Date.now()-CE.at>=90000?'Dernière lecture non actualisée · actualise avant inscription.':CE.msg||(ok?(data.events.length?'Inscriptions synchronisées · horaires UTC':'Aucun vol collectif annoncé pour le moment.'):'Événements collectifs non disponibles.');
+  $('collectiveDirection').hidden=!(ok&&data.admin===true);
+  $('collectiveFields').disabled=CE.busy||!ok||data.admin!==true;
+  const fresh=ok&&!CE.busy&&Date.now()-CE.at<90000&&Date.now()>=CE.at;
+  $('collectiveList').innerHTML=ok?data.events.map(e=>{
+    const actionable=fresh&&e.joinable===true&&Date.parse(e.startsAt)>Date.now();
+    return '<article class="collective-flight"><div class="collective-flight-title">'+esc(e.title)+'</div><div class="collective-route">'+esc(e.departure)+' <span aria-hidden="true">→</span> '+esc(e.arrival)+'</div><div class="collective-time">'+esc(collectiveDate(e.startsAt))+' · fin '+esc(collectiveDate(e.endsAt))+'</div><div class="row between wrap"><span class="collective-count">'+esc(e.count)+' pilote'+(e.count===1?'':'s')+' inscrit'+(e.count===1?'':'s')+(e.joined?' · Tu es inscrit':'')+'</span>'+(e.joinable?'<button type="button" class="btn small '+(e.joined?'ghost':'red')+'" data-collective-event="'+esc(e.id)+'" data-collective-join="'+(!e.joined)+'"'+(actionable?'':' disabled')+'>'+(e.joined?'Se désinscrire':'S’inscrire')+'</button>':'<span class="small">Inscriptions closes</span>')+'</div></article>';
+  }).join(''):'';
+}
+async function collectiveAction(action='read',arg=null,force=false){
+  if(CE.busy)return false;
+  if(action==='read'&&!force&&Date.now()-CE.at<60000)return false;
+  CE.busy=true;CE.msg='';renderCollectiveEvents();
+  let r;
+  try{
+    if(action==='read')r=typeof afv.collectiveEvents==='function'?await afv.collectiveEvents():{ok:false,error:'Événements collectifs non activés.'};
+    else if(action==='set')r=await afv.collectiveEventSet(arg.id,arg.join);
+    else if(action==='publish')r=await afv.collectiveEventPublish(arg);
+  }catch(_){r={ok:false,error:'Serveur des événements indisponible ; actualise pour vérifier.'};}
+  CE.busy=false;CE.at=Date.now();
+  if(r?.ok===true&&Array.isArray(r.events)&&typeof r.admin==='boolean'){
+    CE.data=r;
+    if(action==='set') {
+      const confirmed=r.events.find(e=>e.id===arg.id);
+      CE.msg=confirmed&&confirmed.joined===arg.join?(arg.join?'Inscription confirmée par le serveur.':'Désinscription confirmée par le serveur.'):'État non confirmé ; actualise les événements.';
+    }else if(action==='publish')CE.msg='Catalogue confirmé par le serveur.';
+  }else{
+    CE.data=null;CE.msg=r?.error||'Événements collectifs indisponibles ; aucun changement confirmé.';
+  }
+  renderCollectiveEvents();
+  return CE.data?.ok===true;
+}
+$('collectiveRefresh').addEventListener('click',()=>collectiveAction('read',null,true));
+$('collectiveList').addEventListener('click',ev=>{
+  const b=ev.target.closest('[data-collective-event]');
+  if(!b||b.disabled||CE.busy||Date.now()-CE.at>=90000||Date.now()<CE.at)return;
+  const e=CE.data?.events?.find(e=>e.id===b.dataset.collectiveEvent),join=b.dataset.collectiveJoin==='true';
+  if(!e||!e.joinable||Date.parse(e.startsAt)<=Date.now()||join===e.joined)return;
+  void collectiveAction('set',{id:e.id,join});
+});
+$('collectiveForm').addEventListener('submit',async ev=>{
+  ev.preventDefault();const form=ev.currentTarget;
+  if(CE.busy||CE.data?.admin!==true||!$('collectiveConfirm').checked||!form.reportValidity())return;
+  if(Date.now()-CE.at>=90000||Date.now()<CE.at){await collectiveAction('read',null,true);$('collectiveStatus').textContent='Catalogue actualisé. Vérifie et confirme de nouveau.';$('collectiveConfirm').checked=false;return;}
+  const arg={title:$('collectiveTitle').value.trim(),departure:$('collectiveDeparture').value.trim().toUpperCase(),arrival:$('collectiveArrival').value.trim().toUpperCase(),startsAt:$('collectiveStart').value+'Z',endsAt:$('collectiveEnd').value+'Z'};
+  const ok=await collectiveAction('publish',arg);
+  if(ok){form.reset();$('collectiveDirection').open=false;}
+});
+// No extra server polling: reload on opening the page or explicit refresh.
+setInterval(()=>{if($('tab-infos').classList.contains('on')&&CE.data?.ok&&Date.now()-CE.at>=90000&&!CE.busy&&document.querySelector('[data-collective-event]:not(:disabled)'))renderCollectiveEvents();},30000);
+
 function renderInfos() {
+  if($('tab-infos').classList.contains('on'))void collectiveAction();
   const hasData = !!(S.infos && S.infos.data);
   const i = hasData ? S.infos.data : {};
   const msg = i.message || {};

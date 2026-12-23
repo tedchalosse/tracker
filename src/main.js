@@ -778,6 +778,11 @@ app.whenReady().then(() => {
   handlePilot('chat:hide', (_e, id) => chat.hide(+id));
   handlePilot('chat:ban', (_e, uid) => chat.ban(String(uid || '')));
   handlePilot('chat:reports', () => chat.reports());
+  // Shared collective flights: server verifies the active pilot and Direction rights on every RPC.
+  const collectiveEvents = require('./collective-events').create(chat,()=>pilotAccess.allowed?pilotAccess.state.matricule:null);
+  handlePilot('events:list', () => { chatProfile(); return collectiveEvents.list(); });
+  handlePilot('events:set', (_e,id,join) => { chatProfile(); return collectiveEvents.set(id,join); });
+  handlePilot('events:publish', (_e,o) => { chatProfile(); if(!pilotAccess.state.admin)return {ok:false,error:'Réservé à la Direction.'}; return collectiveEvents.publish(o); });
   // avions de la compagnie (réservation partagée entre pilotes)
   handlePilot('fleet:bookings', () => { chatProfile(); return chat.aircraftList(); });
   handlePilot('fleet:take', (_e, reg, until) => { chatProfile(); return chat.aircraftTake(String(reg || ''), +until || 0); });
@@ -1016,6 +1021,34 @@ app.whenReady().then(() => {
     const result=await opWithin(()=>operations.history(chat,reg,limit),null);
     return opStill(who)?result:null;
   });
+  // Tableau local de la suite LAT : chemins choisies par le pilote, jamais de commande distante.
+  const suite=require('./lat-suite');
+  const suitePaths=()=>Object.fromEntries(Object.keys(suite.APPS).filter(k=>typeof store.latSuitePaths?.[k]==='string').map(k=>[k,store.latSuitePaths[k]]));
+  let suiteBusy=false;
+  const suiteGuard=async(fn)=>{
+    if(suiteBusy)return {ok:false,reason:'Une vérification est déjà en cours.'};
+    const who=pilotAccess.state.matricule;suiteBusy=true;
+    try{return await fn(()=>opStill(who));}finally{suiteBusy=false;}
+  };
+  handlePilot('suite:status',()=>suiteGuard(async still=>{const state=await suite.inspect(suitePaths());return still()?{ok:true,state}:{ok:false,reason:'Contexte changé.'};}));
+  handlePilot('suite:choose',(_e,key)=>suiteGuard(async still=>{
+    if(!suite.keyOk(key))return {ok:false,reason:'Logiciel inconnu.'};
+    const def=suite.APPS[key],result=await dialog.showOpenDialog(win,{title:'Choisir '+def.label+' installé (pas son installateur)',properties:['openFile'],filters:[{name:def.exe,extensions:['exe']}]});
+    if(result.canceled)return {ok:false,reason:'Sélection annulée.'};
+    const exe=result.filePaths?.[0];
+    if(!still()||!suite.verify(key,exe))return {ok:false,reason:'Exécutable ou paquet non confirmé. Choisis le logiciel installé.'};
+    store.latSuitePaths={...suitePaths(),[key]:exe};saveStore();
+    const state=await suite.inspect(suitePaths());return still()?{ok:true,reason:'Logiciel associé à ce PC.',state}:{ok:false,reason:'Contexte changé.'};
+  }));
+  handlePilot('suite:forget',(_e,key)=>suiteGuard(async still=>{
+    if(!suite.keyOk(key)||!still())return {ok:false,reason:'Logiciel inconnu.'};
+    const paths=suitePaths();delete paths[key];store.latSuitePaths=paths;saveStore();
+    const state=await suite.inspect(paths);return still()?{ok:true,reason:'Association retirée (aucun fichier supprimé).',state}:{ok:false,reason:'Contexte changé.'};
+  }));
+  handlePilot('suite:launch',(_e,key)=>suiteGuard(async still=>{
+    const paths=suitePaths();
+    return suite.launchSelected(paths,key,{authorized:()=>still()&&suitePaths()[key]===paths[key],open:exe=>shell.openPath(exe)});
+  }));
   handlePilot('planning:get', (_e, refresh) => companyDay(!!refresh));
   handlePilot('planning:toggle', async (_e, key) => { myDay.toggle(String(key || ''), Date.now()); return companyDay(false); });
   // direction : ajouter / modifier / retirer un vol du programme

@@ -1,0 +1,23 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const src=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8'),html=fs.readFileSync(path.join(__dirname,'../renderer/index.html'),'utf8');
+const code=src.slice(src.indexOf('const CE='),src.indexOf('function renderInfos()'));
+const ids=['collectiveRefresh','collectiveStatus','collectiveDirection','collectiveFields','collectiveList','collectiveForm','collectiveConfirm','collectiveTitle','collectiveDeparture','collectiveArrival','collectiveStart','collectiveEnd','tab-infos'];
+const dom=Object.fromEntries(ids.map(id=>[id,{addEventListener(kind,fn){this[kind]=fn;}}]));
+const event={id:'00000000-0000-0000-0000-000000000001',title:'<script>test</script>',departure:'LFQQ',arrival:'LFPG',startsAt:new Date(Date.now()+3600000).toISOString(),endsAt:new Date(Date.now()+7200000).toISOString(),count:1,joined:false,joinable:true};
+let response={ok:true,admin:false,events:[event]},calls=[];
+const afv={collectiveEvents:async()=>response,collectiveEventSet:async(id,join)=>{calls.push({id,join});return {...response,events:[{...event,joined:join,count:2}]};},collectiveEventPublish:async()=>{throw Error('not called')}};
+const entry=new Function('$','afv','esc','setInterval',code+'return {CE,collectiveAction,renderCollectiveEvents};')(id=>dom[id],afv,s=>String(s).replace(/</g,'&lt;').replace(/>/g,'&gt;'),()=>{});
+(async()=>{
+  for(const id of ids)assert.equal(html.split('id="'+id+'"').length,2);
+  await entry.collectiveAction();
+  assert.ok(dom.collectiveDirection.hidden);assert.match(dom.collectiveList.innerHTML,/S’inscrire/);
+  assert.doesNotMatch(dom.collectiveList.innerHTML,/<script>/);assert.equal(calls.length,0);
+  dom.collectiveList.click({target:{closest:()=>({dataset:{collectiveEvent:'wrong',collectiveJoin:'true'}})}});assert.equal(calls.length,0);
+  dom.collectiveList.click({target:{closest:()=>({dataset:{collectiveEvent:event.id,collectiveJoin:'true'}})}});await Promise.resolve();await Promise.resolve();
+  assert.equal(calls.length,1);assert.match(dom.collectiveStatus.textContent,/Inscription confirmée/);
+  response={ok:false,error:'Événements collectifs non activés sur le serveur.'};
+  await entry.collectiveAction('read',null,true);assert.equal(dom.collectiveList.innerHTML,'');assert.ok(dom.collectiveDirection.hidden);
+  response={ok:true,admin:true,events:[]};await entry.collectiveAction('read',null,true);assert.equal(dom.collectiveDirection.hidden,false);
+  console.log('Collective UI: actual controller reads shared rows and dispatches explicit verified join only; no fixture roster or auto mutation.');
+})().catch(e=>{console.error(e);process.exitCode=1;});

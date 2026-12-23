@@ -8,12 +8,14 @@
 <link rel="stylesheet" href="viewport.css">
 <link rel="stylesheet" href="modern-shell.css">
 <link rel="stylesheet" href="modern-home.css">
+<link rel="stylesheet" href="collective-events.css">
 <link rel="stylesheet" href="modern-flights.css">
 <link rel="stylesheet" href="planning-board.css">
 <link rel="stylesheet" href="modern-company.css">
 <link rel="stylesheet" href="flight-cockpit.css">
 <link rel="stylesheet" href="home-live-map.css">
 <link rel="stylesheet" href="report-modal.css">
+<link rel="stylesheet" href="lat-suite.css">
 </head>
 <body>
 <div class="app">
@@ -119,6 +121,24 @@
           <p class="muted small home-map-privacy home-map-privacy-short" id="livePrivacyShort">Présences volontaires uniquement.</p>
         </div>
 
+          <section class="card collective-events" id="collectiveEventsPanel" aria-labelledby="collectiveEventsTitle">
+            <div class="row between wrap"><div><div class="home-eyebrow">ENSEMBLE EN VOL</div><h2 id="collectiveEventsTitle">Vols collectifs</h2></div><button type="button" class="btn ghost small" id="collectiveRefresh">Actualiser</button></div>
+            <p class="muted small">Les vols organisés par la Direction. Inscription partagée entre pilotes, sans réservation d’appareil ni envoi automatique de plan de vol.</p>
+            <div id="collectiveStatus" class="small" role="status" aria-live="polite">Vérification des événements…</div>
+            <div id="collectiveList"></div>
+            <details class="collective-direction" id="collectiveDirection" hidden>
+              <summary>Direction · organiser un vol collectif</summary>
+              <form id="collectiveForm">
+                <fieldset id="collectiveFields">
+                  <label class="field">Titre de l’événement<input id="collectiveTitle" required minlength="2" maxlength="80" placeholder="Nom du vol collectif"></label>
+                  <div class="collective-fields"><label class="field">Départ (OACI)<input id="collectiveDeparture" required maxlength="4" pattern="[A-Za-z]{4}" autocomplete="off"></label><label class="field">Arrivée (OACI)<input id="collectiveArrival" required maxlength="4" pattern="[A-Za-z]{4}" autocomplete="off"></label></div>
+                  <div class="collective-fields"><label class="field">Départ prévu (UTC)<input type="datetime-local" id="collectiveStart" required></label><label class="field">Fin prévue (UTC)<input type="datetime-local" id="collectiveEnd" required></label></div>
+                  <label class="collective-confirm"><input type="checkbox" id="collectiveConfirm" required> Je confirme la publication de ce vol dans le Tracker de la compagnie.</label>
+                  <button type="submit" class="btn red small">Publier le vol collectif</button>
+                </fieldset>
+              </form>
+            </details>
+          </section>
           <div class="home-notices" id="homeNotices">
             <section class="card home-events" id="homeEventsPanel" aria-labelledby="homeEventsTitle"><div class="home-eyebrow">VIE DE LA COMPAGNIE</div><h2 id="homeEventsTitle">Bonus et événements</h2><div id="infoEvents"></div></section>
             <section class="card home-alerts" id="homeAlertsPanel" aria-labelledby="homeAlertsTitle"><div class="home-eyebrow">À SURVEILLER</div><h2 id="homeAlertsTitle">Alertes</h2><div id="infoAlerts"></div></section>
@@ -146,6 +166,7 @@
       </header>
       <div class="body">
         <div id="opsSummary" class="ops-kpis" aria-label="Indicateurs des opérations"></div>
+        <section class="card lat-suite" aria-labelledby="suiteTitle"><div class="row between wrap"><div><div class="company-eyebrow">SUITE LAT · CE PC</div><h2 id="suiteTitle">Mes logiciels de vol</h2><p class="muted small">Vérifie les logiciels installés ou ouverts sur ce PC. Aucun contrôle du simulateur.</p></div><button id="suiteRefresh" type="button" class="btn small ghost">Vérifier sur ce PC</button></div><p id="suiteStatus" class="muted small" role="status">Aucune observation locale.</p><div id="suiteGrid" class="suite-grid"></div><details class="suite-help"><summary>Comment fonctionne la détection ?</summary><p class="muted small">Le Tracker vérifie uniquement les quatre noms de processus Windows de cette session et le nom/version de leur paquet local. Non détecté ne signifie pas désinstallé. Ce n’est ni une mesure en temps réel ni une preuve de liaison MSFS. Pour lancer un logiciel, associe son exécutable déjà installé puis clique sur Lancer. Il est vérifié à nouveau ; aucun fichier ni réglage du logiciel n’est modifié.</p></details></section>
         <div class="ops-center-grid">
           <section class="card"><h2>Pilotes actifs</h2><div id="opsLive"></div></section>
           <section class="card"><h2>Retards à l'arrivée enregistrés</h2><div id="opsDelays"></div></section>
@@ -647,6 +668,7 @@
 <script src="hangar-wear.js"></script>
 <script src="debrief.js"></script>
 <script src="operations.js"></script>
+<script src="lat-suite.js"></script>
 <script src="app.js"></script>
 <script src="pilot-access-admin.js"></script>
 <script src="modern-shell.js"></script>
