@@ -28,6 +28,7 @@ async function go(win,tab){
  if(g&&(t.getAttribute('aria-expanded')!=='true'||!g.classList.contains('group-current')||b.getAttribute('aria-current')!=='page'))throw Error('Groupe actif incorrect ${tab}');
  if(g&&document.querySelectorAll('.nav-group-toggle[aria-expanded="true"]').length!==1)throw Error('Plusieurs groupes ouverts');
  if(innerHeight>=850&&document.querySelector('.nscroll').scrollHeight>document.querySelector('.nscroll').clientHeight+2)throw Error('Menu défilant desktop ${tab}');
+ if([...document.querySelectorAll('.group-label')].some(l=>l.getBoundingClientRect().width>0&&l.scrollWidth>l.clientWidth+2))throw Error('Libellé de groupe tronqué ${tab}');
  const panel=document.getElementById('tab-${tab}');const body=panel.querySelector(':scope > .body');if(body)body.scrollTop=0;
  const lab=panel.querySelector(':scope > .top h1');const r=lab?.getBoundingClientRect();
  return {on:panel.classList.contains('on'),active:document.querySelectorAll('.tab.on').length,header:lab?.textContent,truncated:r? r.right>innerWidth+2:false,visible:!!(r&&r.width>0&&r.height>0),size:[innerWidth,innerHeight],pages:panel.querySelectorAll('.fit-pager:not([data-fit-off])').length}

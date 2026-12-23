@@ -40,3 +40,9 @@
 @media(max-height:740px){#side .nscroll{gap:4px;padding-top:8px}#side .nscroll .nav-primary,#side .nav-group-toggle{min-height:37px}#side .nav-children .nav{min-height:30px}#side .nav-children{margin-top:4px;margin-bottom:2px;gap:1px}}
 @media(max-height:640px){#side .nscroll .nav-primary,#side .nav-group-toggle{min-height:33px}#side .nav-children .nav{min-height:28px}#side.mini .tools .nav{min-height:26px}}
 @media(prefers-reduced-motion:reduce){#side .nav-chevron{transition:none}}
+
+/* Au format 700 px, le point de groupe n'empiète pas sur les libellés. */
+@media(max-width:740px){
+ #side:not(.mini) .nav-group-toggle .group-badge{position:absolute;top:3px;right:5px;width:6px;height:6px}
+ #side:not(.mini) .nav-group-toggle .group-label{font-size:12px;white-space:normal;line-height:1.15;overflow:visible;text-overflow:clip}
+}
