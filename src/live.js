@@ -20,7 +20,10 @@ function cleanEntry(x) {
     id: s(x.id, 64), cs: s(x.cs, 12), from: s(x.from, 4).toUpperCase(), to: s(x.to, 4).toUpperCase(),
     ac: s(x.ac, 8), reg: s(x.reg, 10), lat, lon,
     alt: num(x.alt, -2000, 60000), gs: num(x.gs, 0, 2000), hdg: num(x.hdg, 0, 360), ph: num(x.ph, 0, 8),
-    at: num(x.at, 0, 1e14) || Date.now()
+    at: num(x.at, 0, 1e14) || Date.now(),
+    // Operations distinguish a real sender timestamp/phase from legacy display fallbacks.
+    atKnown: Number.isSafeInteger(x.at) && x.at > 0 && x.at <= 1e14,
+    phaseKnown: Number.isSafeInteger(x.ph) && x.ph >= 0 && x.ph <= 8
   };
 }
 

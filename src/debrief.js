@@ -62,7 +62,145 @@ function finalInterval(f, prev, sample, fresh, approach, usable) {
   if(prev.gear!=null&&sample.gear!=null){f.gearSeconds+=dt;if(!prev.gear&&!sample.gear)f.gearUpSeconds+=dt;}
   if(prev.flaps!=null&&sample.flaps!=null){f.flapSeconds+=dt;if(prev.flaps===0&&sample.flaps===0)f.flapsZeroSeconds+=dt;}
 }
+
+// Analyse locale par phase. Les intervalles sont bornés et corroborés par deux
+// trames fraîches, à vitesse de simulation normale. Aucun trajet GPS ni donnée
+// nominative supplémentaire dans les rapports ou dans le checkpoint.
+const PHASE_LABELS = ['Boarding', 'Roulage départ', 'Décollage', 'Montée', 'Croisière', 'Descente', 'Approche', 'Atterrissage', 'Parking'];
+const phaseBucket = () => ({ seconds:0, intervals:0, gaps:0, groundSeconds:0, airSeconds:0, stoppedSeconds:0, enginesOffSeconds:0, taxiSeconds:0, taxiFastSeconds:0, taxiRun:0, taxiMaxRun:0, taxiMax:null, lowSeconds:0, lowFastSeconds:0, lowRun:0, lowMaxRun:0, minIas:null, maxIas:null, minAlt:null, maxAlt:null, maxClimb:null, maxSink:null });
+const phaseFinal = () => ({ verticalSeconds:0, highSinkSeconds:0 });
+const newPhaseReview = () => ({ version:1, bins:PHASE_LABELS.map(phaseBucket), previous:null, arrivalTaxi:false, final:phaseFinal() });
+function phaseReview(st) {
+  if(st.phaseReview?.version!==1||!Array.isArray(st.phaseReview.bins)||st.phaseReview.bins.length!==PHASE_LABELS.length)st.phaseReview=newPhaseReview();
+  return st.phaseReview;
+}
+const isNormalRate = t => Boolean(t && (Number.isFinite(t.simRate) ? t.simRate>=.9&&t.simRate<=1.1 : t.title==='Démonstration A320'));
+function phaseFresh(previous,current,prevFrame,now) {
+  if(!previous||!current||!prevFrame||!Number.isFinite(now)||!isNormalRate(current)||!pos(current)||!pos(prevFrame))return false;
+  const dt=now-previous.at;
+  if(dt<=0||dt>MAX_GAP_S||!Number.isFinite(current.gs)||!Number.isFinite(prevFrame.gs)||current.gs<0||prevFrame.gs<0||current.gs>1000||prevFrame.gs>1000)return false;
+  // Refuser une téléportation, même si les deux horodatages sont récents.
+  const expected=(current.gs+prevFrame.gs)/2*dt/3600, moving=distanceNm(current.lat,current.lon,prevFrame.lat,prevFrame.lon);
+  const allowed=Math.max(.15,expected*2+.05);
+  // Une position figée à vitesse sol non nulle n'est pas une nouvelle preuve de roulage/vol.
+  return moving<=allowed&&!(expected>.004&&moving<expected*.15);
+}
+const endRun = b => {b.taxiRun=0;b.lowRun=0;};
+function breakPhaseReview(st) {
+  const r=st?.phaseReview;
+  if(r?.version!==1||!r.previous)return;
+  const b=r.bins?.[r.previous.phase];
+  if(b){b.gaps++;endRun(b);}
+  r.previous=null;
+  r.arrivalTaxi=false;
+}
+const isGroundPhase = p => [0,1,7,8].includes(p);
+const isAirPhase = p => [3,4,5,6].includes(p);
+function observePhase(st,t,now,phase,context,nearby) {
+  if(!Number.isInteger(phase)||phase<0||phase>=PHASE_LABELS.length)return;
+  const r=phaseReview(st),prev=r.previous;
+  if(prev&&now<=prev.at)return;
+  const rate=isNormalRate(t), s={at:now,phase,ground:t.onGround,gs:rounded(t.gs,0,1000),ias:rounded(t.ias,0,700),alt:rounded(t.alt,-1500,60000),agl:rounded(t.agl,-50,60000),vs:rounded(t.vs,-12000,12000),engOn:typeof t.engOn==='boolean'?t.engOn:null,nearby};
+  const valid=phaseFresh(prev,t,context.previous,now);
+  if(prev&&!valid){const b=r.bins[prev.phase];b.gaps++;endRun(b);r.arrivalTaxi=false;}
+  if(prev&&prev.phase!==phase){endRun(r.bins[prev.phase]);r.arrivalTaxi=false;}
+  if(phase===7&&!s.ground)r.arrivalTaxi=false;
+  // Après le toucher, n'évaluer le roulage qu'après un ralentissement observé.
+  if(phase===7&&valid&&prev.phase===7&&prev.ground&&s.ground&&prev.gs!=null&&s.gs!=null&&prev.gs<25&&s.gs<25)r.arrivalTaxi=true;
+  const b=r.bins[phase];
+  if(valid&&prev.phase===phase&&prev.ground===s.ground&&(!isGroundPhase(phase)||s.ground)&&(!isAirPhase(phase)||!s.ground)) {
+    const dt=now-prev.at; b.seconds+=dt;b.intervals++;
+    if(s.ground){
+      b.groundSeconds+=dt;
+      if(prev.gs!=null&&s.gs!=null&&prev.gs<1&&s.gs<1){b.stoppedSeconds+=dt;if(prev.engOn===false&&s.engOn===false)b.enginesOffSeconds+=dt;}
+    }else{
+      b.airSeconds+=dt;
+      if(prev.ias!=null&&s.ias!=null){b.minIas=Math.min(b.minIas??Infinity,prev.ias,s.ias);b.maxIas=Math.max(b.maxIas??-Infinity,prev.ias,s.ias);}
+      if(prev.alt!=null&&s.alt!=null){b.minAlt=Math.min(b.minAlt??Infinity,prev.alt,s.alt);b.maxAlt=Math.max(b.maxAlt??-Infinity,prev.alt,s.alt);}
+      if(prev.vs!=null&&s.vs!=null){b.maxClimb=Math.max(b.maxClimb??0,prev.vs,s.vs,0);b.maxSink=Math.max(b.maxSink??0,-prev.vs,-s.vs,0);}
+    }
+    const taxi=(phase===1||(phase===7&&r.arrivalTaxi))&&s.ground&&prev.gs!=null&&s.gs!=null&&prev.gs>=3&&s.gs>=3&&prev.gs<40&&s.gs<40;
+    if(taxi){
+      b.taxiSeconds+=dt;b.taxiMax=Math.max(b.taxiMax??0,prev.gs,s.gs);
+      if(prev.gs>30&&s.gs>30){b.taxiFastSeconds+=dt;b.taxiRun+=dt;b.taxiMaxRun=Math.max(b.taxiMaxRun,b.taxiRun);}
+      else b.taxiRun=0;
+    }else b.taxiRun=0;
+    const low=!s.ground&&[3,4,5,6].includes(phase)&&prev.alt!=null&&s.alt!=null&&prev.agl!=null&&s.agl!=null&&prev.alt<10000&&s.alt<10000&&prev.agl>1500&&s.agl>1500&&prev.ias!=null&&s.ias!=null;
+    if(low){
+      b.lowSeconds+=dt;
+      if(prev.ias>255&&s.ias>255){b.lowFastSeconds+=dt;b.lowRun+=dt;b.lowMaxRun=Math.max(b.lowMaxRun,b.lowRun);}
+      else b.lowRun=0;
+    }else b.lowRun=0;
+    if([5,6].includes(phase)&&!s.ground&&prev.nearby===true&&s.nearby===true&&prev.agl!=null&&s.agl!=null&&prev.agl>=0&&s.agl>=0&&prev.agl<=1000&&s.agl<=1000&&prev.vs!=null&&s.vs!=null){
+      r.final.verticalSeconds+=dt;
+      if(prev.vs<-1000&&s.vs<-1000)r.final.highSinkSeconds+=dt;
+    }
+  }else if(prev&&prev.phase===phase)endRun(b);
+  r.previous=rate&&pos(t)&&s.gs!=null?s:null;
+}
+function phaseSummary(st,s) {
+  const r=st.phaseReview;
+  if(!r||r.version!==1||!Array.isArray(r.bins)||r.bins.length!==PHASE_LABELS.length)return null;
+  const round=v=>Math.round(v), out=[];
+  const measured=(key,value)=>({key,value});
+  for(let i=0;i<PHASE_LABELS.length;i++){
+    const b=r.bins[i]||phaseBucket(), rows=[], checks=[], tips=[];
+    const flag=(name,good,detail)=>checks.push({name,status:good?'favorable':'review',detail});
+    if(b.seconds>0){
+      rows.push(measured('Durée suivie',round(b.seconds)+' s'));
+      if(b.gaps)rows.push(measured('Interruptions',String(b.gaps)));
+      if(b.minIas!=null&&b.maxIas!=null)rows.push(measured('IAS min – max',b.minIas+' – '+b.maxIas+' kt'));
+      if(b.minAlt!=null&&b.maxAlt!=null)rows.push(measured('Altitude min – max',b.minAlt+' – '+b.maxAlt+' ft'));
+      if([0,8].includes(i)){
+        rows.push(measured('Immobile',round(b.stoppedSeconds)+' s observées'));
+        if(b.enginesOffSeconds>0)rows.push(measured('Immobile, moteur(s) coupé(s)',round(b.enginesOffSeconds)+' s observées'));
+      }
+      if(i===2)rows.push(measured('Sol / en vol',round(b.groundSeconds)+' / '+round(b.airSeconds)+' s observées'));
+      if([3,5].includes(i)&&b.maxClimb!=null)rows.push(measured('Montée / descente max',b.maxClimb+' / '+b.maxSink+' ft/min'));
+    }
+    if(i===0&&Number.isFinite(s.blockOff))rows.push(measured('Début du roulage','Détecté par le Tracker'));
+    if(i===2&&Number.isFinite(s.takeoff))rows.push(measured('Décollage','Détecté par le Tracker'));
+    if(i===8&&Number.isFinite(s.blockOn))rows.push(measured('Fin du vol au parking','Détectée par le Tracker (position de la porte non vérifiée)'));
+    if(b.taxiSeconds>=8){
+      rows.push(measured('Vitesse max (roulage observé)',b.taxiMax+' kt'));
+      flag('Roulage > 30 kt prolongé',b.taxiMaxRun<8,round(b.taxiFastSeconds)+' s au-dessus, sur '+round(b.taxiSeconds)+' s évaluées ; hors roulage > 40 kt non attribuable');
+      if(b.taxiMaxRun>=8)tips.push('Revois la vitesse de roulage, selon le virage, la scène et la clairance.');
+    }
+    if(b.lowSeconds>=5){
+      flag('Repère 250 kt sous 10 000 ft',b.lowMaxRun<5,round(b.lowFastSeconds)+' s au-delà de 255 kt sur '+round(b.lowSeconds)+' s évaluées (AGL > 1 500 ft)');
+      if(b.lowMaxRun>=5)tips.push('Vérifie les restrictions réellement applicables et ta clairance ; ce repère n’est pas une preuve d’infraction.');
+    }
+    if(i===6){
+      for(const h of GATES){
+        const g=st.gates?.[h];
+        if(g&&g.phaseReviewEligible===true&&g.destinationNearby===true&&g.gear!=null){
+          flag('Commande train à '+h+' ft AGL',g.gear===true,g.gear?'Sortie observée':'Rentrée observée');
+          if(!g.gear)tips.push('Revois le timing de configuration de ton avion à '+h+' ft AGL.');
+        }
+      }
+      if(r.final?.verticalSeconds>=3){
+        flag('Descente > 1 000 ft/min en finale',r.final.highSinkSeconds<3,round(r.final.highSinkSeconds)+' s sur '+round(r.final.verticalSeconds)+' s évaluées sous 1 000 ft AGL');
+        if(r.final.highSinkSeconds>=3)tips.push('Revois la gestion d’énergie et le profil de finale avec les limites propres à ton appareil.');
+      }
+      if(st.attempts)rows.push(measured('Approches précédentes',String(st.attempts)+' (repères notés de la dernière tentative)'));
+    }
+    if(i===7&&st.landing?.phaseReviewEligible===true&&st.landing.source==='sim-touchdown'&&Number.isFinite(st.landing.rate)){
+      flag('Repère de toucher 600 ft/min',Math.abs(st.landing.rate)<=600,'MSFS : '+Math.abs(st.landing.rate)+' ft/min mesurés ; repère indicatif');
+      if(Math.abs(st.landing.rate)>600)tips.push('Travaille l’arrondi et la gestion de l’énergie en courte finale ; vérifier les limites propres à l’avion.');
+    }
+    if(i===7&&Number.isInteger(s.bounces)&&s.bounces>0&&st.landing)tips.push('Rebond(s) détecté(s) : travaille l’arrondi et la décision de remise de gaz dans MSFS.');
+    if(i===2)tips.push('V1, VR, V2, piste disponible et configuration de décollage non vérifiées.');
+    if(i===4)tips.push('Les niveaux assignés, paliers, Mach cible et consommation prévue ne sont pas notés.');
+    if(i===6)tips.push('VAPP, guidage LOC/GS réellement suivi et position volets requise non vérifiés.');
+    if(i===7)tips.push('Décélération sur piste et limites structurales non évaluées.');
+    const favorable=checks.filter(c=>c.status==='favorable').length;
+    out.push({phase:i,label:PHASE_LABELS[i],observed:round(b.seconds||0),gaps:b.gaps||0,checks,score:checks.length?{favorable,observed:checks.length}:null,rows,tips:[...new Set(tips)].slice(0,6)});
+  }
+  return {version:1,phases:out};
+}
+
 function breakContinuity(stats) {
+  if(stats.debrief)breakPhaseReview(stats.debrief);
   if(stats.debrief?.version===2){
     if(stats.debrief.previous?.air&&stats.debrief.previous?.approach&&stats.debrief.previous?.agl!=null&&stats.debrief.previous.agl<=1000&&!stats.debrief.landing&&stats.debrief.final)stats.debrief.final.gaps++;
     stats.debrief.previous=null;
@@ -79,14 +217,14 @@ function observe(stats, t, now, phase, plan, context={}) {
   if (prev && now <= prev.at) return;
   const nearby = nearDestination(t, plan);
   const approach = (phase === 5 || phase === 6) && nearby !== false;
-  function resetAttempt(){st.gates={};st.final=newFinal();st.attempts+=1;}
+  function resetAttempt(){st.gates={};st.final=newFinal();if(st.phaseReview)st.phaseReview.final=phaseFinal();st.attempts+=1;}
   if (!t.onGround && usable && approach && sample.agl != null && sample.agl >= 0 && sample.agl <= 3000) {
     if (fresh && prev.air && prev.agl > 1500 && sample.agl > prev.agl && prev.vs > 500 && sample.vs > 500 && (Object.keys(st.gates).length||st.final.samples)) resetAttempt();
     if (fresh && prev.air && prev.approach && prev.agl != null && sample.vs != null && sample.vs < -100 && sample.agl < prev.agl) {
       for (const gate of GATES) {
         if (prev.agl > gate && sample.agl <= gate && gate - sample.agl <= 150 && prev.agl - gate <= 150) {
           if (gate === 1000 && st.gates[500]) resetAttempt();
-          st.gates[gate] = { ...sample, destinationNearby: nearby };
+          st.gates[gate] = { ...sample, destinationNearby: nearby, phaseReviewEligible: phaseFresh(st.phaseReview?.previous,t,context.previous,now) };
         }
       }
     }
@@ -100,8 +238,10 @@ function observe(stats, t, now, phase, plan, context={}) {
     st.landing = { at: now, source: usable && td != null ? 'sim-touchdown' : usable && ref ? 'last-airborne' : 'unknown',
       rate: usable && td != null ? -td : usable && ref ? -Math.abs(ref.vs) : null,
       ias: usable && fresh && prev.air ? prev.ias : null, gs: usable && fresh && prev.air ? prev.gs : null,
-      point: usable && fresh && prev.air ? touchdownPoint(context.previous,t,now-prev.at,context.runways,plan,prev) : null };
+      point: usable && fresh && prev.air ? touchdownPoint(context.previous,t,now-prev.at,context.runways,plan,prev) : null,
+      phaseReviewEligible: phaseFresh(st.phaseReview?.previous,t,context.previous,now)&&prev?.air===true };
   }
+  observePhase(st,t,now,phase,context,nearby);
   st.previous = usable ? { ...sample, air: !t.onGround, approach } : null;
 }
 function summary(s) {
@@ -130,6 +270,7 @@ function summary(s) {
   if (!gates.some(g => g.sample)) tips.push('Aucun passage AGL exploitable : garde le suivi connecté pendant toute la finale à vitesse de simulation normale.');
   else if (gates.some(g => !g.sample)) tips.push('Un des deux repères AGL n’a pas été mesuré : données incomplètes, aucune validation globale.');
   if (!tips.length) tips.push('Aucun écart parmi les indicateurs observés. Revois aussi la vitesse cible, la configuration, le guidage et les limites propres à ton avion : ces données ne sont pas toutes disponibles.');
-  return { version: 2, gates, landing, final,bounceCount, tips: [...new Set(tips)].slice(0, 8), previousAttemptCount: st.attempts || 0 };
+  return { version: 2, gates, landing, final,bounceCount, tips: [...new Set(tips)].slice(0, 8), previousAttemptCount: st.attempts || 0, phaseReview: phaseSummary(st,s) };
 }
 module.exports = { observe, summary, touchdownPoint, breakContinuity };
+

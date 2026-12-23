@@ -13,6 +13,8 @@ function showTab(name) {
   document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + name));
   if (name === 'vols') renderReports();
   if (name === 'stats') loadStats();
+  if (name === 'operations') window.OperationsUI?.activate();
+  else window.OperationsUI?.deactivate();
   if (name === 'vol') { refreshRotation(); renderDayNext(true); if (S.layers) renderMap(null); }
   if (name === 'livrees') loadLiveries(false);
   if (name === 'infos' || name === 'ligne') loadLive();
