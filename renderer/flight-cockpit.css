@@ -1,0 +1,58 @@
+/* Test.13 · centre de vol. Toutes les règles restent dans le Tracker de vol. */
+#tab-vol {--fc-ink:#e7f2ff;--fc-muted:#adc2d8;--fc-card:#132741;--fc-border:#37516e;--fc-cyan:#85d9f9}
+#tab-vol .cockpit-kicker{font-size:10px;font-weight:800;letter-spacing:.13em;color:#52739a}
+#tab-vol .cockpit-brief{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:24px 26px;background:linear-gradient(115deg,#102744,#192f53);border-top:4px solid #c8102e;border-radius:14px;color:var(--fc-ink);box-shadow:0 10px 24px #0e294822}
+#tab-vol .cockpit-brief h2{color:#fff;font-size:clamp(23px,3vw,34px);margin:7px 0}
+#tab-vol .cockpit-brief p{color:#bfd1e7;margin:0}
+#tab-vol .cockpit-brief .cockpit-kicker{color:#a6c8ed}
+#tab-vol .cockpit-brief-mark{font-size:clamp(17px,3vw,35px);font-weight:800;white-space:nowrap;letter-spacing:.05em;color:#ecf5ff}
+#tab-vol .cockpit-brief-mark span{color:#e46d83}
+#tab-vol #prep>.cards2>.card{border-top:3px solid #284d80;padding:20px;box-shadow:0 6px 24px #142b4b12}
+#tab-vol #prep>.cards2>.card:nth-child(2){border-top-color:#c8102e}
+#tab-vol .flight-step>span{border-radius:8px;background:linear-gradient(145deg,#244b7f,#102744)}
+#tab-vol #prep .flight-start-actions{padding-top:13px;border-top:1px solid #d5dfe9}
+#tab-vol #prep .row{flex-wrap:wrap}
+#tab-vol #prep .demo{background:#edf4fc;border:1px solid #cddbea;border-radius:12px}
+#tab-vol #live>.strip,#tab-vol #live .flight-telem-card,#tab-vol #live .map-card,#tab-vol #live .max-card{background:linear-gradient(150deg,#142c49,#102139);color:var(--fc-ink);border:1px solid var(--fc-border);box-shadow:0 5px 16px #0e294820}
+#tab-vol #live .strip{border-top:4px solid #ca2443;border-radius:12px;row-gap:12px;align-items:stretch}
+#tab-vol .strip>div{border-right:1px solid #334d69;padding-right:6px}
+#tab-vol .strip>div:nth-child(4),#tab-vol .strip>div:nth-child(5){background:#254360;border-radius:8px;padding:7px;border:0}
+#tab-vol .strip .k,#tab-vol .strip .s,#tab-vol #live .map-card .muted,#tab-vol #live .max-card .muted,#tab-vol #live .flight-telem-card .muted{color:var(--fc-muted)}
+#tab-vol .strip .v,#tab-vol .strip .cs{color:var(--fc-ink);font-weight:800}
+#tab-vol .strip .stat{display:inline-block;background:#315979;color:#e3f7ff;font-size:10px;line-height:1.35;white-space:normal;margin:3px 0;vertical-align:middle;border:1px solid #7bbad8}
+#tab-vol .strip .warn{color:#ffdc8c}
+#tab-vol .phases{border:1px solid #b8cadd;border-radius:11px;background:#eff5fc;padding:8px;gap:4px}
+#tab-vol .ph{font-size:11px;min-width:62px;padding:8px 4px;color:#405d7a;border-radius:7px}
+#tab-vol .ph.cur{background:#15385e;color:#fff;font-weight:800;box-shadow:inset 0 -3px #cf2948}
+#tab-vol .ph.done{color:#205473;background:#d9e8f3}
+#tab-vol .ph.cur i{background:#e2f5ff;box-shadow:none}
+#tab-vol .cockpit-instruments-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+#tab-vol .cockpit-instruments-head h3{margin:0;color:#d9eaff;letter-spacing:.1em}
+#tab-vol .cockpit-data-status{font-size:11px;padding:5px 9px;border-radius:20px;background:#30445d;border:1px solid #57718f;color:#f0f5ff;font-weight:700;overflow-wrap:anywhere}
+#tab-vol .cockpit-data-status[data-state=live]{background:#134a46;border-color:#65c7b7;color:#e1fff6}
+#tab-vol .cockpit-data-status[data-state=demo]{background:#31456b;border-color:#8fa4ef;color:#eff2ff}
+#tab-vol .cockpit-data-status:is([data-state=paused],[data-state=stale]){background:#664d25;border-color:#cda25b;color:#fff2c8}
+#tab-vol .flight-telem-card .tl{background:#0d1d32;border:1px solid #35516c;border-top:2px solid #579ecc;border-radius:8px;padding:9px 10px}
+#tab-vol .flight-telem-card .tl .k{color:#a4bed9;text-transform:uppercase;font-size:10px;letter-spacing:.06em}
+#tab-vol .flight-telem-card .tl .v{color:#e2f7ff;font-size:clamp(17px,1.8vw,25px);font-weight:750;line-height:1.2}
+#tab-vol .cockpit-telem-empty{grid-column:1/-1}
+#tab-vol #live :is(.map-card,.max-card) .caps,#tab-vol .max-name{color:#e6f4ff}
+#tab-vol #live .map-card .tag,#tab-vol #live .max-card .btn.ghost{color:#e2ecff;border-color:#496681;background:#1a3352}
+#tab-vol #live .map-card .tag.on{background:#2c6289;border-color:#a6d9ee;color:#fff;box-shadow:inset 0 -2px #8bd1ef}
+#tab-vol #live .map-card .map-wrap{background:#0b1c2f;border:1px solid #385877;border-radius:10px;overflow:hidden}
+#tab-vol #map[data-cockpit-map=plan] .ocean{fill:#101f33}
+#tab-vol #map[data-cockpit-map=plan] .landp:not([fill=none]){fill:#213950;stroke:#56728a}
+#tab-vol #map[data-cockpit-map=plan] .sat{filter:invert(.88) hue-rotate(176deg) saturate(.72) brightness(.84)}
+#tab-vol .map-legend{color:#e3f2ff}
+#tab-vol .cockpit-map-key{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:#c5dced;margin:8px 0}
+#tab-vol .cockpit-map-key span{display:inline-flex;align-items:center;gap:5px}
+#tab-vol .cockpit-map-key i{display:inline-block;width:16px;border-top:3px dashed #82c6ee}
+#tab-vol .cockpit-map-key span:nth-child(2) i{border-top:3px solid #56e0ca}
+#tab-vol .cockpit-map-key span:nth-child(3) i{border-top:3px solid #ff9f00}
+#tab-vol .max-card .max-avatar{border:2px solid #6887a9;border-radius:12px;background:#203d5c}
+#tab-vol .max-card .max-say{background:#e9f2ff;color:#152f50;border:1px solid #a9c3e1;border-radius:9px;border-left:4px solid #55b3d4;padding:12px}
+#tab-vol .max-card #alerts{color:#162e4e}
+#tab-vol .max-card .max-head{gap:7px}
+#tab-vol #live .map-card .tag:focus-visible,#tab-vol #live .max-card .btn:focus-visible{outline:3px solid #bde8ff;outline-offset:2px}
+@media(max-width:900px){#tab-vol .cockpit-brief{padding:18px}#tab-vol #prep>.cards2>.card{padding:14px}#tab-vol .phases{justify-content:flex-start}}
+@media(max-width:730px){#tab-vol .cockpit-brief-mark{display:none}#tab-vol #prep .row>*{max-width:100%}#tab-vol .strip>div{border:0}#tab-vol .ph{flex:1 1 70px}#tab-vol .flight-telem-card .tl{padding:8px}}

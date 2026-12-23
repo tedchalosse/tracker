@@ -500,16 +500,43 @@ function renderPhases(p) {
   $('phases').innerHTML = PHASES.map((n, i) => '<div class="ph ' + (p == null ? '' : (i < p ? 'done' : (i === p ? 'cur' : ''))) + '"><i></i>' + n + '</div>').join('');
 }
 function fmt(n, d = 0) { return n == null || !Number.isFinite(n) ? '—' : n.toLocaleString('fr-FR', { maximumFractionDigits: d, minimumFractionDigits: d }); }
+// Affichage seulement : âge de réception locale, pas l’heure simulée.
+let cockpitFrameAt = null;
+function resetCockpitData() {
+  cockpitFrameAt = null;
+  $('telem').innerHTML = '<span class="muted small cockpit-telem-empty">En attente des données du simulateur…</span>';
+  updateCockpitDataStatus();
+}
+function updateCockpitDataStatus(now = Date.now()) {
+  const el = $('flightDataStatus');
+  if (!el || !S.flight) return;
+  const demo = S.flight.mode === 'demo';
+  const age = cockpitFrameAt == null ? null : Math.max(0, Math.floor((now-cockpitFrameAt)/1000));
+  let state = 'waiting', label = 'En attente des données';
+  if (!demo && S.paused) { state = 'paused'; label = 'Vol en pause'; }
+  else if (!demo && !S.simOk) { state = 'paused'; label = 'MSFS non connecté'; }
+  else if (age != null && age >= 5) { state = 'stale'; label = 'Données anciennes'; }
+  else if (age != null) { state = demo ? 'demo' : 'live'; label = demo ? 'Démonstration' : 'Source MSFS'; }
+  else if (demo) label = 'Démonstration · en attente';
+  else if (S.simOk) label = 'MSFS connecté · en attente';
+  el.dataset.state = state;
+  el.textContent = label + (age == null ? '' : ' · dernière réception ' + (age < 1 ? 'à l’instant' : 'il y a '+age+' s'));
+}
 function renderTelem(t) {
   if (!t) return;
-  const alt = t.alt >= 18000 ? 'FL' + Math.round(t.alt / 100) : fmt(t.alt) + ' ft';
+  cockpitFrameAt = Date.now();
+  updateCockpitDataStatus(cockpitFrameAt);
+  const known = Number.isFinite;
+  const unit = (n,u) => known(n) ? fmt(n)+u : '—';
+  const alt = known(t.alt) && t.alt >= 18000 ? 'FL' + Math.round(t.alt / 100) : unit(t.alt,' ft');
   const items = [
-    ['Altitude', alt], ['Vitesse indiquée', fmt(t.ias) + ' kt'], ['Vitesse sol', fmt(t.gs) + ' kt'],
-    ['Vario', (t.vs > 0 ? '+' : '') + fmt(t.vs) + ' ft/min'], ['Cap', fmt(t.hdg) + '°'],
-    ['Vent', t.windKt != null && Number.isFinite(t.windKt) ? String(Math.round(t.windDir)).padStart(3, '0') + '° / ' + fmt(t.windKt) + ' kt' : '—']
+    ['Altitude', alt], ['Vitesse indiquée', unit(t.ias,' kt')], ['Vitesse sol', unit(t.gs,' kt')],
+    ['Vario', known(t.vs) ? (t.vs > 0 ? '+' : '') + unit(t.vs,' ft/min') : '—'], ['Cap', unit(t.hdg,'°')],
+    ['Vent', known(t.windKt) && known(t.windDir) ? String(Math.round(t.windDir)).padStart(3, '0') + '° / ' + fmt(t.windKt) + ' kt' : '—']
   ];
   $('telem').innerHTML = items.map(([k, v]) => '<div class="tl"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>').join('');
 }
+setInterval(() => { if (S.flight && $('tab-vol').classList.contains('on')) updateCockpitDataStatus(); },1000);
 S.mapMode = 'route';
 S.lastPos = null;
 S.layers = { vol: { sat: false, radar: false, traffic: false, taxi: true }, ligne: { sat: false, radar: false, traffic:false } };
@@ -611,6 +638,7 @@ function applyLayers(svg, which, m, view, ppu, redraw) {
   // zoomé : le plan détaillé ou le satellite remplace les contours simplifiés (qui ne tombent plus pile sur les côtes)
   if (res.plan) { land.setAttribute('fill', 'none'); land.setAttribute('stroke', 'none'); }
   else if (L.sat && res.z >= 6) land.setAttribute('stroke', 'none');
+  if (which === 'vol') svg.dataset.cockpitMap = L.sat ? 'sat' : 'plan';
   svg.dataset.credit = MapLayers.credit(L, res);
   return res;
 }
@@ -645,7 +673,7 @@ function renderMap(t) {
     $('mapFrom').textContent=''; $('mapTo').textContent='';
     S.mapCur={cx:180,cy:140,sc:.8};
     applyLayers(svg, 'vol', [0.8, 0, 0, 0.8, 300 - 180 * 0.8, 150 - 140 * 0.8], [0, 0, 360, 360], 0.8, () => renderMap(null));
-    fg.innerHTML = drawRealTraffic('vol',geographicCenter(180,140),a=>MapLayers.LX(a.lon)*.8+156,a=>MapLayers.LY(a.lat)*.8+38,1,'#0A1E4A','#fff') + '<rect x="120" y="128" width="360" height="34" rx="8" fill="rgba(255,255,255,.9)"/><text x="300" y="150" text-anchor="middle" fill="#5B667D" font-size="13">La carte suit l’avion dès le début du suivi</text>';
+    fg.innerHTML = drawRealTraffic('vol',geographicCenter(180,140),a=>MapLayers.LX(a.lon)*.8+156,a=>MapLayers.LY(a.lat)*.8+38,1,'#DAEDFF','#101F33') + '<rect x="120" y="128" width="360" height="34" rx="8" fill="#142941"/><text x="300" y="150" text-anchor="middle" fill="#D9E7F7" font-size="13">La carte suit l’avion dès le début du suivi</text>';
     return;
   }
   let box = S.mapMode === 'avion' && t ? [{ lat: t.lat - 2.2, lon: t.lon - 2.2 }, { lat: t.lat + 2.2, lon: t.lon + 2.2 }] : (pts.length ? pts.concat(S.trail) : [{ lat: t.lat - 2.2, lon: t.lon - 2.2 }, { lat: t.lat + 2.2, lon: t.lon + 2.2 }]);
@@ -664,17 +692,17 @@ function renderMap(t) {
   const ppu = sc * ((svg.clientWidth || 600) / 600);
   applyLayers(svg, 'vol', [sc, 0, 0, sc, ox, oy], [-ox / sc, -oy / sc, (600 - ox) / sc, (300 - oy) / sc], ppu, () => renderMap(null));
   const sat = S.layers.vol.sat;
-  const ink = sat ? '#fff' : '#0A1E4A';
-  const halo = sat ? '#0A1E4A' : '#fff';
+  const ink = sat ? '#fff' : '#DCEEFF';
+  const halo = '#101F33';
   let h2 = '';
-  if (pl) h2 += '<path d="' + line(pts) + '" fill="none" stroke="' + (sat ? '#C9D4EE' : '#7F8CA8') + '" stroke-width="2" stroke-dasharray="6 6"/>';
-  if (S.trail.length > 1) h2 += '<path d="' + line(S.trail) + '" fill="none" stroke="' + (sat ? '#3DDC84' : '#0A1E4A') + '" stroke-width="3"/>';
+  if (pl) h2 += '<path d="' + line(pts) + '" fill="none" stroke="' + (sat ? '#C9D4EE' : '#82C6EE') + '" stroke-width="2" stroke-dasharray="6 6"/>';
+  if (S.trail.length > 1) h2 += '<path d="' + line(S.trail) + '" fill="none" stroke="' + (sat ? '#3DDC84' : '#56E0CA') + '" stroke-width="3"/>';
   if (pl) {
     for (const [p, dy] of [[pl.origin, -12], [pl.destination, 22]]) {
       h2 += '<circle cx="' + X(p) + '" cy="' + Y(p) + '" r="6" fill="' + halo + '" stroke="' + ink + '" stroke-width="3"/>';
       h2 += '<text x="' + X(p) + '" y="' + (+Y(p) + dy) + '" text-anchor="middle" font-size="13" font-weight="700" fill="' + ink + '" paint-order="stroke" stroke="' + halo + '" stroke-width="3">' + esc(p.icao) + '</text>';
     }
-    if (pl.tod) h2 += '<circle cx="' + X(pl.tod) + '" cy="' + Y(pl.tod) + '" r="4" fill="#E0A800"/><text x="' + X(pl.tod) + '" y="' + (Y(pl.tod) - 8) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#7A5B00" paint-order="stroke" stroke="#fff" stroke-width="3">TOD</text>';
+    if (pl.tod) h2 += '<circle cx="' + X(pl.tod) + '" cy="' + Y(pl.tod) + '" r="4" fill="#E0A800"/><text x="' + X(pl.tod) + '" y="' + (Y(pl.tod) - 8) + '" text-anchor="middle" font-size="11" font-weight="700" fill="#FFE291" paint-order="stroke" stroke="#101F33" stroke-width="3">TOD</text>';
   }
   if (taxi && sc>80) {
     for (const w of taxi.ways) h2+='<path d="'+line(w.g.map(g=>({lat:g[0],lon:g[1]})))+'" fill="none" stroke="'+(w.k==='rwy'?'#777':'#A6B0BD')+'" stroke-width="'+(w.k==='rwy'?5:1.6)+'"/>';
@@ -879,6 +907,7 @@ async function startFlight(mode) {
   clearInterval(S.nextPoll); S.sbWatch=null; S.rotationBlocked=false; setPrompt(null);
   S.lastLanding=null; S.lastTod=null; S.resumeSay=0; S.paused=false;
   S.flight = { mode, aircraft };
+  resetCockpitData();
   try { renderPlanning(); loadInfosNext(); } catch (e) { /* planning pas encore prêt */ }
   S.phase = 0; S.trail = []; queue.length = 0;
   opsReset();
@@ -905,6 +934,7 @@ async function resumeFlight(fl) {
   S.flight = { mode: fl.mode, aircraft: fl.aircraft };
   try { renderPlanning(); loadInfosNext(); } catch (e) { /* planning pas encore prêt */ }
   S.phase = fl.phase; S.paused=!!fl.paused; S.trail = []; queue.length = 0;
+  resetCockpitData();
   opsReset();
   $('alerts').innerHTML = '';
   $('prep').hidden = true; $('live').hidden = false; $('btnStop').hidden = false;
@@ -1395,7 +1425,8 @@ async function renderReports() {
   const list = real.concat(demo);
   const table = (rows, offset) => rows.length ? '<div class="lb-scroll"><table><thead><tr><th>Date</th><th>Vol</th><th>Trajet</th><th>Appareil</th><th>Temps de vol</th><th>Atterrissage</th><th>Ponctualité</th><th>Mission</th><th>Détail</th></tr></thead><tbody>' +
     rows.map((r,i) => {const a=r.logbook, time=a?a.flightMinutes:r.flightMinutes, landing=a?a.averageLandingRate:r.landingRate;
-      return '<tr><td>' + esc(new Date(r.date).toLocaleString('fr-FR')) + '</td><td>' + esc(r.flightNumber || r.callsign) + '</td><td>' + esc(r.from || '—') + ' → ' + esc(r.to || '—') + '</td><td>' + esc(a ? a.type : r.planAircraft || r.aircraft) + (a?.reg ? '<div class="muted small">'+esc(a.reg)+(a.source==='plan'?' (OFP)':'')+'</div>':'') + '</td><td>' + logbookHours(time) + '</td><td>' + (Number.isFinite(landing) ? esc(landing) + ' ft/min' : '—') + '</td><td>' +
+      const punctual = typeof r.ponctualite?.onTime==='boolean' && Number.isFinite(r.ponctualite.arrDelay);
+      return '<tr data-report-punctual="'+(punctual?(r.ponctualite.onTime?'on-time':'late'):'unknown')+'" data-report-mission="'+(r.mission?.validated===true?'yes':'no')+'"><td>' + esc(new Date(r.date).toLocaleString('fr-FR')) + '</td><td>' + esc(r.flightNumber || r.callsign) + '</td><td>' + esc(r.from || '—') + ' → ' + esc(r.to || '—') + '</td><td>' + esc(a ? a.type : r.planAircraft || r.aircraft) + (a?.reg ? '<div class="muted small">'+esc(a.reg)+(a.source==='plan'?' (OFP)':'')+'</div>':'') + '</td><td>' + logbookHours(time) + '</td><td>' + (Number.isFinite(landing) ? esc(landing) + ' ft/min' : '—') + '</td><td>' +
       (r.ponctualite && typeof r.ponctualite.onTime==='boolean' && Number.isFinite(r.ponctualite.arrDelay) ? '<span class="pz ' + (r.ponctualite.onTime ? 'ok' : 'late') + '">' + esc(ponctLabel(r.ponctualite)) + '</span>' : '<span class="muted">—</span>') + '</td><td>' + (r.mission ? (r.mission.validated===true ? '✓ +' + esc(Number.isFinite(r.mission.points)?r.mission.points:0) + ' pts' : 'Non validée') : '—') + '</td><td><button class="btn small ghost" data-debrief-row="'+(offset+i)+'">Débriefing</button></td></tr>';
     }).join('') + '</tbody></table></div>' : '<div class="empty">Aucun vol personnel clôturé enregistré.</div>';
   $('reports').innerHTML = '<div class="card"><h2>Historique · ' + real.length + ' vols récents sur ' + t.flights + '</h2><p class="muted small">Le PDF contient le carnet complet.</p>' + table(real,0) + '</div>' +
@@ -1409,20 +1440,23 @@ function flightSearchNormalize(value) {
 function filterReportRows() {
   const box = $('reports');
   const q = flightSearchNormalize($('reportSearch').value).split(/\s+/).filter(Boolean);
+  const scope=$('reportScope').value;
   let personal=0, personalMatch=0, demo=0, demoMatch=0;
   box.querySelectorAll('tbody tr').forEach(row => {
     const isDemo = !!row.closest('details');
     const words = flightSearchNormalize([...row.cells].slice(0,-1).map(cell=>cell.textContent).join(' '));
-    const visible = q.every(word=>words.includes(word));
+    const matchesScope=scope==='all'||(scope==='punctual'&&['on-time','late'].includes(row.dataset.reportPunctual))||(scope==='late'&&row.dataset.reportPunctual==='late')||(scope==='mission'&&row.dataset.reportMission==='yes');
+    const visible = matchesScope && q.every(word=>words.includes(word));
     row.hidden = !visible;
     if (isDemo) { demo++; if(visible)demoMatch++; }
     else { personal++; if(visible)personalMatch++; }
   });
   const result = personalMatch + '/' + personal + ' rapports personnels affichés' + (demo?' · '+demoMatch+'/'+demo+' démonstrations (Direction)':'');
-  if (box.querySelector('table') || box.querySelector('.empty')) $('reportSearchCount').textContent = result + (q.length && personalMatch+demoMatch===0?' · Aucun résultat, essaie une autre recherche.':'');
+  if (box.querySelector('table') || box.querySelector('.empty')) $('reportSearchCount').textContent = result + ((q.length || scope!=='all') && personalMatch+demoMatch===0?' · Aucun rapport ne correspond aux filtres.':'');
 }
 $('reportSearch').addEventListener('input', filterReportRows);
-$('reportSearchClear').addEventListener('click',()=>{$('reportSearch').value='';filterReportRows();$('reportSearch').focus();});
+$('reportScope').addEventListener('change', filterReportRows);
+$('reportSearchClear').addEventListener('click',()=>{$('reportSearch').value='';$('reportScope').value='all';filterReportRows();$('reportSearch').focus();});
 $('btnRefreshLogbook').addEventListener('click', renderReports);
 $('btnOpenReports').addEventListener('click', () => afv.openFolder('rapports'));
 $('btnLogbook').addEventListener('click', async () => {
@@ -2191,7 +2225,7 @@ async function loadBookings(force) {
 }
 const bookingOf = (reg) => S.plan2.book.list.find((b) => b.reg === reg && b.until > Date.now()) || null;
 const hLocal = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-setInterval(() => { if (S.plan2.company.length && $('tab-planning').classList.contains('on')) loadBookings(true); }, 60000);
+setInterval(() => { if (S.plan2.company.length && $('tab-planning').classList.contains('on')) { loadBookings(true); if (Date.now()-(S.hg?.at||0)>120000) loadHangar(true); } }, 60000);
 const companyPlane = (reg) => (S.plan2.company || []).find((c) => c.reg === reg) || null;
 // Max ne lit pas l'immatriculation à voix haute : il dit « cet A320 » ou « ce 777 »
 function sayPlane(reg, type, cap) {
@@ -2348,17 +2382,30 @@ async function dayRollover() {
 setTimeout(dayRollover, 15000); // au démarrage du tracker
 setInterval(dayRollover, 10 * 60000); // et après minuit, tracker ouvert
 const apName = (icao) => { const a = (S.gen.airports || {})[icao]; return a ? a.city || a.name : ''; };
+function planningAircraftState(h,b,hg,book,now) {
+  const fresh=(at,ttl)=>Number.isFinite(at)&&now>=at&&now-at<=ttl;
+  const fleetFresh=!hg.error&&fresh(hg.homeReadAt,180000);
+  const bookingFresh=!book.error&&fresh(book.confirmedAt,120000);
+  const other=(hg.bookings||[]).find(x=>h&&x.reg===h.reg&&x.until>now);
+  const busy=[b,other].filter(x=>x&&x.until>now);
+  if(busy.some(x=>x.maint)) return {rank:3,kind:'busy',label:'Maintenance enregistrée'};
+  if(busy.some(x=>!x.mine)) return {rank:3,kind:'busy',label:'Réservation enregistrée'};
+  const due=h&&(h.pending_hard===true||Number.isFinite(+h.pending_maint)&&+h.pending_maint>0||Number.isFinite(+h.since_check)&&+h.since_check>=9000);
+  if(h&&(h.active===false||h.condition!=null&&h.condition!==''&&Number.isFinite(+h.condition)&&+h.condition<60||due))
+    return {rank:3,kind:'busy',label:(fleetFresh?'':'Dernier état · ')+(h.active===false?'Retiré de la flotte':due?'Maintenance requise':'Cloué au sol')};
+  if(busy.length&&bookingFresh) return {rank:1,kind:'mine',label:'Réservé pour toi'};
+  const complete=h&&h.condition!=null&&h.condition!==''&&Number.isFinite(+h.condition)&&h.since_check!=null&&h.since_check!==''&&Number.isFinite(+h.since_check)&&h.pending_maint!=null&&h.pending_maint!==''&&Number.isFinite(+h.pending_maint)&&typeof h.pending_hard==='boolean';
+  if(!busy.length&&fleetFresh&&bookingFresh&&hg.bookingsKnown===true&&complete&&h.active===true&&/^[A-Z0-9]{3,4}$/.test(h.location||'')&&+h.condition>=60&&+h.since_check<9000&&+h.pending_maint===0&&!h.pending_hard)
+    return {rank:0,kind:'available',label:'Disponible · état enregistré'};
+  return {rank:2,kind:'unknown',label:'État non confirmé'};
+}
 function renderPlanning() {
   if (!$('genPlanes')) return;
   const P = S.plan2.company || [], cur = genPlane();
-  $('genPlanes').innerHTML = P.length ? P.map((p) => {
-    const h = hangarState(p.reg), b = bookingOf(p.reg), st = h ? hgStatus(h) : null;
-    const bookingsFresh=Number.isFinite(S.plan2.book.confirmedAt)&&Date.now()-S.plan2.book.confirmedAt<=120000&&!S.plan2.book.error;
-    const fleetKnown=!!h&&!S.hg.error&&h.condition!=null&&Number.isFinite(Number(h.condition));
-    const state = bookingsFresh&&b&&!b.mine ? (b.maint ? '🔧 En maintenance jusqu’à ' + hLocal(b.until) : '✈ Piloté par ' + esc(b.pseudo)) : bookingsFresh&&b&&b.mine ? '✈ Réservé pour toi' : fleetKnown&&st&&st.k!=='ok' ? esc(st.t) : fleetKnown&&bookingsFresh ? '● Disponible (état enregistré)' : 'État non confirmé';
-    return '<button class="gen-plane' + (cur && cur.reg === p.reg ? ' on' : '') + '" data-genreg="' + esc(p.reg) + '" aria-pressed="' + !!(cur && cur.reg === p.reg) + '">' +
+  $('genPlanes').innerHTML = P.length ? P.map(p=>({p,h:hangarState(p.reg),state:planningAircraftState(hangarState(p.reg),bookingOf(p.reg),S.hg,S.plan2.book,Date.now())})).sort((a,b)=>a.state.rank-b.state.rank).map(({p,h,state}) => {
+    return '<button class="gen-plane planning-'+state.kind+(cur && cur.reg === p.reg ? ' on' : '') + '" data-genreg="' + esc(p.reg) + '" aria-pressed="' + !!(cur && cur.reg === p.reg) + '">' +
       (p.image ? '<span class="img" style="background-image:url(\'' + esc(p.image) + '\')"></span>' : '') +
-      '<span class="bd"><b>' + esc(p.reg) + '</b><span>' + esc((HANGAR_TYPES[p.type] || p.label || p.type)) + (p.name ? ' · ' + esc(p.name.replace(/^Les Ailes Tricolores\s*[–-]\s*/, 'livrée ')) : '') + '</span><span class="muted small">📍 ' + esc(h ? h.location : '—') + ' · ' + state + '</span></span></button>';
+      '<span class="bd"><b>' + esc(p.reg) + '</b><span>' + esc((HANGAR_TYPES[p.type] || p.label || p.type)) + (p.name ? ' · ' + esc(p.name.replace(/^Les Ailes Tricolores\s*[–-]\s*/, 'livrée ')) : '') + '</span><span class="planning-airport">📍 ' + esc(h && h.location ? h.location : 'Position inconnue') + (h && h.location ? ' · '+esc(apName(h.location)) : '') + '</span><span class="planning-status">'+esc(state.label)+'</span></span></button>';
   }).join('') : '<div class="muted">Chargement de la flotte…</div>';
   filterGenAircraft();
   const cats = GEN_CATS[cur && cur.type] || ['court', 'moyen'];
@@ -2373,7 +2420,8 @@ function renderPlanning() {
     (S.gen.from ? '<button class="linkbtn" data-genfromreset>Revenir à l’aéroport de l’avion</button>' : '');
   if (S.gen.hub) $('genFrom').innerHTML += '<div class="muted small" style="flex-basis:100%">🏠 Ton hub : <b>' + esc(S.gen.hub) + '</b> ' + esc(S.gen.hubName || apName(S.gen.hub)) +
     (from === S.gen.hub ? ' · tes rotations partent d’ici et y reviennent' : ' · ' + (cur ? 'l’avion' : 'ton avion') + ' est ailleurs : le tracker te propose d’abord de le ramener au hub') + '</div>';
-  if (h && h.location && from !== h.location) $('genFrom').innerHTML += '<div class="gen-warn">⚠ ' + esc(cur.reg) + ' est à ' + esc(h.location) + ' : avec l’avion de la compagnie, ton vol doit partir de là.</div>';
+  $('genPositionHint').hidden=!(h&&h.location&&from!==h.location);
+  $('genPositionHint').textContent=h&&h.location&&from!==h.location?'⚠ '+cur.reg+' est à '+h.location+' : avec l’avion de la compagnie, ton vol doit partir de là.':'';
   // un vol ou une journée complète
   $('genMode').innerHTML = [['vol', 'Un vol', 'au choix parmi 6'], ['jour', 'Ma journée', S.gen.cat === 'court' ? 'plusieurs vols enchaînés' : 'un aller-retour']].map(([k, l, d]) =>
     '<button class="gen-cat' + (S.gen.mode === k ? ' on' : '') + '" data-genmode="' + k + '" aria-pressed="' + (S.gen.mode === k) + '"><b>' + l + '</b><span>' + d + '</span></button>').join('') +
@@ -2418,11 +2466,11 @@ function renderPlanning() {
     $('genList').innerHTML='<div class="card empty">Aucun des '+r.flights.length+' vols proposés ne correspond à la durée sélectionnée. Modifie la durée ou clique sur « Autres vols ».</div>';
     return;
   }
-  $('genList').innerHTML = (S.gen.msg ? '<div class="gen-warn" style="margin-bottom:10px">' + esc(S.gen.msg) + '</div>' : '') + '<div class="flight-results-heading"><h2>Vols proposés</h2><span class="muted small">'+displayed.length+'/'+r.flights.length+' itinéraires affichés</span></div><div class="gen-grid">' + displayed.map((f) =>
-    '<div class="card gen-f"><div class="row between"><span class="n">' + esc(f.number) + '</span><span><span class="cat ' + esc(f.cat) + '">' + esc(GEN_CAT[f.cat][0]) + '</span>' + (f.toHub ? ' <span class="cat hub">🏠 Retour au hub</span>' : '') + '</span></div>' +
+  $('genList').innerHTML = (S.gen.msg ? '<div class="gen-warn" style="margin-bottom:10px">' + esc(S.gen.msg) + '</div>' : '') + '<div class="flight-results-heading planning-board-title"><div><h2>03 · Tableau des départs</h2><span class="muted small">Suggestions virtuelles · heures UTC estimées</span></div><span class="muted small">'+displayed.length+'/'+r.flights.length+' itinéraires affichés</span></div><div class="gen-grid planning-departures">' + displayed.map((f,i) =>
+    '<div class="card gen-f'+(i<3?' planning-recommended':'')+'"><div class="row between"><span class="n">' + esc(f.number) + '</span><span><span class="cat ' + esc(f.cat) + '">' + esc(GEN_CAT[f.cat][0]) + '</span>' + (f.toHub ? ' <span class="cat hub">🏠 Retour au hub</span>' : '') + '</span></div>' + (i<3?'<span class="planning-rec">Suggestion du jour</span>':'') + '<div class="planning-flight-aircraft">'+esc(cur?cur.reg:'')+' · '+esc(f.model||f.type||'')+'</div>' +
     '<div class="gen-route"><b>' + esc(f.from) + '</b><i></i><b>' + esc(f.to) + '</b></div><div class="gen-city">' + esc(f.fromName) + ' → ' + esc(f.toName) + '</div>' +
     '<div class="gen-facts">' + genTimes(f) + '<span><small>Durée</small>' + hm(f.blockMin) + '</span><span><small>Distance</small>' + fmt(f.distKm) + ' km</span></div>' +
-    '<button class="btn small red" data-gentake="' + esc(f.key) + '"' + (busy || S.gen.busy ? ' disabled' : '') + '>Prendre ce vol</button></div>').join('') + '</div>' +
+    '<button class="btn small red" data-gentake="' + esc(f.key) + '"' + (busy || S.gen.busy ? ' disabled' : '') + '>Réserver ce vol</button></div>').join('') + '</div>' +
     (busy ? '<p class="muted small">' + esc(cur.reg) + ' est déjà pris : choisis l’autre avion ou attends qu’il soit libre.</p>' : '') +
     '<p class="muted small">' + r.total + ' destinations possibles · chaque vol part quand les deux aéroports sont ouverts, comme dans la réalité · « Autres vols » en haut pour un nouveau tirage.</p>';
 }
@@ -2430,6 +2478,21 @@ function renderPlanning() {
 const dayTag = (ms) => { const d = new Date(ms).toDateString(), n = new Date(); const t = new Date(n.getTime() + 86400000).toDateString(); return d === n.toDateString() ? '' : d === t ? 'demain ' : new Date(ms).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' }) + ' '; };
 const genTimes = (f) => '<span><small>Départ</small>' + (dayTag(f.depEst) ? '<em class="gen-tom">' + dayTag(f.depEst) + '</em>' : '') + hhZ(f.depEst) + (f.depLocal ? '<small>' + f.depLocal + ' locale</small>' : '') + '</span>' +
   '<span><small>Arrivée</small>' + (dayTag(f.arrEst) && dayTag(f.arrEst) !== dayTag(f.depEst) ? '<em class="gen-tom">' + dayTag(f.arrEst) + '</em>' : '') + hhZ(f.arrEst) + (f.arrLocal ? '<small>' + f.arrLocal + ' locale</small>' : '') + '</span>';
+// Airport-coordinate schematic, not a navigation route.
+function planningRotationMap(legs) {
+  if(!Array.isArray(legs)||!legs.length) return '';
+  const valid=p=>Array.isArray(p)&&p.length===2&&Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180;
+  if(legs.some(l=>!valid(l.fromPos)||!valid(l.toPos)||!l.from||!l.to)) return '<div class="planning-map-note">Carte indisponible : coordonnées d’aéroport manquantes.</div>';
+  if(legs.some((l,i)=>i&&(legs[i-1].to!==l.from||legs[i-1].toPos.some((v,j)=>v!==l.fromPos[j])))) return '<div class="planning-map-note">Carte indisponible : escales non continues.</div>';
+  const pts=[{name:legs[0].from,p:legs[0].fromPos},...legs.map(l=>({name:l.to,p:l.toPos}))];
+  const base=pts[0].p[1],xs=pts.map(q=>((q.p[1]-base+540)%360)-180),ys=pts.map(q=>q.p[0]);
+  if(xs.some((x,i)=>i&&Math.abs(x-xs[i-1])>180)) return '<div class="planning-map-note">Carte indicative indisponible pour cette rotation.</div>';
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
+  const dx=Math.max(maxX-minX,.2),dy=Math.max(maxY-minY,.2);
+  const points=pts.map((q,i)=>({name:q.name,x:64+(xs[i]-minX)/dx*592,y:48+(maxY-ys[i])/dy*104}));
+  const labels=[...new Map(points.map(q=>[q.name,q])).values()];
+  return '<figure class="planning-rotation-map"><figcaption>Carte indicative de la rotation · liaisons directes, non utilisables pour la navigation</figcaption><svg viewBox="0 0 720 200" role="img" aria-label="Liaisons géographiques indicatives de la rotation"><polyline points="'+points.map(q=>q.x+','+q.y).join(' ')+'" fill="none" stroke="#52b7e9" stroke-width="2.5" stroke-dasharray="7 4"/>'+labels.map(q=>'<circle cx="'+q.x+'" cy="'+q.y+'" r="5" fill="#fafafa" stroke="#52b7e9" stroke-width="2"/><text x="'+q.x+'" y="'+(q.y-12)+'" text-anchor="middle" fill="#f3f6ff" font-size="12" font-weight="700">'+esc(q.name)+'</text>').join('')+'</svg><div class="planning-rotation-chain">'+pts.map((q,i)=>'<span>'+esc(q.name)+'</span>'+(i<pts.length-1?'<b aria-hidden="true">→</b>':'')).join('')+'</div></figure>';
+}
 // Ma journée : les vols enchaînés, avec les escales, et un bouton pour tout prendre
 function renderGenDay(cur, from) {
   const r = S.gen.dayRes;
@@ -2440,7 +2503,7 @@ function renderGenDay(cur, from) {
   const turn = (a, b) => Math.round((b.depEst - a.arrEst) / 60000);
   $('genList').innerHTML = (S.gen.msg ? '<div class="gen-warn" style="margin:16px 0 0">' + esc(S.gen.msg) + '</div>' : '') +
     '<div class="card gen-day"><div class="row between wrap"><div><h2 style="margin:0">Ta rotation du jour avec ' + esc(cur.reg) + '</h2><div class="muted small">' + r.legs.length + ' vols · ' + hm(r.blockTotal) + ' de vol · de ' + hhZ(r.start) + ' à ' + hhZ(r.end) + ' · retour à ' + esc(r.from) + '</div></div>' +
-    '<div class="row"><button class="btn ghost small" data-genother>Autre rotation</button><button class="btn red" data-gentakeday' + (busy || S.gen.busy ? ' disabled' : '') + '>Prendre cette journée</button></div></div>' +
+    '<div class="row"><button class="btn ghost small" data-genother>Autre rotation</button><button class="btn red" data-gentakeday' + (busy || S.gen.busy ? ' disabled' : '') + '>Réserver la rotation</button></div></div>' + planningRotationMap(r.legs) +
     '<div class="gen-tl">' + r.legs.map((f, i) => (i ? '<div class="gen-turn">⏱ Escale à ' + esc(f.from) + ' : ' + hm(turn(r.legs[i - 1], f)) + '</div>' : '') +
       '<div class="gen-leg"><span class="i">' + (i + 1) + '</span><div class="m"><div><b>' + esc(f.number) + '</b> <span class="cat ' + esc(f.cat) + '">' + esc(GEN_CAT[f.cat][0]) + '</span>' + (f.toHub ? ' <span class="cat hub">🏠 Retour au hub</span>' : '') + '</div><div class="gen-route" style="font-size:18px"><b>' + esc(f.from) + '</b><i></i><b>' + esc(f.to) + '</b></div><div class="gen-city">' + esc(f.fromName) + ' → ' + esc(f.toName) + '</div></div>' +
       '<div class="gen-facts" style="grid-template-columns:repeat(4,110px)">' + genTimes(f) + '<span><small>Durée</small>' + hm(f.blockMin) + '</span><span><small>Distance</small>' + fmt(f.distKm) + ' km</span></div></div>').join('') + '</div>' +
@@ -3574,7 +3637,7 @@ function renderAchievements() {
   $('achCats').innerHTML = cats.map((c) => '<button class="tag' + (S.ach.cat === c ? ' on' : '') + '" data-achcat="' + esc(c) + '" aria-pressed="' + (S.ach.cat === c) + '">' + (c === 'tous' ? 'Tous' : esc(c)) + ' · ' + (c === 'tous' ? done.length + '/' + L.length : L.filter((a) => a.cat === c && a.done).length + '/' + L.filter((a) => a.cat === c).length) + '</button>').join('');
   const state=S.ach.state||'all';
   const ratio=a=>Number.isFinite(a.value)&&a.target>0?Math.max(0,Math.min(1,a.value/a.target)):0;
-  const show = L.filter(a=>(S.ach.cat==='tous'||a.cat===S.ach.cat)&&(state==='all'||(state==='done'?a.done:!a.done))).sort((a,b)=>(b.done-a.done)||(ratio(b)-ratio(a)));
+  const show = L.filter(a=>(S.ach.cat==='tous'||a.cat===S.ach.cat)&&(state==='all'||(state==='done'?a.done:state==='near'?!a.done&&ratio(a)>=.75:!a.done))).sort((a,b)=>(b.done-a.done)||(ratio(b)-ratio(a)));
   $('achGrid').innerHTML = show.length ? show.map((a) => '<div class="ach' + (a.done ? ' done' : '') + '"><div class="i" aria-hidden="true">' + AchIcons.get(a.id, a.icon) + '</div><div style="flex:1;min-width:0"><div class="t">' + esc(a.title) + '</div><div class="d">' + esc(a.desc) + '</div>' +
     '<div class="p" role="progressbar" aria-label="'+esc(a.title)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(ratio(a)*100)+'"><i style="width:' + Math.round(ratio(a)*100) + '%"></i></div><div class="v">' + (a.done ? '✔ Débloqué' + (a.doneAt ? ' le ' + new Date(a.doneAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '') : fmt(a.value) + ' / ' + fmt(a.target)) + '</div></div></div>').join('') : '<p class="card muted">'+(L.length?'Aucun succès ne correspond aux filtres.':'Aucun succès disponible.')+'</p>';
 }

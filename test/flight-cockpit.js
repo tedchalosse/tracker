@@ -1,0 +1,14 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),assert=require('node:assert/strict');
+const src=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8'),html=fs.readFileSync(path.join(__dirname,'../renderer/index.html'),'utf8'),css=fs.readFileSync(path.join(__dirname,'../renderer/flight-cockpit.css'),'utf8');
+const start=src.indexOf('function fmt(n, d = 0)'),end=src.indexOf("S.mapMode = 'route';",start),nodes={};const S={flight:{mode:'sim'},simOk:true,paused:false};
+const c=vm.createContext({S,$:id=>nodes[id]??={dataset:{},innerHTML:'',textContent:'',classList:{contains:()=>true}},setInterval:()=>{}});
+vm.runInContext(src.slice(start,end),c);
+c.resetCockpitData();assert.equal(nodes.flightDataStatus.dataset.state,'waiting');
+c.renderTelem({alt:28000,ias:281,gs:420,vs:0,hdg:185,windDir:270,windKt:25});
+assert.equal(nodes.flightDataStatus.dataset.state,'live');assert.match(nodes.telem.innerHTML,/FL280/);assert.match(nodes.telem.innerHTML,/0 ft\/min/);
+c.renderTelem({});assert.doesNotMatch(nodes.telem.innerHTML,/NaN|undefined|— kt|— ft/);
+c.updateCockpitDataStatus(Date.now()+6000);assert.equal(nodes.flightDataStatus.dataset.state,'stale');
+S.paused=true;c.updateCockpitDataStatus();assert.equal(nodes.flightDataStatus.dataset.state,'paused');
+S.paused=false;S.flight.mode='demo';c.renderTelem({alt:0,ias:0});assert.equal(nodes.flightDataStatus.dataset.state,'demo');assert.match(nodes.telem.innerHTML,/0 kt/);
+assert.match(html,/id="flightDataStatus"/);assert.match(css,/#tab-vol/);console.log('Cockpit: source fixture, mesures nulles/absentes, pause et âge de réception, rendu indépendant OK.');

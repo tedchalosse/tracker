@@ -9,7 +9,9 @@
 <link rel="stylesheet" href="modern-shell.css">
 <link rel="stylesheet" href="modern-home.css">
 <link rel="stylesheet" href="modern-flights.css">
+<link rel="stylesheet" href="planning-board.css">
 <link rel="stylesheet" href="modern-company.css">
+<link rel="stylesheet" href="flight-cockpit.css">
 </head>
 <body>
 <div class="app">
@@ -220,7 +222,7 @@
       <header class="top"><div><h1>Succès</h1><div class="sub" id="achSub">Les défis à relever avec Les Ailes Tricolores</div></div></header>
       <div class="body">
         <div class="card ach-head"><div><div class="company-eyebrow">Succès débloqués</div><div class="ach-count" id="achCount">—</div></div><div class="ach-summary"><div class="row between wrap"><span id="achProgressText">Progression personnelle</span><strong id="achPercent">—</strong></div><div class="ach-bar" id="achProgress" role="progressbar" aria-label="Succès débloqués" aria-valuemin="0" aria-valuemax="100"><i id="achBar"></i></div><div class="muted small" id="achLast"></div></div></div>
-        <div class="card company-filter"><div class="row between wrap"><h2>Collection de succès</h2><div class="row wrap" id="achStates" role="group" aria-label="Filtrer par progression"><button type="button" class="tag on" data-achstate="all" aria-pressed="true">Tous</button><button type="button" class="tag" data-achstate="todo" aria-pressed="false">À débloquer</button><button type="button" class="tag" data-achstate="done" aria-pressed="false">Débloqués</button></div></div><div class="row wrap" id="achCats" role="group" aria-label="Catégories de succès"></div></div>
+        <div class="card company-filter"><div class="row between wrap"><h2>Collection de succès</h2><div class="row wrap" id="achStates" role="group" aria-label="Filtrer par progression"><button type="button" class="tag on" data-achstate="all" aria-pressed="true">Tous</button><button type="button" class="tag" data-achstate="todo" aria-pressed="false">À débloquer</button><button type="button" class="tag" data-achstate="near" aria-pressed="false">À portée (75 % et +)</button><button type="button" class="tag" data-achstate="done" aria-pressed="false">Débloqués</button></div></div><div class="row wrap" id="achCats" role="group" aria-label="Catégories de succès"></div></div>
         <div class="card achievement-discord"><h2>Partage Discord</h2><label class="check"><input type="checkbox" id="achDiscordOpt"> Annoncer mes nouveaux succès sur Discord</label><div class="muted small" id="achDiscordStatus" role="status"></div><div class="row wrap"><button class="btn small ghost" id="achDiscordBackfill">Publier mes succès déjà obtenus</button><button class="btn small ghost" id="achDiscordRetry">Vérifier / réessayer</button></div><details class="small"><summary>Journal des succès Discord</summary><div id="achDiscordJournal" class="muted small"></div></details></div>
         <div class="ach-grid" id="achGrid"></div>
         <p class="muted small">Les succès sont calculés à partir de tes rapports de vol.</p>
@@ -273,46 +275,50 @@
     <!-- ===================== PLANNING DU JOUR ===================== -->
     <section class="tab" id="tab-planning">
       <header class="top">
-        <div><h1>Planning du jour</h1><div class="sub" id="planSub">Choisis ton avion et ton type de vol : Max te propose des vols à faire</div></div>
+        <div><h1>Planning du jour</h1><div class="sub" id="planSub">Choisis un avion et une destination pour ton prochain vol virtuel</div></div>
         <button class="btn ghost" id="btnPlanRefresh">Autres vols</button>
       </header>
       <div class="body">
         <div class="card gen-mine" id="genMine" hidden></div>
         <div class="card flight-filter-card">
           <div class="flight-filter-heading">
-            <div><h2>Choisir ton avion</h2><p class="muted small">Flotte de la compagnie et position enregistrée</p></div>
+            <div><h2>01 · Flotte au départ</h2><p class="muted small">Avions disponibles en premier · position enregistrée</p></div>
             <label class="field flight-aircraft-filter">Rechercher dans la flotte<input type="search" id="genAircraftSearch" placeholder="Immatriculation, modèle, aéroport…" autocomplete="off"></label>
           </div>
           <p class="muted small" id="genAircraftCount" aria-live="polite"></p>
           <div class="gen-planes" id="genPlanes" aria-label="Avions de la compagnie"></div>
-          <div class="flight-filter-row">
-            <div><h3 class="caps">Distance du vol</h3><div class="row wrap" id="genCats" role="group" aria-label="Distance du vol"></div></div>
-            <div><h3 class="caps">Programme</h3><div class="row wrap" id="genMode" role="group" aria-label="Type de programme"></div></div>
-          </div>
-          <div class="flight-filter-heading flight-departure-filter">
-            <div class="row wrap gen-from" id="genFrom"></div>
-            <label class="field" id="genDurationField">Durée maximale du vol
-              <select id="genDuration" aria-describedby="genDurationHint">
-                <option value="0">Sans limite</option><option value="90">1 h 30</option><option value="180">3 h</option><option value="360">6 h</option><option value="600">10 h</option>
-              </select>
+        </div>
+        <div class="card flight-filter-card planning-controls">
+          <div class="planning-quick"><div><h2>02 · Prépare ton départ</h2><p class="muted small">Choisis un vol ou une rotation complète.</p></div>
+            <label class="field" id="genDurationField">Combien de temps as-tu ?
+              <select id="genDuration" aria-describedby="genDurationHint"><option value="0">Sans limite</option><option value="90">1 h 30</option><option value="180">3 h</option><option value="360">6 h</option><option value="600">10 h</option></select>
               <span class="muted small" id="genDurationHint">Sur les propositions affichées</span>
             </label>
           </div>
+          <div><h3 class="caps">Programme</h3><div class="row wrap" id="genMode" role="group" aria-label="Type de programme"></div></div>
+          <div class="gen-warn" id="genPositionHint" role="status" hidden></div>
+          <details class="planning-more">
+            <summary>Autres filtres · distance et aéroport de départ</summary>
+            <div class="flight-filter-row">
+            <div><h3 class="caps">Distance du vol</h3><div class="row wrap" id="genCats" role="group" aria-label="Distance du vol"></div></div>
+            </div><div class="row wrap gen-from" id="genFrom"></div>
+          </details>
         </div>
         <div id="genList"></div>
         <div class="card" id="flightAdmin" hidden></div>
-        <p class="muted small">Vols proposés au hasard au départ de l’aéroport où se trouve l’avion (heures UTC). Court-courrier : moins de 1 500 km · moyen-courrier : 1 500 à 4 000 km · long-courrier : plus de 4 000 km. L’A320 fait du court et du moyen-courrier, le 777-300ER du moyen et du long-courrier.</p>
+        <p class="muted small">Suggestions de simulation uniquement, horaires estimés (UTC), pas un programme de vols réels. Les réservations sont vérifiées par le serveur. Court-courrier : moins de 1 500 km · moyen-courrier : 1 500 à 4 000 km · long-courrier : plus de 4 000 km. L’A320 fait du court et du moyen-courrier, le 777-300ER du moyen et du long-courrier.</p>
       </div>
     </section>
 
     <!-- ===================== TRACKER ===================== -->
     <section class="tab" id="tab-vol">
       <header class="top">
-        <div><h1>Tracker de vol</h1><div class="sub" id="flightSub">Prépare ton vol pour commencer</div><div class="sub small" id="rotationNow" hidden></div></div>
+        <div><div class="cockpit-kicker">LES AILES TRICOLORES · CENTRE DE VOL</div><h1>Tracker de vol</h1><div class="sub" id="flightSub">Prépare ton vol pour commencer</div><div class="sub small" id="rotationNow" hidden></div></div>
         <div class="top-actions row"><button class="btn ghost" id="btnVolDetach" title="Ouvre le tracker de vol dans une petite fenêtre qui reste par-dessus le simulateur, avec le temps restant avant le TOD">Détacher (dans le simu)</button><button class="btn ghost" id="btnCompact" title="Ouvre une petite fenêtre à garder à côté du simulateur ou sur un deuxième écran">Panneau compact</button><button class="btn ghost" id="btnStop" hidden title="Annule le vol en cours : le suivi s’arrête et aucun rapport n’est enregistré">Annuler le vol</button></div>
       </header>
 
       <div class="body" id="prep">
+        <div class="cockpit-brief"><div><span class="cockpit-kicker">AVANT LE DÉPART</span><h2>À toi les commandes.</h2><p>Charge ton plan, prépare ta mission puis démarre le suivi.</p></div><div class="cockpit-brief-mark" aria-hidden="true">01 <span>→</span> 02</div></div>
         <div class="cards2">
           <div class="card">
             <div class="flight-step"><span>01</span><div><h2>Plan de vol SimBrief</h2><div class="muted small">Route, pistes et préparation</div></div></div>
@@ -351,15 +357,15 @@
       <div class="body" id="live" hidden>
         <div class="strip" id="strip" data-page-fixed></div>
         <div class="phases" id="phases" data-page-fixed></div>
-        <div class="card flight-telem-card"><h3 class="caps">Paramètres en direct</h3><div class="kp" id="telem"><span class="muted small">En attente des données du simulateur…</span></div></div>
+        <div class="card flight-telem-card"><div class="cockpit-instruments-head"><h3 class="caps">Instruments de vol</h3><span id="flightDataStatus" class="cockpit-data-status" data-state="waiting">En attente du simulateur</span></div><div class="kp" id="telem"><span class="muted small cockpit-telem-empty">En attente des données du simulateur…</span></div></div>
         <div class="ops-grid" data-page-title="Suivi du vol">
           <div class="col">
             <div class="card map-card">
-              <div class="row between" style="margin-bottom:8px"><h3 class="caps">Carte du vol</h3>
+              <div class="row between" style="margin-bottom:8px"><h3 class="caps">Navigation · Carte du vol</h3>
                 <div class="row wrap"><button class="tag on" data-mapmode="route">Route entière</button><button class="tag" data-mapmode="avion">Suivre l’avion</button><span style="width:6px"></span><button class="tag on" data-layer="vol:plan" aria-pressed="true">Plan</button><button class="tag" data-layer="vol:sat" aria-pressed="false">Satellite</button><button class="tag" data-layer="vol:radar" aria-pressed="false">Radar</button><button class="tag" data-layer="vol:traffic" aria-pressed="false" title="Interroger adsb.lol sur le centre approximatif de la carte">Trafic réel</button><button class="tag on" data-layer="vol:taxi" aria-pressed="true">Roulage ATC</button><button class="tag" data-mapmode="taxi">Zoom roulage</button></div></div>
               <div class="map-wrap"><svg id="map" viewBox="0 0 600 300" role="img" aria-label="Carte du vol : molette pour zoomer, glisser pour déplacer"></svg>
                 <div class="map-zoom"><button type="button" data-mapzoom="in" title="Zoomer" aria-label="Zoomer">+</button><button type="button" data-mapzoom="out" title="Dézoomer" aria-label="Dézoomer">−</button></div></div>
-              <div class="map-legend"><span id="mapFrom"></span><span id="mapDist"></span><span id="mapTo"></span></div><div class="muted small" id="mapSyncStatus" aria-live="polite"></div><div class="muted small" id="mapTrafficStatus"></div><div class="muted small" id="mapTrafficDetail"></div>
+              <div class="cockpit-map-key"><span><i></i>Route SimBrief</span><span><i></i>Trace enregistrée</span><span><i></i>Roulage ATC confirmé</span></div><div class="map-legend"><span id="mapFrom"></span><span id="mapDist"></span><span id="mapTo"></span></div><div class="muted small" id="mapSyncStatus" aria-live="polite"></div><div class="muted small" id="mapTrafficStatus"></div><div class="muted small" id="mapTrafficDetail"></div>
             </div>
           </div>
           <div class="col">
@@ -426,7 +432,7 @@
         <div class="card flight-history-tools">
           <div><h2>Historique de mes vols</h2><p class="muted small">Retrouve un rapport récent et ouvre son débriefing.</p></div>
           <div>
-            <label class="field">Rechercher dans les rapports<input type="search" id="reportSearch" placeholder="Vol, aéroport, avion, date…" autocomplete="off"></label>
+            <label class="field">Rechercher dans les rapports<input type="search" id="reportSearch" placeholder="Vol, aéroport, avion, date…" autocomplete="off"></label><label class="field">Afficher<select id="reportScope"><option value="all">Tous les rapports</option><option value="punctual">Ponctualité renseignée</option><option value="late">Arrivées en retard</option><option value="mission">Missions validées</option></select></label>
             <div class="row wrap"><span id="reportSearchCount" class="muted small" aria-live="polite">En attente du carnet…</span><button class="btn small ghost" type="button" id="reportSearchClear">Effacer</button></div>
           </div>
         </div>

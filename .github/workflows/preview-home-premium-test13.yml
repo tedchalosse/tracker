@@ -79,6 +79,20 @@ jobs:
           path: ui-validation/*.png
           if-no-files-found: error
           retention-days: 7
+      - name: Vérifier toutes les rubriques et les commandes Electron
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          npx --no-install electron test/modern-ui.cjs
+          test -f ui-validation/PASS.txt
+          test "$(find ui-validation -name 'apres-*.png' | wc -l)" -ge 33
+      - name: Garder les captures du Tracker complet
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Interface-Captures-Test13
+          path: ui-validation/apres-*.png
+          if-no-files-found: error
+          retention-days: 7
       - name: Vérifier le tracé compact dans Electron
         timeout-minutes: 2
         run: npx --no-install electron test/taxi-overlay.cjs

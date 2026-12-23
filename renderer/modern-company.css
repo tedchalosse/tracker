@@ -84,3 +84,24 @@
   #tab-stats .st-days{grid-template-columns:repeat(14,minmax(20px,1fr))}
   #tab-stats .st-bars>div,#tab-stats #stPilots .st-bars>div{font-size:12px;gap:5px}
 }
+
+/* Test.13 : repères visuels des espaces personnels et compagnie. Les cartes de lecture restent claires. */
+#tab-carriere .career-hero,#tab-succes .ach-head,#tab-missions .maxday,#tab-vols .flight-history-tools{border:1px solid #365572;background:linear-gradient(125deg,#081629 0%,#11253d 58%,#193751 100%);box-shadow:0 6px 18px #08162925;color:#f5f8fc;position:relative}
+#tab-carriere .career-hero .bar i,#tab-succes .ach-head .ach-bar i{background:linear-gradient(90deg,#2798e0,#70d9ff 66%,#f27083)}
+#tab-succes .ach-head :is(.company-eyebrow,.muted,.ach-count,.ach-summary strong),#tab-missions .maxday :is(.max-name,.max-head .muted),#tab-vols .flight-history-tools :is(h2,.muted,.field){color:#eaf4ff}
+#tab-succes .ach-head .ach-bar{background:#ffffff29}
+#tab-succes .ach-head .company-eyebrow,#tab-carriere .career-hero>.company-eyebrow{color:#70d9ff}
+#tab-succes .ach.done{border-left:3px solid #1b7a3e}
+#tab-missions .maxday .dm{background:#fff;color:#14213d}
+#tab-vols .flight-history-tools{border-left:4px solid #70d9ff}
+#tab-vols .flight-history-tools :is(input,select){background:#fff;color:#14213d;border:1px solid #9db4ca;min-width:0;width:100%}
+#tab-vols .flight-history-tools #reportSearchClear{border-color:#86c9ed;background:#193751;color:#fff}
+#tab-vols .flight-history-tools #reportSearchClear:hover{background:#25486a}
+#tab-vols .flight-history-tools #reportSearchClear:focus-visible{outline:2px solid #70d9ff;outline-offset:3px}
+#tab-vols .flight-history-tools>div:last-child{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;align-items:end;min-width:0}
+#tab-vols .flight-history-tools>div:last-child>.row{grid-column:1/-1}
+:is(#tab-operations .ops-kpi,#tab-hgc .hg-kpi,#tab-stats .st-kpi){background:linear-gradient(140deg,#081629,#193751);border-color:#365572;color:#f5f8fc;border-top:3px solid #70d9ff;box-shadow:0 4px 12px #0816291a}
+:is(#tab-operations .ops-kpi,#tab-hgc .hg-kpi,#tab-stats .st-kpi) :is(.k,.muted,small,span){color:#d8e8f7}
+:is(#tab-operations .ops-kpi,#tab-hgc .hg-kpi,#tab-stats .st-kpi) :is(b,.v){color:#fff;font-variant-numeric:tabular-nums}
+#tab-stats .st-days i{background:linear-gradient(180deg,#2c8bc3,#193751)}
+#tab-chat .chat-conversation-head{border-bottom:2px solid #49799d}
