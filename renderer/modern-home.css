@@ -192,3 +192,18 @@
 @container(max-width:590px){#tab-infos .home-bottom-grid:has(#liveCard.map-expanded) .home-notices{grid-template-columns:1fr}}
 #tab-infos #liveMap .pl:focus-visible{outline:none}
 #tab-infos #liveMap .pl:focus-visible path{stroke:#fff!important;stroke-width:1.5!important}
+
+/* Solid contrast for the actual clickable pilot rows on the home-only dark map. */
+#tab-infos #liveList .live-card .rt{background:#10263e;color:#eef6ff}
+#tab-infos #liveList .live-card .rt:hover,#tab-infos #liveList .live-card.on .rt{background:#1b3c58}
+#tab-infos #liveList .rt b{color:#f3f8ff}
+@container(min-width:851px){
+ #tab-infos .home-hero{min-height:200px}
+ #tab-infos .home-hero-copy{padding:18px 26px}
+ #tab-infos .home-hero-copy h2{font-size:clamp(34px,3.8vw,56px)}
+ #tab-infos .home-hero-copy .home-eyebrow{margin-bottom:8px}
+ #tab-infos .home-grid>.card{padding-block:12px}
+ #tab-infos .home-welcome{min-height:140px}
+ #tab-infos #liveCard:not(.map-expanded) .live-layout{grid-template-columns:minmax(0,200px) minmax(0,1fr)}
+ #tab-infos #liveCard:not(.map-expanded) #liveMap{max-height:200px}
+}
