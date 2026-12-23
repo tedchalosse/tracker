@@ -1,0 +1,130 @@
+# Version de test : fabrique l'installateur SANS rien publier (pas de release, les pilotes ne la reçoivent pas).
+# Se lance quand on pousse une branche « test-… ». L'installateur est rangé dans les fichiers du lancement (Actions).
+name: Vérifier navigation premium Tracker 1.2.2-test.14
+on:
+  push:
+    branches: ['preview-menu-1.2.2-test.14']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_achievements
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester migration Discord avec pg_net simulé, sans réseau externe
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d mock_achievements -v ON_ERROR_STOP=1 -f test/discord-achievements-postgres.sql
+          PGPASSWORD=postgres createdb -h localhost -U postgres mock_planning_summary
+          PGPASSWORD=postgres psql -h localhost -U postgres -d mock_planning_summary -v ON_ERROR_STOP=1 -f test/discord-planning-summary-postgres.sql
+  test:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-menu-1.2.2-test.14'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer NSIS
+        shell: pwsh
+        run: |
+          # NSIS déjà présent sur la machine GitHub ? Sinon, le paquet d'electron-builder hébergé sur GitHub
+          # (le même que pour les essais locaux), sans dépendre du site Chocolatey.
+          if ((Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe') -or (Test-Path 'C:\Program Files\NSIS\makensis.exe')) { Write-Host 'NSIS déjà installé'; exit 0 }
+          $url = 'https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z'
+          for ($i = 1; $i -le 3; $i++) {
+            curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\nsis.7z" $url
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 20
+          }
+          7z x "$env:RUNNER_TEMP\nsis.7z" "-o$env:RUNNER_TEMP\nsis" -y | Out-Null
+          $exe = "$env:RUNNER_TEMP\nsis\Bin\makensis.exe"
+          if (-not (Test-Path $exe)) { $exe = "$env:RUNNER_TEMP\nsis\makensis.exe" }
+          if (-not (Test-Path $exe)) { Write-Error 'makensis introuvable'; exit 1 }
+          "MAKENSIS=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $exe -VERSION
+      - name: Installer les dépendances
+        run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Tests du moteur de vol
+        run: npm test
+      - name: Vérifier les deux voix réelles hors ligne sur Windows
+        timeout-minutes: 14
+        run: node test/supertonic-voice-real.cjs
+      - name: Vérifier le Centre opérations dans Electron
+        timeout-minutes: 2
+        run: npx --no-install electron test/operations-ui.cjs
+      - name: Vérifier Accueil et carte Electron aux trois tailles
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          npx --no-install electron test/home-premium-ui.cjs
+          test -f ui-validation/PASS-home.txt
+          test "$(find ui-validation -name '*.png' | wc -l)" -eq 6
+      - name: Garder les captures d'interface de validation
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Accueil-Captures-Test14
+          path: ui-validation/*.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Vérifier toutes les rubriques et les commandes Electron
+        timeout-minutes: 4
+        shell: bash
+        run: |
+          npx --no-install electron test/modern-ui.cjs
+          test -f ui-validation/PASS.txt
+          test "$(find ui-validation -name 'apres-*.png' | wc -l)" -ge 33
+      - name: Garder les captures du Tracker complet
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Interface-Captures-Test14
+          path: ui-validation/apres-*.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Vérifier le tracé compact dans Electron
+        timeout-minutes: 2
+        run: npx --no-install electron test/taxi-overlay.cjs
+      - name: Vérifier la réduction et restauration des deux fenêtres dans Electron
+        timeout-minutes: 2
+        run: npx --no-install electron test/brief-minimize.cjs
+      - name: Installer et vérifier la livrée Prestige dans un dossier temporaire
+        run: node test/prestige.cjs
+      - name: Fabriquer l'appli et l'installateur
+        run: npm run dist
+      - name: Vérifier installateur et manifeste Test
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'), crypto=require('node:crypto'), assert=require('node:assert/strict');
+          const file='LesAilesTricolores-Tracker-Setup-1.2.2-test.14.exe';
+          const exe=fs.readFileSync('dist/'+file);
+          assert.equal(exe.subarray(0,2).toString(),'MZ');
+          const manifest=fs.readFileSync('dist/test.yml','utf8').replace(/\r/g,'').split('\n').map(l=>l.trim());
+          assert.deepEqual(fs.readFileSync('dist/test.yml'),fs.readFileSync('dist/latest.yml'));
+          assert.equal(require('./package.json').build.publish[0].repo,'tracker-test');
+          assert.equal(require('./package.json').build.publish[0].releaseType,'prerelease');
+          const hash=crypto.createHash('sha512').update(exe).digest('base64');
+          for(const line of ['version: 1.2.2-test.14','path: '+file,'- url: '+file,'sha512: '+hash,'size: '+exe.length])
+            assert.ok(manifest.includes(line),'Entrée manquante : '+line);
+          NODE
+      - name: Garder l'installateur (pas de publication)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Menu-Premium-1.2.2-test.14
+          path: |
+            dist/LesAilesTricolores-Tracker-Setup-*.exe
+            dist/test.yml
+          if-no-files-found: error
+          retention-days: 7

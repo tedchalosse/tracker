@@ -16,6 +16,7 @@ function showTab(name) {
     else x.removeAttribute('aria-current');
   });
   document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + name));
+  navSelect(name);
   if (name === 'vols') renderReports();
   if (name === 'stats') loadStats();
   if (name === 'operations') window.OperationsUI?.activate();
@@ -2832,32 +2833,74 @@ $('btnBriefing').addEventListener('click', () => showBriefing(S.plan, false));
 
 // ---------------- menu latéral ----------------
 const sideStore = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* rien */ } } };
+let navOpenGroup = null;
+const navGroups = () => [...document.querySelectorAll('.nscroll .nav-group')];
+const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const searchable = () => [...document.querySelectorAll('.nscroll .nav')];
+function navMatch(b, q) {
+  const group = b.closest('.nav-group');
+  return norm([b.title, b.textContent, group?.querySelector('.group-label')?.textContent].join(' ')).includes(q);
+}
+function navRefreshBadges() {
+  for (const g of navGroups()) {
+    const toggle = g.querySelector('.nav-group-toggle'), label = g.querySelector('.group-label').textContent;
+    const active = g.querySelector('.nav[aria-current="page"]');
+    const badges = [...g.querySelectorAll('.chip:not([hidden]),.nbadge:not([hidden]),.dotn:not([hidden])')];
+    const titles = [...new Set(badges.map(b => b.closest('.nav')?.querySelector('.lb')?.textContent).filter(Boolean))];
+    g.classList.toggle('group-current', !!active);
+    const dot = g.querySelector('.group-badge');
+    dot.hidden = !badges.length || toggle.getAttribute('aria-expanded') === 'true';
+    const details = [active ? 'écran actif : ' + active.querySelector('.lb').textContent : '', titles.length ? 'indicateurs : ' + titles.join(', ') : ''].filter(Boolean);
+    toggle.setAttribute('aria-label', [label, ...details].join(' · '));
+    toggle.title = [label, ...details].join(' · ');
+  }
+}
+function navFilter() {
+  const q = norm($('navSearch').value.trim()), mini = $('side').classList.contains('mini');
+  $('side').classList.toggle('searching', !!q);
+  for (const b of searchable()) b.classList.toggle('hide', !!q && !navMatch(b, q));
+  for (const g of navGroups()) {
+    const found = !!g.querySelector('.nav:not(.hide)');
+    g.hidden = !!q && !found;
+    const open = !mini && !g.hidden && (q ? found : g.dataset.navGroup === navOpenGroup);
+    g.querySelector('.nav-group-toggle').setAttribute('aria-expanded', String(open));
+    g.querySelector('.nav-children').hidden = !open;
+    g.classList.toggle('group-open', open);
+  }
+  $('navEmpty').hidden = !q || searchable().some(b => !b.classList.contains('hide'));
+  navRefreshBadges();
+}
+function navSelect(name) {
+  const active = searchable().find(b => b.dataset.tab === name);
+  navOpenGroup = active?.closest('.nav-group')?.dataset.navGroup || null;
+  $('navSearch').value = '';
+  navFilter();
+}
 function setMini(on) {
   $('side').classList.toggle('mini', on);
   $('btnSide').title = on ? 'Agrandir le menu' : 'Réduire le menu';
   $('btnSide').setAttribute('aria-label', $('btnSide').title);
   $('btnSide').setAttribute('aria-expanded', String(!on));
+  if (on) $('navSearch').value = '';
   sideStore.set('afv.sideMini', on ? '1' : '0');
+  navFilter();
 }
 setMini(sideStore.get('afv.sideMini') === '1');
 $('btnSide').addEventListener('click', () => setMini(!$('side').classList.contains('mini')));
-const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const searchable = () => [...document.querySelectorAll('.nscroll .nav')];
-function navMatch(b, q) {
-  let n = b.previousElementSibling;
-  while (n && !n.classList.contains('nsec')) n = n.previousElementSibling;
-  return norm([b.title, b.textContent, n?.textContent].join(' ')).includes(q);
+for (const g of navGroups()) {
+  const toggle = g.querySelector('.nav-group-toggle');
+  toggle.addEventListener('click', () => {
+    const id = g.dataset.navGroup;
+    const mini = $('side').classList.contains('mini');
+    const searching = !!$('navSearch').value.trim();
+    navOpenGroup = !mini && !searching && navOpenGroup === id ? null : id;
+    $('navSearch').value = '';
+    if (mini) setMini(false); else navFilter();
+  });
 }
-function navFilter() {
-  const q = norm($('navSearch').value.trim());
-  $('side').classList.toggle('searching', !!q);
-  for (const b of document.querySelectorAll('.nscroll .nav')) b.classList.toggle('hide', !!q && !navMatch(b, q));
-  for (const h of document.querySelectorAll('.nscroll .nsec')) {
-    let n = h.nextElementSibling, any = false;
-    while (n && !n.classList.contains('nsec')) { if (!n.classList.contains('hide') && (q || !n.classList.contains('searchonly'))) any = true; n = n.nextElementSibling; }
-    h.hidden = !!q && !any;
-  }
-}
+const navBadgeObserver = new MutationObserver(navRefreshBadges);
+for (const b of document.querySelectorAll('.nscroll .chip,.nscroll .nbadge,.nscroll .dotn'))
+  navBadgeObserver.observe(b, { attributes:true, attributeFilter:['hidden'], childList:true, characterData:true, subtree:true });
 $('navSearch').addEventListener('input', navFilter);
 $('navSearch').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('navSearch').value = ''; navFilter(); $('navSearch').blur(); }

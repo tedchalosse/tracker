@@ -1,0 +1,42 @@
+/* Tracker Test.14: navigation LAT uniquement. Les rubriques et leurs actions restent inchangées. */
+#side{background:linear-gradient(165deg,#142c53 0%,#102445 38%,#09182f 100%);border-right-color:#253f65}
+#side:not(.mini){width:clamp(182px,25vw,264px)}
+#side .nscroll{display:flex;flex-direction:column;gap:6px;padding:12px 4px 8px;overflow:auto;min-height:0;scrollbar-width:thin;scrollbar-color:#49658d transparent}
+#side .nscroll>*{flex:none}
+#side .nscroll .nav-primary,#side .nav-group-toggle{min-height:44px;border:1px solid transparent;border-radius:10px;padding:0 10px;display:flex;align-items:center;gap:10px;background:#ffffff05;color:#d9e7fa;font:inherit;font-weight:650;font-size:13.5px;text-align:left;width:100%;position:relative;cursor:pointer}
+#side .nscroll .nav-primary .ic,#side .nav-group-toggle .ic{color:#8fbbdd;flex:none}
+#side .nscroll .nav-primary:hover,#side .nav-group-toggle:hover{background:#284668;color:#fff;border-color:#446590}
+#side .nscroll .nav-primary.on{color:white;background:linear-gradient(100deg,#274d7a,#1a355a);border-color:#496e9c}
+#side .nscroll .nav-primary.on::before{left:0;top:10px;bottom:10px;width:3px;background:#ee6375}
+#side .nav-group-toggle .group-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#side .nav-chevron{flex:none;color:#a6c4e3;transition:transform .15s ease}
+#side .nav-group-toggle[aria-expanded="true"] .nav-chevron{transform:rotate(90deg)}
+#side .nav-group.group-open .nav-group-toggle{background:#1b365a;border-color:#335779}
+#side .nav-group.group-current .nav-group-toggle{background:linear-gradient(100deg,#274d7a,#1a355a);border-color:#496e9c;color:white}
+#side .nav-group.group-current .nav-group-toggle::before{content:'';position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:2px;background:#ee6375}
+#side .group-badge{flex:none;width:8px;height:8px;border-radius:50%;background:#ffcf72;box-shadow:0 0 0 2px #0e2540}
+#side .nav-children{display:flex;flex-direction:column;gap:2px;margin:5px 0 3px 12px;padding:0 0 0 7px;border-left:1px solid #40668b}
+#side .nav-children .nav{min-height:34px;font-size:12.5px;border-radius:7px;gap:7px;padding:0 8px;color:#c5d5eb}
+#side .nav-children .nav .ic{width:16px;height:16px;color:#90b1d1}
+#side .nav-children .nav.on{background:#315379;color:white;font-weight:700}
+#side .nav-children .nav.on .ic{color:#b4edff}
+#side .nav-children .nav.on::before{left:0;top:7px;bottom:7px;width:3px;background:#65c7e9}
+#side .nav-children .nav:hover:not(:disabled){background:#294568;color:#fff}
+#side .nav-children .nav:disabled{opacity:.55}
+#side .nav-children .chip{flex:none;font-size:9.5px;padding:2px 5px}
+#side .nav-children .nbadge{flex:none}
+#side .nav-children .nav .lb{min-width:0}
+#side .nav-empty{font-size:12px;color:#cbd9ed;margin:8px 10px;line-height:1.35}
+#side .nscroll .nav.hide,#side .nav-group[hidden],#side .nav-children[hidden],#side .group-badge[hidden],#side .nav-empty[hidden]{display:none!important}
+#side .nav-group-toggle:focus-visible,#side .nav-primary:focus-visible{outline:2px solid #b5d5ff;outline-offset:-2px}
+#side.mini .nscroll .nav-primary,#side.mini .nav-group-toggle{min-height:38px;justify-content:center;padding:0;gap:0}
+#side.mini .group-label,#side.mini .nav-chevron{display:none}
+#side.mini .group-badge{position:absolute;right:5px;top:5px}
+#side.mini .nscroll{gap:4px;padding-top:8px}
+#side.mini .tools{gap:2px;padding-top:4px}
+#side.mini .tools .nav{min-height:29px}
+#side.mini .nav-group-toggle .ic,#side.mini .nav-primary .ic{width:20px;height:20px}
+@media(max-width:1000px){#side:not(.mini) .nscroll .nav-primary,#side:not(.mini) .nav-group-toggle{font-size:12.5px;gap:7px;padding-inline:8px}#side .nav-children{margin-left:7px;padding-left:4px}#side .nav-children .nav{padding-inline:6px;font-size:12px;gap:5px}}
+@media(max-height:740px){#side .nscroll{gap:4px;padding-top:8px}#side .nscroll .nav-primary,#side .nav-group-toggle{min-height:37px}#side .nav-children .nav{min-height:30px}#side .nav-children{margin-top:4px;margin-bottom:2px;gap:1px}}
+@media(max-height:640px){#side .nscroll .nav-primary,#side .nav-group-toggle{min-height:33px}#side .nav-children .nav{min-height:28px}#side.mini .tools .nav{min-height:26px}}
+@media(prefers-reduced-motion:reduce){#side .nav-chevron{transition:none}}
