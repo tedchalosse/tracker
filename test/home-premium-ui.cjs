@@ -1,0 +1,50 @@
+'use strict';
+const {app,BrowserWindow,session}=require('electron'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+app.on('window-all-closed',()=>{});
+const output=path.join(__dirname,'../ui-validation');fs.mkdirSync(output,{recursive:true});
+const pause=ms=>new Promise(r=>setTimeout(r,ms)),timer=setTimeout(()=>{console.error('Timeout accueil');app.exit(1)},120000);
+async function shot(win,name){await pause(150);await win.webContents.executeJavaScript('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');const img=await win.webContents.capturePage();const b=img.toPNG();assert.ok(b.length>10000);fs.writeFileSync(path.join(output,name+'.png'),b);}
+app.whenReady().then(async()=>{
+ session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}));
+ const win=new BrowserWindow({show:false,useContentSize:true,width:1485,height:894,webPreferences:{preload:path.join(__dirname,'modern-ui-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:false,backgroundThrottling:false}});
+ const errors=[];win.webContents.on('console-message',(_e,l,m,line,source)=>{if(l===3&&!/ERR_BLOCKED_BY_CLIENT|Failed to load resource|Content Security Policy/.test(m))errors.push(source+':'+line+' '+m);});
+ await win.loadFile(path.join(__dirname,'../renderer/index.html'));
+ await win.webContents.executeJavaScript(`(async()=>{const f=afv.modernFixture();S.store={settings:f.settings,fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.infos=f.info;S.career=f.c;document.getElementById('ver').textContent='1.2.2-test.13';setSim(false);await refreshCareer(f.c);await loadLive();await loadAchievements();await loadCompanyFleet();await loadHangar(true);await loadUa();})()`);
+ for(const [w,h] of [[1485,894],[1000,700],[700,620]]){
+  win.setContentSize(w,h);await pause(200);
+  const a=await win.webContents.executeJavaScript(`(async()=>{const id=x=>document.getElementById(x);document.querySelector('[data-tab="infos"]').click();await loadLive();const panel=id('tab-infos'),body=panel.querySelector('.home-body');body.scrollTop=0;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const img=panel.querySelector('.home-hero-image img');await img.decode();const r=panel.querySelector('.home-hero').getBoundingClientRect();return {size:[innerWidth,innerHeight],on:panel.classList.contains('on'),hero:img.naturalWidth>1000&&r.width>0,dir:id('infoText').textContent,mission:id('dayFlight').textContent,ops:!!panel.querySelector('[data-gotab="operations"]'),hiddenNext:getComputedStyle(id('infoNextT').closest('.card')).display==='none',hiddenWeather:getComputedStyle(id('metar').closest('.card')).display==='none',map:id('homeMapMode').textContent,markers:id('liveMap').querySelectorAll('[data-livesel]').length,credit:id('liveCredit').textContent,scroll:body.scrollWidth<=body.clientWidth+2};})()`);
+  assert.deepEqual(a.size,[w,h]);assert.ok(a.on&&a.hero&&a.ops&&a.hiddenNext&&a.hiddenWeather&&a.scroll,JSON.stringify(a));assert.match(a.dir,/fictives de validation locale/);assert.match(a.mission,/LFQQ|LFPG/);assert.match(a.map,/Plan nuit|Plan détaillé/);assert.equal(a.markers,1);assert.ok(a.credit);
+  console.log(w+'x'+h+' Accueil : '+JSON.stringify(a));await shot(win,'accueil-'+w);
+  await win.webContents.executeJavaScript(`document.getElementById('liveCard').scrollIntoView({block:'start'});`);await shot(win,'carte-'+w);
+  await win.webContents.executeJavaScript(`document.getElementById('tab-infos').querySelector('.home-body').scrollTop=0`);
+ }
+ win.setContentSize(1485,894);await pause(200);
+ const checks=await win.webContents.executeJavaScript(`(async()=>{
+  const id=x=>document.getElementById(x),q=s=>document.querySelector(s),wait=()=>new Promise(r=>setTimeout(r,120));
+  await loadLive();setLiveView(VIEWS.europe.slice());await wait();
+  const map=id('liveMap'),initial=map.querySelector('.ocean').getAttribute('fill'),grid=map.querySelector('.home-gridlines').innerHTML;
+  if(initial!=='#0b1c30'||!grid.includes('vector-effect'))throw Error('Plan nuit non actif');
+  const marker=map.querySelector('[data-livesel]');if(!marker||marker.getAttribute('role')!=='button')throw Error('Contact LAT réel manquant');
+  q('#liveList [data-livesel="local-pilot"]').click();await wait();
+  if(S.live.sel!=='local-pilot')throw Error('Sélection LAT impossible');
+  q('[data-liveview="europe"]').click();await wait();
+  id('liveMapToggle').click();await wait();if(id('liveMapToggle').getAttribute('aria-expanded')!=='true')throw Error('Agrandissement impossible');
+  id('liveMapToggle').click();await wait();
+  q('[data-layer="ligne:sat"]').click();await wait();if(!S.layers.ligne.sat||id('homeMapMode').textContent!=='Satellite'||map.querySelector('.home-gridlines').innerHTML)throw Error('Satellite modifié');
+  q('[data-layer="ligne:radar"]').click();await wait();if(!S.layers.ligne.radar)throw Error('Radar météo');
+  q('[data-layer="ligne:radar"]').click();q('[data-layer="ligne:plan"]').click();await wait();if(S.layers.ligne.sat)throw Error('Retour plan');
+  q('[data-layer="ligne:traffic"]').click();await wait();if(!S.layers.ligne.traffic||map.querySelectorAll('.real-contact').length)throw Error('Trafic fabriqué');
+  q('[data-layer="ligne:traffic"]').click();
+  const l=S.live.list;S.live.list=[];S.live.ready=true;S.live.error='';renderLive();if(!id('liveList').textContent.includes('Aucun pilote visible')||map.querySelectorAll('.pl').length)throw Error('État vide');
+  S.live.ready=false;S.live.error='Test indisponible';renderLive();if(!id('liveList').textContent.includes('Présence indisponible'))throw Error('État indisponible');
+  S.live.list=l;S.live.ready=true;S.live.error='';renderLive();
+  q('#tab-infos [data-gotab="operations"]').click();if(!id('tab-operations').classList.contains('on'))throw Error('Lien opérations');
+  q('[data-tab="infos"]').click();await wait();
+  return true;
+ })()`);
+ assert.equal(checks,true);
+ assert.deepEqual(errors,[],'Exceptions renderer : '+errors.join(' | '));
+ fs.writeFileSync(path.join(output,'PASS-home.txt'),'Accueil Test.13 : 3 tailles, image locale, carte nuit, sélection et modes, états vides, raccourcis OK');
+ console.log('Accueil premium : photo F-HLAT locale, direction/mission, raccourcis et carte nuit, satellite/radar/traffic et crédit vérifiés, sans réseau ni données réelles.');
+ win.destroy();clearTimeout(timer);app.exit(0);
+}).catch(e=>{clearTimeout(timer);console.error(e);app.exit(1)});
