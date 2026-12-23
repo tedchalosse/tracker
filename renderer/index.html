@@ -289,13 +289,13 @@
           <div class="gen-planes" id="genPlanes" aria-label="Avions de la compagnie"></div>
         </div>
         <div class="card flight-filter-card planning-controls">
-          <div class="planning-quick"><div><h2>02 · Prépare ton départ</h2><p class="muted small">Choisis un vol ou une rotation complète.</p></div>
+          <div class="planning-quick"><div class="planning-step-heading"><h2>02 · Prépare ton départ</h2><p class="muted small">Choisis un vol ou une rotation complète.</p></div>
+            <div class="planning-program"><h3 class="caps">Programme</h3><div class="row wrap" id="genMode" role="group" aria-label="Type de programme"></div></div>
             <label class="field" id="genDurationField">Combien de temps as-tu ?
               <select id="genDuration" aria-describedby="genDurationHint"><option value="0">Sans limite</option><option value="90">1 h 30</option><option value="180">3 h</option><option value="360">6 h</option><option value="600">10 h</option></select>
               <span class="muted small" id="genDurationHint">Sur les propositions affichées</span>
             </label>
           </div>
-          <div><h3 class="caps">Programme</h3><div class="row wrap" id="genMode" role="group" aria-label="Type de programme"></div></div>
           <div class="gen-warn" id="genPositionHint" role="status" hidden></div>
           <details class="planning-more">
             <summary>Autres filtres · distance et aéroport de départ</summary>
