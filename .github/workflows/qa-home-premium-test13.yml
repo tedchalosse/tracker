@@ -1,0 +1,34 @@
+name: Aperçu accueil Tracker Test.13
+on:
+  push:
+    branches: ['qa-home-premium-test13']
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Accueil et carte Electron
+        shell: bash
+        run: |
+          node test/modern-home.js
+          node test/live-map-compact.js
+          npx --no-install electron test/home-premium-ui.cjs
+          test -f ui-validation/PASS-home.txt
+          test "$(find ui-validation -name '*.png' | wc -l)" -eq 6
+      - name: Captures réelles
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Accueil-Test13-Apercu
+          path: ui-validation/*.png
+          if-no-files-found: warn
+          retention-days: 7

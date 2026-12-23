@@ -3115,7 +3115,7 @@ function renderLive() {
   const L = S.live.list || [];
   const b = $('liveBadge'); if (b) { const n = L.filter((x) => !x.mine).length; b.hidden = !n; b.textContent = n; }
   if (!$('tab-infos').classList.contains('on')) return;
-  $('liveSub').textContent = S.live.error ? 'Connexion : ' + S.live.error
+  $('liveSub').textContent = S.live.error ? 'Connexion indisponible : ' + S.live.error + (L.length?' · Liste précédente, état non confirmé':'')
     : !S.live.ready ? 'Connexion aux autres pilotes…'
     : L.length ? L.length + ' pilote' + (L.length > 1 ? 's' : '') + ' en vol' + (L.some((x) => x.mine) ? ' (toi compris)' : '') : 'Aucun pilote de la compagnie en vol pour le moment';
   const alt = (x) => x.alt == null ? '—' : x.alt >= 18000 ? 'FL' + Math.round(x.alt / 100) : fmt(x.alt) + ' ft';
@@ -3125,7 +3125,7 @@ function renderLive() {
     '<span class="a">' + alt(x) + '<br>' + (x.gs != null ? x.gs + ' kt' : '') + '</span></button>' +
     (!x.mine && x.from && x.to ? '<div class="lc-act"><a href="' + esc(liveSimbrief(x)) + '" target="_blank" rel="noopener" title="Ouvre SimBrief avec le même départ, la même arrivée et le même avion">✈ Copier dans SimBrief</a><span class="muted small">' + esc(x.from) + ' → ' + esc(x.to) + (x.ac ? ' · ' + esc(x.ac) : '') + '</span></div>' : '') +
     '</div>').join('') + '</div>'
-    : '<div class="empty">' + (S.live.ready ? 'Personne ne vole en ce moment. Dès qu’un pilote lance un vol avec le tracker, il apparaît ici.' : 'Pour voir les autres pilotes, mets ton nom de pilote dans les Réglages.') + '</div>';
+    : '<div class="empty"><div><b>' + (S.live.error?'Présence indisponible':S.live.ready?'Aucun pilote visible':'Connexion aux pilotes…') + '</b><p class="muted small">' + (S.live.error?'Les données de présence ne peuvent pas être vérifiées actuellement.':S.live.ready?'Aucun vol partagé n’est visible pour le moment. Les pilotes peuvent choisir de ne pas apparaître.':'Les présences volontaires s’afficheront une fois la connexion établie.') + '</p></div></div>';
   renderLiveMap();
 }
 // Le tableau de bord démarre en carte compacte. Le rendu conserve le cadrage
@@ -3151,19 +3151,34 @@ function renderLiveMap() {
   liveVB = [x, yy, w, hh];
   svg.setAttribute('viewBox', liveVB.join(' '));
   const ppu = (svg.clientWidth || 1000) / w;
-  applyLayers(svg, 'ligne', [1, 0, 0, 1, 0, 0], [x, yy, x + w, yy + hh], ppu, scheduleLiveMapRender);
-  const k = Math.pow(w / 360, 0.6) * (w < 20 ? Math.pow(w / 20, 0.4) : 1), sat = S.layers.ligne.sat;
-  const ink = sat ? '#fff' : '#0A1E4A', halo = sat ? '#0A1E4A' : '#fff';
-  let h2 = '';
-  for (const p of S.live.list || []) {
-    const on = p.id === S.live.sel, sz = 0.42 * k * (on ? 1.5 : 1);
-    const col = p.mine ? '#C8102E' : (on ? '#E0A800' : (sat ? '#fff' : '#0A1E4A'));
-    h2 += '<g class="pl" data-livesel="' + esc(p.id) + '" transform="translate(' + MX(p.lon).toFixed(3) + ' ' + MY(p.lat).toFixed(3) + ')"><title>' + esc(p.pseudo + ' · ' + (p.cs || '') + (p.from ? ' · ' + p.from + ' → ' + p.to : '')) + '</title>' +
-      '<g transform="rotate(' + (p.hdg || 0) + ') scale(' + sz + ')"><circle r="7" fill="transparent"/><path d="' + PLANE + '" style="fill:' + col + ';stroke:' + halo + ';stroke-width:.6"/></g>' +
-      '<text x="' + (2.6 * k) + '" y="' + (-1.6 * k) + '" font-size="' + (2.6 * k) + '" font-weight="700" fill="' + ink + '" paint-order="stroke" stroke="' + halo + '" stroke-width="' + (0.7 * k) + '">' + esc(p.pseudo) + (p.cs ? ' · ' + esc(p.cs) : '') + '</text></g>';
+  const basemap=applyLayers(svg, 'ligne', [1, 0, 0, 1, 0, 0], [x, yy, x + w, yy + hh], ppu, scheduleLiveMapRender);
+  const sat=S.layers.ligne.sat, night=!sat&&!basemap.plan;
+  // Le plan géographique LAT est nocturne, mais les tuiles détaillées et le satellite
+  // conservent leurs couleurs d'origine et toutes les couches réelles restent inchangées.
+  const ocean=svg.querySelector('.ocean'),land=svg.querySelector('.landp');
+  let grid=svg.querySelector('.home-gridlines');
+  if(!grid){grid=document.createElementNS('http://www.w3.org/2000/svg','g');grid.setAttribute('class','home-gridlines');grid.setAttribute('aria-hidden','true');svg.insertBefore(grid,svg.querySelector('.radar'));}
+  if(night){
+    ocean.setAttribute('fill','#0b1c30');land.setAttribute('fill','#193751');land.setAttribute('stroke','#51728f');
+    // Méridiens et parallèles géographiques, calculés dans la même projection que la carte.
+    const spacing=w>=100?30:w>=40?10:w>=10?5:w>=2?1:0.25,lines=[];
+    for(let lon=-180;lon<=180;lon+=spacing){const px=MX(lon);if(px>=x&&px<=x+w)lines.push('M'+px+' '+yy+'V'+(yy+hh));}
+    for(let lat=-80;lat<=80;lat+=spacing){const py=MY(lat);if(py>=yy&&py<=yy+hh)lines.push('M'+x+' '+py+'H'+(x+w));}
+    grid.innerHTML='<path d="'+lines.join(' ')+'" fill="none" stroke="#719ebc" stroke-opacity=".20" stroke-width=".6" vector-effect="non-scaling-stroke"/>';
+  }else grid.innerHTML='';
+  $('homeMapMode').textContent=sat?'Satellite':night?'Plan nuit · repères géographiques':'Plan détaillé';
+  const unit=1/Math.max(ppu,.01),ink=sat||night?'#f0f8ff':'#0A1E4A',halo=sat||night?'#071727':'#fff';
+  let h2='';
+  for(const p of S.live.list || []){
+    const on=p.id===S.live.sel,sz=(on?1.75:1.35)*unit;
+    const col=p.mine?'#ff536b':on?'#ffd66c':night?'#80e3ff':sat?'#fff':'#0A1E4A';
+    const label=esc(p.pseudo+' · '+(p.cs||'')+(p.from?' · '+p.from+' → '+(p.to||'?'):''));
+    h2+='<g class="pl" data-livesel="'+esc(p.id)+'" tabindex="0" role="button" aria-label="'+label+'" transform="translate('+MX(p.lon).toFixed(3)+' '+MY(p.lat).toFixed(3)+')"><title>'+label+'</title>'+
+      '<g transform="rotate('+(p.hdg||0)+') scale('+sz+')"><circle r="9" fill="transparent"/><path d="'+PLANE+'" style="fill:'+col+';stroke:'+halo+';stroke-width:.75"/></g>'+
+      '<text x="'+(10*unit)+'" y="'+(-6*unit)+'" font-size="'+(11*unit)+'" font-weight="700" fill="'+ink+'" paint-order="stroke" stroke="'+halo+'" stroke-width="'+(2.4*unit)+'">'+esc(p.cs||p.pseudo)+'</text></g>';
   }
-  // Contacts ADS-B observés dans la zone demandée (distincts des pilotes LAT).
-  h2+=drawRealTraffic('ligne',geographicCenter(x+w/2,yy+hh/2),a=>MX(a.lon).toFixed(3),a=>MY(a.lat).toFixed(3),0.7*k,ink,halo,
+  // Contacts ADS-B réellement observés, jamais confondus avec les présences LAT.
+  h2+=drawRealTraffic('ligne',geographicCenter(x+w/2,yy+hh/2),a=>MX(a.lon).toFixed(3),a=>MY(a.lat).toFixed(3),unit,ink,halo,
     a=>MX(a.lon)>=x&&MX(a.lon)<=x+w&&MY(a.lat)>=yy&&MY(a.lat)<=yy+hh);
   svg.querySelector('.fg').innerHTML = h2;
   $('liveCredit').textContent = svg.dataset.credit || '';
@@ -3184,6 +3199,7 @@ document.addEventListener('click', (e) => {
 });
 (function liveMapControls() {
   const svg = $('liveMap');
+  svg.addEventListener('keydown',ev=>{const p=ev.target.closest('[data-livesel]');if(p&&['Enter',' '].includes(ev.key)){ev.preventDefault();p.dispatchEvent(new MouseEvent('click',{bubbles:true}));}});
   const toMap = (ev) => { const r = svg.getBoundingClientRect(); return [liveVB[0] + ((ev.clientX - r.left) / r.width) * liveVB[2], liveVB[1] + ((ev.clientY - r.top) / r.height) * liveVB[3]]; };
   svg.addEventListener('wheel', (ev) => {
     ev.preventDefault();

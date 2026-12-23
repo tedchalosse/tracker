@@ -15,7 +15,7 @@ const settings={pilot:person.pilot,simbrief:'',announcements:true,volume:.7,hard
 contextBridge.exposeInMainWorld('afv',{
  on:()=>{},init:()=>new Promise(()=>{}),getCareer:async()=>c,getInfos:async()=>info,getMetar:async()=>null,getAchievements:async()=>ach.compute(reports,c),achievementDiscord:async()=>({enabled:false}),
  genGet:async()=>({airports:lat.BUNDLED.airports,hub:'LFPG',hubName:'Paris Charles de Gaulle',day:null,flight:null}),genFlights:async o=>gen.generate({...o,now}),genDay:async o=>gen.day({...o,now}),genFleet:async()=>({ok:true}),
- fleetBookings:async()=>({ok:true,list:[]}),getPlanning:async()=>({airports:lat.BUNDLED.airports,admin:false,flights:lat.BUNDLED.flights}),hangarGet:async()=>({ok:true,fleet,bookings:[],bookingsKnown:true,admin:false,log:[]}),
+ fleetBookings:async()=>({ok:true,list:[]}),getPlanning:async()=>({airports:lat.BUNDLED.airports,admin:false,flights:lat.dayFlights(lat.BUNDLED.flights,now),mine:[],source:{name:'Fixture',generatedAt:now}}),hangarGet:async()=>({ok:true,fleet,bookings:[],bookingsKnown:true,admin:false,log:[]}),
  listLiveries:async()=>({community:'C:\\Fixture\\Community',communityAuto:true,livrees:[{id:'fhlat-fixture',reg:'F-HLAT',type:'A320',name:'Les Ailes Tricolores – A320 IAE',aircraft:'A320',engine:'IAE',image:'assets/livrees/lat-a320-iae-fhlat.jpg',installed:true,version:'1.0'}]}),
  logbookData:async()=>logbook.summary(reports,person,{now,includeDemo:false}),getStats:async()=>({ok:true,stats}),liveGet:async()=>live,
  getUpdate:async()=>({state:'uptodate'}),getChangelog:async()=>[{version:'1.2.2-test.12',date,added:['Modernisation des rubriques'],fixed:[],removed:[]}],

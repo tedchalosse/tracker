@@ -62,6 +62,22 @@
     <section class="tab on" id="tab-infos">
       <header class="top home-top"><div><h1>Infos du jour</h1><div class="sub">Les Ailes Tricolores · Espace pilote</div></div><div class="home-date sub" id="infosDate"></div></header>
       <div class="body home-body">
+        <section class="home-hero" aria-labelledby="homeWelcome">
+          <div class="home-hero-image"><img src="assets/lat-accueil-fhlat.webp" alt="Visuel promotionnel de la livrée Les Ailes Tricolores, A320 F-HLAT"></div>
+          <div class="home-hero-shade" aria-hidden="true"></div>
+          <div class="home-hero-copy">
+            <div class="home-eyebrow"><span class="home-tricolor" aria-hidden="true"></span> ESPACE PILOTE</div>
+            <h2 id="homeWelcome">Bienvenue<br>à bord.</h2>
+            <p>Les Ailes Tricolores</p>
+            <span class="home-hero-note">Prépare tes vols et retrouve la compagnie.</span>
+          </div>
+          <div class="home-hero-caption">A320 · F-HLAT <span>Visuel flotte LAT</span></div>
+        </section>
+        <div class="home-shortcuts" role="group" aria-label="Accès rapides">
+          <button type="button" class="home-shortcut" data-gotab="planning"><svg class="ic" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>Planning du jour</b><small>Préparer mes vols</small></span><span aria-hidden="true">›</span></button>
+          <button type="button" class="home-shortcut" data-gotab="hgc"><svg class="ic" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 21V9l9-5 9 5v12M7 21v-7h10v7M7 17h10"/></svg><span><b>Hangar</b><small>Consulter la flotte</small></span><span aria-hidden="true">›</span></button>
+          <button type="button" class="home-shortcut" data-gotab="operations"><svg class="ic" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M10 9v12M14 13h3M14 17h3M6 13h1M6 17h1"/></svg><span><b>Centre des opérations</b><small>Voir la situation compagnie</small></span><span aria-hidden="true">›</span></button>
+        </div>
         <div class="home-grid">
           <section class="card home-welcome" aria-labelledby="infoTitle">
             <div class="home-eyebrow">MESSAGE DE LA DIRECTION</div>
@@ -69,27 +85,27 @@
             <p id="infoText" aria-live="polite"></p>
             <p class="home-author" id="infoAuthor"></p>
             <p class="home-source" id="homeInfoSource"></p>
-            <div class="home-shortcuts" role="group" aria-label="Accès rapides">
-              <button type="button" class="home-shortcut" data-gotab="planning"><svg class="ic" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>Planning du jour</b><small>Préparer mes vols</small></span><span aria-hidden="true">›</span></button>
-              <button type="button" class="home-shortcut" data-gotab="hgc"><svg class="ic" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 21V9l9-5 9 5v12M7 21v-7h10v7M7 17h10"/></svg><span><b>Hangar</b><small>Consulter la flotte</small></span><span aria-hidden="true">›</span></button>
-            </div>
           </section>
           <section class="card home-feature" id="dayFlight" aria-label="Vol du jour"></section>
         </div>
-        <div class="home-notices">
-          <section class="card home-events" aria-labelledby="homeEventsTitle"><h2 id="homeEventsTitle">Bonus et événements</h2><div id="infoEvents"></div></section>
-          <section class="card home-alerts" aria-labelledby="homeAlertsTitle"><h2 id="homeAlertsTitle">Alertes</h2><div id="infoAlerts"></div></section>
-        </div>
+        <div class="home-bottom-grid">
         <div class="card map-card" id="liveCard">
-          <div class="row between wrap"><div><h2 style="margin:0">Pilotes en vol</h2><div class="muted small" id="liveSub">Les pilotes des Ailes Tricolores en vol en ce moment</div><div class="muted small" id="liveTrafic"></div><div class="muted small" id="liveTrafficDetail"></div></div>
+          <div class="row between wrap"><div><div class="home-eyebrow">RÉSEAU LAT</div><h2 style="margin:0">Pilotes en vol</h2><div class="muted small" id="liveSub">Les pilotes des Ailes Tricolores en vol en ce moment</div><div class="muted small" id="liveTrafic"></div><div class="muted small" id="liveTrafficDetail"></div></div>
             <div class="row wrap"><button class="tag" data-liveview="monde">Monde</button><button class="tag on" data-liveview="europe">Europe</button><button class="tag" data-liveview="atlantique">Atlantique</button>
             <button type="button" class="tag" id="liveMapToggle" aria-expanded="false" aria-controls="liveMap">Agrandir la carte</button><span style="width:10px"></span><button class="tag on" data-layer="ligne:plan" aria-pressed="true">Plan</button><button class="tag" data-layer="ligne:sat" aria-pressed="false">Satellite</button><button class="tag" data-layer="ligne:radar" aria-pressed="false">Radar météo</button><button class="tag" data-layer="ligne:traffic" aria-pressed="false" title="Interroger adsb.lol sur le centre approximatif de la carte">Trafic réel</button></div></div>
+          <div class="home-radar-key"><span class="home-radar-led" aria-hidden="true"></span><span id="homeMapMode">Plan · Europe</span><span class="home-radar-types">● LAT volontaire · ADS-B distinct si activé</span></div>
           <div class="live-layout">
             <svg id="liveMap" viewBox="0 0 360 360" role="img" aria-label="Carte des pilotes de la compagnie en vol"></svg>
             <div id="liveList" aria-live="polite"></div>
           </div>
           <div class="map-legend"><span>Clique sur un avion pour voir le vol. Molette : zoom · glisser : déplacer.</span><span id="liveCredit">Fond : Natural Earth</span></div>
-          <p class="muted small">Ta position est partagée seulement pendant un vol suivi par le tracker, et disparaît dès que le vol s’arrête. Tu peux ne pas apparaître : Réglages › « Me montrer aux autres pilotes quand je vole ».</p>
+          <p class="muted small home-map-privacy">Ta position est partagée seulement pendant un vol suivi par le tracker, et disparaît dès que le vol s’arrête. Tu peux ne pas apparaître : Réglages › « Me montrer aux autres pilotes quand je vole ».</p>
+        </div>
+
+          <div class="home-notices">
+            <section class="card home-events" aria-labelledby="homeEventsTitle"><div class="home-eyebrow">VIE DE LA COMPAGNIE</div><h2 id="homeEventsTitle">Bonus et événements</h2><div id="infoEvents"></div></section>
+            <section class="card home-alerts" aria-labelledby="homeAlertsTitle"><div class="home-eyebrow">À SURVEILLER</div><h2 id="homeAlertsTitle">Alertes</h2><div id="infoAlerts"></div></section>
+          </div>
         </div>
         <!-- Conservé dans le DOM pour la compatibilité des scripts, mais retiré de la page Infos du jour. -->
         <div class="card" style="display:none" aria-hidden="true">
