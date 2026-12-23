@@ -132,3 +132,8 @@
 #tab-vols .personal-aircraft-history summary::marker{color:#347ba4}
 #tab-vols .personal-aircraft-history summary b:before{content:'▸ ';color:#347ba4}
 #tab-vols .personal-aircraft-history[open] summary b:before{content:'▾ '}
+
+/* Contraste du tableau de découverte : priorité sur l'ancien style des KPI du carnet. */
+#tab-vols #personalLogbook .discovery-kpis .lb-kpi{background:#11253d;border-color:#365572;color:#fff}
+#tab-vols #personalLogbook .discovery-kpis .lb-kpi :is(b,.muted){color:#ecf6ff}
+#tab-vols .discovery-map{height:clamp(240px,44vh,440px)}

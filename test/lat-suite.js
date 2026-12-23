@@ -7,10 +7,10 @@ for(const [id,exe] of Object.entries({atc,copilote:cop,remous:rem,charts})){
   const dir=id==='charts'?'app':'app.asar';store.set(path.win32.join(path.win32.dirname(exe),'resources',dir,'package.json'),JSON.stringify({name:def.name,main:def.main,version:'1.2.3-test.4'}));
 }
 store.set(bad,'MZ');store.set(path.win32.join(path.win32.dirname(bad),'resources','app.asar','package.json'),'{"name":"other","main":"src/main.js","version":"1.0.0"}');
-const io={statSync:f=>{if(!store.has(f))throw Error('missing');return {isFile:()=>true,size:store.get(f).length}},readFileSync:f=>store.get(f)};
+const io={statSync:f=>{if(!store.has(f))throw Error('missing');return {isFile:()=>true,size:store.get(f).length}},readFileSync:f=>store.get(f),openSync:f=>{if(!store.has(f))throw Error('missing');return f},readSync:(f,b,offset,len,pos)=>Buffer.from(store.get(f)).copy(b,offset,pos,pos+len),closeSync:()=>{}};
 (async()=>{
  for(const [id,exe] of Object.entries({atc,copilote:cop,remous:rem,charts}))assert.equal(suite.verify(id,exe,io).version,'1.2.3-test.4');
- assert.equal(suite.verify('atc',bad,io),null);assert.equal(suite.verify('atc',cop,io),null);assert.equal(suite.verify('atc','\\\\server\\ATC.exe',io),null);assert.equal(suite.verify('atc',p('ATC-Setup.exe','atc'),io),null);
+ store.set(atc,'XX');assert.equal(suite.verify('atc',atc,io),null);store.set(atc,'MZ');assert.equal(suite.verify('atc',bad,io),null);assert.equal(suite.verify('atc',cop,io),null);assert.equal(suite.verify('atc','\\\\server\\ATC.exe',io),null);assert.equal(suite.verify('atc',p('ATC-Setup.exe','atc'),io),null);
  const stats=suite.snapshot({atc,copilote:cop,remous:rem,charts},[{name:'atc.exe',exe:atc},{name:'copilote fenix.exe',exe:null},{name:'remous.exe',exe:'C:\\unknown\\Remous.exe'}],io,42);
  assert.equal(stats.apps[0].status,'running');assert.equal(stats.apps[1].status,'unknown');assert.equal(stats.apps[2].status,'unknown');assert.equal(stats.apps[3].status,'not-detected');assert.equal(stats.apps[3].canLaunch,true);
  assert.ok(!JSON.stringify(stats).includes('C:\\\\LAT'));assert.equal(suite.snapshot({atc},null,io).apps[0].status,'unknown');

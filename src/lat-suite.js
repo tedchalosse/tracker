@@ -15,6 +15,9 @@ function verify(key,exe,io=fs){
   if(path.win32.basename(exe).toLowerCase()!==def.exe.toLowerCase())return null;
   try{
     if(!io.statSync(exe).isFile())return null;
+    const fd=io.openSync(exe,'r'),magic=Buffer.alloc(2);let n=0;
+    try{n=io.readSync(fd,magic,0,2,0);}finally{io.closeSync(fd);}
+    if(n!==2||magic.toString('ascii')!=='MZ')return null;
     const root=path.win32.dirname(exe);
     for(const dir of ['app.asar','app']){
       const pkgPath=path.win32.join(root,'resources',dir,'package.json');
