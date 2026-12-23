@@ -1,0 +1,36 @@
+/* Tracker Test.15 : uniquement la carte Réseau LAT sur l'Accueil. */
+#tab-infos .home-bottom-grid{grid-template-columns:minmax(0,1fr)}
+#tab-infos .home-bottom-grid>.home-notices{grid-template-columns:repeat(2,minmax(0,1fr))}
+#tab-infos #liveCard .home-live-header{align-items:flex-start;gap:12px}
+#tab-infos #liveCard .live-layout,#tab-infos #liveCard:not(.map-expanded) .live-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;margin-top:8px;min-width:0}
+#tab-infos #liveCard #liveMap,#tab-infos #liveCard:not(.map-expanded) #liveMap{display:block;width:100%;height:clamp(340px,46vh,480px);min-height:0;max-height:none;aspect-ratio:auto;margin:0;border-radius:10px}
+#tab-infos #liveCard.map-expanded #liveMap{width:100%;height:clamp(440px,65vh,680px);max-height:none;aspect-ratio:auto}
+#tab-infos #liveCard .home-radar-key{padding:7px 10px;background:#0d2034;border:1px solid #335575;border-radius:7px;min-height:31px;font-size:11px;gap:8px;margin-top:10px}
+#tab-infos #liveCard .home-radar-led{width:7px;height:7px}
+#tab-infos #liveCard[data-presence-state="empty"] .home-radar-led{background:#a5bdd4;box-shadow:none}
+#tab-infos #liveCard[data-presence-state="unknown"] .home-radar-led,#tab-infos #liveCard[data-presence-state="connecting"] .home-radar-led{background:#ffd28a;box-shadow:none}
+#tab-infos #liveCard[data-presence-state="unknown"] #liveMapStatus,#tab-infos #liveCard[data-presence-state="connecting"] #liveMapStatus{color:#ffe0a6}
+#tab-infos #liveCard #liveMapStatus{font-weight:650;color:#dcecff;letter-spacing:0}
+#tab-infos #liveCard .home-radar-types{font-size:10px;letter-spacing:0}
+#tab-infos #liveCard.presence-stale #liveMap .pl{opacity:.55}
+#tab-infos #liveCard #liveList[hidden]{display:none!important}
+#tab-infos #liveCard #liveList .live-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:7px;max-height:250px;overflow:auto;align-content:start}
+#tab-infos #liveCard #liveList .live-card .rt{width:100%}
+#tab-infos #liveCard .map-legend{margin-top:0;gap:6px;align-items:center}
+#tab-infos #liveCard #liveCredit{margin-left:auto;text-align:right}
+#tab-infos #liveCard .home-map-technical{padding:6px 8px;line-height:1.45;overflow-wrap:anywhere}
+#tab-infos #liveCard .home-map-technical>div:empty{display:none}
+#tab-infos #liveCard .home-map-privacy-short{margin:4px 0 0}
+#tab-infos #liveCard .home-map-technical .home-map-privacy{margin:4px 0 0}
+@container(max-width:850px){
+ #tab-infos #liveCard #liveMap,#tab-infos #liveCard:not(.map-expanded) #liveMap{height:clamp(300px,49vh,420px)}
+ #tab-infos #liveCard.map-expanded #liveMap{height:clamp(380px,64vh,560px)}
+}
+@container(max-width:590px){
+ #tab-infos .home-bottom-grid>.home-notices{grid-template-columns:1fr}
+ #tab-infos #liveCard #liveMap,#tab-infos #liveCard:not(.map-expanded) #liveMap{height:clamp(280px,49vh,380px)}
+ #tab-infos #liveCard.map-expanded #liveMap{height:clamp(350px,64vh,480px)}
+ #tab-infos #liveCard .home-radar-types{margin-left:0}
+ #tab-infos #liveCard #liveCredit{margin-left:0;text-align:left}
+ #tab-infos #liveCard .home-live-header{gap:7px}
+}

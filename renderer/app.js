@@ -595,6 +595,7 @@ function mapContactDetail(target) {
   const text=row.getAttribute('aria-label');
   const detail=$(row.closest('#map')?'mapTrafficDetail':'liveTrafficDetail');
   detail.dataset.contact=row.dataset.adstrack;detail.textContent=text;
+  if(detail.id==='liveTrafficDetail'&&$('homeMapOptions'))$('homeMapOptions').open=true;
   return true;
 }
 document.addEventListener('click',e=>mapContactDetail(e.target));
@@ -1335,6 +1336,7 @@ function showReport(r) {
     [['Temps bloc', h(r.blockMinutes)], ['Temps de vol', h(r.flightMinutes)], ['Distance', fmt(r.distanceNm) + ' NM'], ['Carburant utilisé', r.fuelUsedKg == null ? '—' : fmt(r.fuelUsedKg) + ' kg'], ['Atterrissage', Number.isFinite(r.debrief?.version===2?r.debrief.landing?.rate:r.landingRate) ? (r.debrief?.version===2?r.debrief.landing.rate:r.landingRate) + ' ft/min' : '—'], ['Altitude max', 'FL' + Math.round(r.maxAlt / 100)]].concat(r.gsx ? [['Passagers (GSX)', r.gsx.pax != null ? String(r.gsx.pax) : '—'], ['Embarquement', r.gsx.boardingMin != null ? r.gsx.boardingMin + ' min' : '—']].concat(r.gsx.refuelMin != null ? [['Plein', r.gsx.refuelMin + ' min']] : []) : [])
       .map(([k, v]) => '<div><div class="k">' + k + '</div><div class="v">' + v + '</div></div>').join('') + '</div>' + ponctBox(r.ponctualite) + missionResult(r.mission) + DebriefView.render(r) + (r.rotation?.version===1&&Number.isFinite(r.rotation.minutes)?'<div class="debrief-card"><h4>Escale de rotation</h4><p>'+esc(r.rotation.reg)+' · '+esc(r.rotation.airport)+' · '+esc(r.rotation.minutes)+' min après le vol '+esc(r.rotation.previousNumber)+' (parking enregistré → début roulage confirmé)</p></div>':'') + '<p class="muted small">Rapport enregistré dans « Mes vols ».</p>';
   $('reportModal').hidden = false;
+  $('reportBody').scrollTop = 0;
 }
 $('btnCloseReport').addEventListener('click', () => { $('reportModal').hidden = true; });
 $('btnReportFb').addEventListener('click', () => { $('reportModal').hidden = true; showTab('avis'); });
@@ -1903,7 +1905,7 @@ function renderHomeHeadline(){
   $('homeHeadlineText').textContent=note||'Détail des nouveautés non disponible.';
 }
 $('homeSummaryRefresh').addEventListener('click',()=>refreshHomeActivity(true));
-setInterval(renderHomeActivity,30000);
+setInterval(()=>{renderHomeActivity();renderLiveStatus();},30000);
 setTimeout(()=>{if($('tab-infos').classList.contains('on'))refreshHomeActivity(false);},2000);
 
 
@@ -3223,6 +3225,7 @@ setTimeout(loadUa, 3000);
 // ---------------- pilotes en vol (les autres pilotes de la compagnie, en direct) ----------------
 S.live = { list: [], error: '', ready: false, share: true, sel: null };
 let liveVB = null;
+let liveViewName = 'europe';
 // Limite les redessins de la carte en temps reel a une fois par image.
 // Les changements de zoom/deplacement sont immediats dans liveVB mais ne
 // declenchent plus plusieurs reconstructions SVG dans la meme image.
@@ -3279,9 +3282,8 @@ function renderLive() {
   const L = S.live.list || [];
   const b = $('liveBadge'); if (b) { const n = L.filter((x) => !x.mine).length; b.hidden = !n; b.textContent = n; }
   if (!$('tab-infos').classList.contains('on')) return;
-  $('liveSub').textContent = S.live.error ? 'Connexion indisponible : ' + S.live.error + (L.length?' · Liste précédente, état non confirmé':'')
-    : !S.live.ready ? 'Connexion aux autres pilotes…'
-    : L.length ? L.length + ' pilote' + (L.length > 1 ? 's' : '') + ' en vol' + (L.some((x) => x.mine) ? ' (toi compris)' : '') : 'Aucun pilote de la compagnie en vol pour le moment';
+  $('liveSub').textContent = 'Présences volontaires des pilotes LAT';
+  $('liveList').hidden = !L.length;
   const alt = (x) => x.alt == null ? '—' : x.alt >= 18000 ? 'FL' + Math.round(x.alt / 100) : fmt(x.alt) + ' ft';
   $('liveList').innerHTML = L.length ? '<div class="live-grid">' + L.map((x) => '<div class="live-card' + (x.id === S.live.sel ? ' on' : '') + '"><button class="rt" data-livesel="' + esc(x.id) + '">' +
     '<span class="n">' + esc(x.cs || '—') + (x.mine ? '<br><span class="pst arrive">toi</span>' : '') + '</span>' +
@@ -3289,10 +3291,40 @@ function renderLive() {
     '<span class="a">' + alt(x) + '<br>' + (x.gs != null ? x.gs + ' kt' : '') + '</span></button>' +
     (!x.mine && x.from && x.to ? '<div class="lc-act"><a href="' + esc(liveSimbrief(x)) + '" target="_blank" rel="noopener" title="Ouvre SimBrief avec le même départ, la même arrivée et le même avion">✈ Copier dans SimBrief</a><span class="muted small">' + esc(x.from) + ' → ' + esc(x.to) + (x.ac ? ' · ' + esc(x.ac) : '') + '</span></div>' : '') +
     '</div>').join('') + '</div>'
-    : '<div class="empty"><div><b>' + (S.live.error?'Présence indisponible':S.live.ready?'Aucun pilote visible':'Connexion aux pilotes…') + '</b><p class="muted small">' + (S.live.error?'Les données de présence ne peuvent pas être vérifiées actuellement.':S.live.ready?'Aucun vol partagé n’est visible pour le moment. Les pilotes peuvent choisir de ne pas apparaître.':'Les présences volontaires s’afficheront une fois la connexion établie.') + '</p></div></div>';
+    : '';
+  renderLiveStatus();
   renderLiveMap();
 }
-// Le tableau de bord démarre en carte compacte. Le rendu conserve le cadrage
+// Statut de présence distinct des contacts ADS-B et des filtres géographiques.
+// Les dernières présences restent identifiables, mais non confirmées si la lecture a vieilli.
+function renderLiveStatus() {
+  const box=$('liveMapStatus'); if(!box||!S.live||!$('tab-infos').classList.contains('on'))return;
+  const L=Array.isArray(S.live.list)?S.live.list:[],fresh=homeFresh(S.homeLiveAt,Date.now(),120000);
+  let state='ready',label='',detail='';
+  if(S.live.error){state='unknown';label='Présence indisponible';detail=S.live.error;}
+  else if(!S.live.ready){state='connecting';label='Connexion aux pilotes…';}
+  else if(!fresh){state='unknown';label='Présence non actualisée';detail='Dernière lecture non confirmée.';}
+  else if(!L.length){state='empty';label='Aucun pilote en vol partagé';detail='Aucun vol volontairement partagé n’est actuellement visible.';}
+  else{
+    const visible=liveVB?L.filter(p=>MX(p.lon)>=liveVB[0]&&MX(p.lon)<=liveVB[0]+liveVB[2]&&MY(p.lat)>=liveVB[1]&&MY(p.lat)<=liveVB[1]+liveVB[3]).length:L.length;
+    label=L.length+' pilote'+(L.length>1?'s':'')+' partagé'+(L.length>1?'s':'');
+    if(!visible){state='outside';label+=' · aucun dans cette vue';}
+    else if(visible<L.length)label+=' · '+visible+' dans cette vue';
+  }
+  if((state==='unknown'||state==='connecting')&&L.length)label+=' · dernière liste non confirmée';
+  if(box.textContent!==label)box.textContent=label;
+  const card=$('liveCard');card.dataset.presenceState=state;
+  card.classList.toggle('presence-stale',state==='unknown'||state==='connecting');
+  $('livePresenceDetail').textContent=detail;
+  $('livePrivacyShort').textContent='Présences volontaires uniquement.'+(S.live.share===false?' Tu as désactivé le partage de ta position.':'');
+}
+// Le cadrage des régions tient compte de la largeur réelle, sans couper les limites
+// de la vue sélectionnée. Pour un panoramique personnalisé, garder le centre et l'échelle horizontale.
+function fitLiveRegion(vb,ratio){
+  const [x,y,w,h]=vb,hh=Math.max(h,w*ratio),ww=hh/ratio;
+  return [x+w/2-ww/2,y+h/2-hh/2,ww,hh];
+}
+// Le tableau de bord démarre en carte large et peut encore être agrandi. Le rendu conserve le cadrage
 // et s'ajuste au changement de hauteur sans perturber le zoom ni les avions.
 (function liveMapSizeToggle() {
   const button = $('liveMapToggle');
@@ -3308,11 +3340,11 @@ function renderLive() {
 function renderLiveMap() {
   const svg = $('liveMap'); if (!svg || !$('tab-infos').classList.contains('on')) return;
   mapSkeleton(svg);
-  if (!liveVB) liveVB = VIEWS.europe.slice();
-  const [x, y, w, h] = liveVB;
   const ratio = (svg.clientHeight || 420) / (svg.clientWidth || 1000);
-  const hh = w * ratio, yy = y + h / 2 - hh / 2;
-  liveVB = [x, yy, w, hh];
+  if(liveViewName)liveVB=fitLiveRegion(VIEWS[liveViewName],ratio);
+  else if(!liveVB)liveVB=fitLiveRegion(VIEWS.europe,ratio);
+  else {const [x,y,w,h]=liveVB,hh=w*ratio;liveVB=[x,y+h/2-hh/2,w,hh];}
+  const [x,yy,w,hh]=liveVB;
   svg.setAttribute('viewBox', liveVB.join(' '));
   const ppu = (svg.clientWidth || 1000) / w;
   const basemap=applyLayers(svg, 'ligne', [1, 0, 0, 1, 0, 0], [x, yy, x + w, yy + hh], ppu, scheduleLiveMapRender);
@@ -3346,10 +3378,12 @@ function renderLiveMap() {
     a=>MX(a.lon)>=x&&MX(a.lon)<=x+w&&MY(a.lat)>=yy&&MY(a.lat)<=yy+hh);
   svg.querySelector('.fg').innerHTML = h2;
   $('liveCredit').textContent = svg.dataset.credit || '';
+  renderLiveStatus();
 }
 function setLiveView(vb) {
   liveVB = vb;
-  document.querySelectorAll('[data-liveview]').forEach((b) => b.classList.toggle('on', VIEWS[b.dataset.liveview].join() === vb.join()));
+  liveViewName=Object.keys(VIEWS).find(key=>VIEWS[key].join()===vb.join())||null;
+  document.querySelectorAll('[data-liveview]').forEach((b) => b.classList.toggle('on', b.dataset.liveview===liveViewName));
   scheduleLiveMapRender();
 }
 document.addEventListener('click', (e) => {
@@ -3369,7 +3403,7 @@ document.addEventListener('click', (e) => {
     ev.preventDefault();
     const [mx, my] = toMap(ev);
     const f = ev.deltaY > 0 ? 1.25 : 0.8;
-    const w = Math.min(360, Math.max(0.03, liveVB[2] * f)); const h = w * (liveVB[3] / liveVB[2]);
+    const w = Math.min(Math.max(360,liveVB[2]), Math.max(0.03, liveVB[2] * f)); const h = w * (liveVB[3] / liveVB[2]);
     setLiveView([mx - (mx - liveVB[0]) * (w / liveVB[2]), my - (my - liveVB[1]) * (h / liveVB[3]), w, h]);
   }, { passive: false });
   let drag = null;
@@ -3381,6 +3415,8 @@ document.addEventListener('click', (e) => {
     setLiveView([drag.vb[0] - ((ev.clientX - drag.x) / r.width) * drag.vb[2], drag.vb[1] - ((ev.clientY - drag.y) / r.height) * drag.vb[3], drag.vb[2], drag.vb[3]]);
   });
   svg.addEventListener('pointerup', () => { drag = null; });
+  // Redimensionnement local, sans requête réseau ni nouveau polling.
+  if(typeof ResizeObserver==='function'){const observer=new ResizeObserver(()=>{if($('tab-infos').classList.contains('on')&&svg.clientWidth>0&&svg.clientHeight>0)scheduleLiveMapRender();});observer.observe(svg);}
 })();
 setTimeout(loadLive, 4000); // pastille du menu : nombre de pilotes en vol
 
