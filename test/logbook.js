@@ -80,7 +80,7 @@ try {
 const renderer=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8');
 const el={};const listeners={};let detail=null;
 const button={dataset:{debriefRow:'0'},addEventListener:(name,fn)=>{listeners.detail=fn;}};
-const ui=vm.createContext({document:{},S:{isAdmin:false},afv:{logbookData:async()=>summary},$:id=>el[id]||(el[id]={innerHTML:'',hidden:false,querySelectorAll:()=>[button],addEventListener:(name,fn)=>{listeners[id]=fn;}}),esc:s=>String(s??'').replace(/</g,'&lt;'),ponctLabel:()=>'',showReport:r=>{detail=r;}});
+const ui=vm.createContext({document:{},S:{isAdmin:false},afv:{logbookData:async()=>summary},$:id=>el[id]||(el[id]={innerHTML:'',hidden:false,value:'',querySelectorAll:sel=>sel==='[data-debrief-row]'?[button]:[],querySelector:()=>null,addEventListener:(name,fn)=>{listeners[id]=fn;}}),esc:s=>String(s??'').replace(/</g,'&lt;'),ponctLabel:()=>'',showReport:r=>{detail=r;}});
 vm.runInContext(range(renderer,'let logbookRequest = 0;',"$('btnOpenReports').addEventListener"),ui);
 (async()=>{
   await ui.renderReports();

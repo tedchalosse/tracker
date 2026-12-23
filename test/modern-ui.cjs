@@ -4,7 +4,7 @@ const out=path.join(__dirname,'../ui-validation');fs.mkdirSync(out,{recursive:tr
 app.on('window-all-closed',()=>{});
 const all=['infos','operations','planning','vol','vols','carriere','succes','missions','hgc','livrees','stats','chat','sons','avis','maj','reglages'];
 const pause=ms=>new Promise(r=>setTimeout(r,ms)),timer=setTimeout(()=>{console.error('UI test timeout');app.exit(1)},150000);
-async function screenshot(win,name){const img=await win.webContents.capturePage();const sz=img.getSize();assert.ok(sz.width>=600&&sz.height>=500,'capture '+name+' '+JSON.stringify(sz));const data=img.toPNG();assert.ok(data.length>10000,'capture vide '+name);fs.writeFileSync(path.join(out,name+'.png'),data);}
+async function screenshot(win,name){await pause(120);await win.webContents.executeJavaScript('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');const img=await win.webContents.capturePage();const sz=img.getSize();assert.ok(sz.width>=600&&sz.height>=500,'capture '+name+' '+JSON.stringify(sz));const data=img.toPNG();assert.ok(data.length>10000,'capture vide '+name);fs.writeFileSync(path.join(out,name+'.png'),data);}
 async function open(file,baseline=false){
  const win=new BrowserWindow({show:false,useContentSize:true,width:1485,height:894,webPreferences:{preload:path.join(__dirname,'modern-ui-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:false,backgroundThrottling:false}});
  const errors=[];win.webContents.on('console-message',(_event,level,message,line,source)=>{if(level===3&&!/ERR_BLOCKED_BY_CLIENT|Failed to load resource|Content Security Policy/.test(message))errors.push(source+':'+line+' '+message);});
@@ -34,6 +34,9 @@ app.whenReady().then(async()=>{
  const baseline=process.env.TRACKER_BASELINE;
  if(baseline){const {win}=await open(path.resolve(baseline,'renderer','index.html'),true);for(const tab of ['infos','planning','vols','hgc','reglages']){await go(win,tab);await screenshot(win,'avant-1485-'+tab)}win.destroy();}
  const {win,errors}=await open(path.join(__dirname,'../renderer/index.html'));
+ await win.webContents.executeJavaScript(`(async()=>{S.store.settings.maxOverlay=false;await resumeFlight({mode:'sim',aircraft:'F-HLAT',phase:4,paused:true});renderTelem({alt:28000,ias:281,gs:420,vs:0,hdg:185,windDir:270,windKt:25});})()`);await go(win,'vol');
+ const active=await win.webContents.executeJavaScript(`!document.getElementById('live').hidden&&document.getElementById('telem').textContent.includes('FL280')`);assert.equal(active,true,'active telemetry');await screenshot(win,'apres-1485-vol-suivi');
+ await win.webContents.executeJavaScript(`resetFlightUi({completed:true})`);
  for(const [w,h] of [[1485,894],[1000,700],[700,620]]){
   win.setContentSize(w,h);await pause(150);
   for(const tab of all){const ret=await go(win,tab);console.log(w+'x'+h+' '+tab+' actual='+ret.size.join('x')+' header='+ret.header);if(w===1485||['infos','planning','vol','vols','hgc','reglages','chat'].includes(tab))await screenshot(win,'apres-'+w+'-'+tab);}
