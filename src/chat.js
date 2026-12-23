@@ -176,7 +176,7 @@ class Chat extends EventEmitter {
       ]);
       if (st.error) throw st.error;
       if (lg.error) throw lg.error;
-      return { ok: true, fleet: st.data, log: lg.data, bookings: bk.ok ? bk.list : [], admin: !!(this.me && this.me.admin) };
+      return { ok: true, fleet: st.data, log: lg.data, bookings: bk.ok ? bk.list : [], bookingsKnown: bk.ok===true&&Array.isArray(bk.list), admin: !!(this.me && this.me.admin) };
     } catch (e) { return { ok: false, error: friendlyFleet(e) }; }
   }
   // Internal proof of the exact booking and the aircraft's pre-flight state.

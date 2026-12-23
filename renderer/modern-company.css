@@ -1,0 +1,86 @@
+/* Tracker Test.12 – espace compagnie, limité à ses cinq onglets. */
+:is(#tab-carriere,#tab-missions,#tab-succes,#tab-stats,#tab-chat) .body{container-type:inline-size}
+:is(#tab-carriere,#tab-missions,#tab-succes,#tab-stats,#tab-chat) .card{min-width:0}
+:is(#tab-carriere,#tab-missions,#tab-succes,#tab-stats,#tab-chat) :is(button,input,textarea,summary,[tabindex]):focus-visible{outline:2px solid #315DB5;outline-offset:3px}
+:is(#tab-carriere,#tab-succes) .company-eyebrow,.company-meta{font-size:.75rem;text-transform:uppercase;letter-spacing:.065em;font-weight:700;color:var(--muted)}
+#tab-carriere .career-hero{position:relative;overflow:hidden;background:linear-gradient(120deg,#0A1E4A,#1A3A7C);color:#fff;border:0;padding:22px;gap:14px}
+#tab-carriere .career-hero .company-eyebrow,#tab-carriere .career-hero .muted{color:#E2E9F9}
+#tab-carriere .grade{color:#fff;font-size:clamp(23px,3vw,34px);line-height:1.15}
+#tab-carriere .career-hero-main{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}
+#tab-carriere .career-goal-value{font-size:clamp(17px,2vw,24px);font-weight:700;white-space:nowrap}
+#tab-carriere .career-hero .bar{background:#ffffff29;overflow:hidden}
+#tab-carriere .career-hero .bar i{background:#F27083;border-radius:20px}
+#tab-carriere .career-goals{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#tab-carriere .career-goals:empty{display:none}
+#tab-carriere .career-goals ul{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px}
+#tab-carriere .career-goals li{border:1px solid #ffffff50;background:#ffffff13;padding:5px 9px;border-radius:7px;line-height:1.4;font-size:13px}
+#tab-carriere .telem{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr))}
+#tab-carriere .ladder li{min-width:0;border-left:3px solid var(--line)}
+#tab-carriere .ladder li.done{border-left-color:var(--ok)}
+#tab-carriere .ladder li.current{border-left-color:var(--red)}
+#tab-carriere .ladder li>div,#tab-carriere .row>h2{min-width:0;overflow-wrap:anywhere}
+#tab-missions .maxday{background:#F7F9FD}
+#tab-missions .daily{grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr))}
+#tab-missions .dm{min-width:0;min-height:110px;padding:13px;overflow-wrap:anywhere}
+#tab-missions .dm .r,#tab-missions .mi .t{font-size:17px}
+#tab-missions .mi{min-width:0;border-left:3px solid var(--line);padding:11px 14px;overflow-wrap:anywhere}
+#tab-missions .mi.on{border-left-color:var(--navy);box-shadow:0 2px 6px #0A1E4A12;background:#F7FAFF}
+#tab-missions .mis-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
+#tab-missions .mis-detail{top:86px}
+#tab-missions .mission-progress{background:#F3F6FB;padding:10px 12px;border-radius:8px;margin:12px 0}
+#tab-missions .mission-progress p{font-size:13px;margin:0 0 6px}
+#tab-missions .mission-progress progress{width:100%;height:9px;accent-color:var(--navy2)}
+:is(#tab-missions,#tab-succes) .company-filter{display:flex;flex-direction:column;gap:12px}
+:is(#tab-missions,#tab-succes) .company-filter h2{margin-bottom:0}
+:is(#tab-missions,#tab-succes) .company-filter p{margin:4px 0 0}
+#tab-succes .ach-head{background:#F7F9FD;align-items:center;gap:20px}
+#tab-succes .ach-count{font-size:clamp(29px,4vw,40px);line-height:1.2}
+#tab-succes .ach-summary{flex:1;min-width:0}
+#tab-succes .ach-summary .row{margin-bottom:6px;font-size:13px}
+#tab-succes .ach-summary strong{font-size:16px;color:var(--navy)}
+#tab-succes .ach-grid{grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr))}
+#tab-succes .ach{min-width:0;min-height:112px;align-items:start}
+#tab-succes .ach .d{font-size:13px}
+#tab-succes .ach .p{height:8px;margin-top:8px}
+#tab-succes .achievement-discord{display:flex;flex-direction:column;gap:10px}
+#tab-succes .achievement-discord h2{margin:0}
+#tab-succes #achDiscordJournal>div{padding:7px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#tab-stats .st-kpis{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+#tab-stats .st-kpi .v{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#tab-stats .st-days{display:grid;grid-template-columns:repeat(auto-fit,minmax(18px,1fr));gap:4px;height:176px;overflow:auto;align-items:end}
+#tab-stats .st-days>div{min-width:0;height:100%}
+#tab-stats .st-days .n{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+#tab-stats .st-days .d{font-size:10px}
+#tab-stats .st-donut{outline:1px solid var(--line);outline-offset:3px}
+#tab-stats .st-bars>div{grid-template-columns:minmax(0,1fr) minmax(45px,1fr) auto}
+#tab-stats #stPilots .st-bars>div{grid-template-columns:28px minmax(0,1fr) minmax(38px,1fr) auto}
+#tab-stats .st-bars .l{white-space:normal;overflow-wrap:anywhere}
+#tab-stats .st-list>div{grid-template-columns:minmax(0,1fr) auto minmax(45px,auto)}
+#tab-stats #stRecent{overflow:auto;max-width:100%}
+#tab-stats .st-table{min-width:440px;border-collapse:collapse}
+#tab-stats .st-table th{text-align:left;font-size:12px;color:var(--muted);background:#F5F7FB;padding:7px 5px}
+#tab-stats .st-table td{padding:8px 5px;white-space:normal}
+#tab-chat .chat-grid{grid-template-columns:minmax(0,1fr) minmax(190px,255px)}
+#tab-chat .chat-main{min-width:0;gap:10px}
+#tab-chat .chat-conversation-head{border-bottom:1px solid var(--line);padding-bottom:8px}
+#tab-chat .chat-conversation-head h2,#tab-chat .chat-conversation-head p{margin:0}
+#tab-chat .chat-list{gap:4px;min-height:200px;max-height:calc(100vh - 360px);padding:3px 6px}
+#tab-chat .cm{padding:8px 10px;border:1px solid transparent;align-items:start}
+#tab-chat .cm.me{background:#EDF3FD;border-color:#DBE7FC}
+#tab-chat .cm.company-direction{border-left:3px solid var(--navy2);background:#F7F9FD}
+#tab-chat .cm .ctext{font-size:14px;line-height:1.55;padding:3px 0}
+#tab-chat .cact{position:static;display:flex;flex-wrap:wrap;gap:5px;margin-top:4px;justify-content:flex-end}
+#tab-chat .cact button{padding:3px 7px;border-color:transparent;background:transparent;color:var(--muted)}
+#tab-chat .cact button:hover,#tab-chat .cact button:focus-visible{border-color:var(--line);background:#fff;color:var(--red)}
+#tab-chat .chat-side{position:static}
+#tab-chat .co .n,#tab-chat .co .s{overflow-wrap:anywhere}
+@container(max-width:620px){
+  :is(#tab-carriere,#tab-stats) .cards2,#tab-missions .mis-grid,#tab-chat .chat-grid{grid-template-columns:minmax(0,1fr)}
+  #tab-missions .mis-detail{position:static}
+  #tab-succes .ach-head{flex-wrap:wrap;gap:10px}
+  #tab-succes .ach-summary{flex-basis:100%}
+  #tab-chat .chat-main{min-height:0}
+  #tab-chat .chat-list{max-height:48vh}
+  #tab-stats .st-days{grid-template-columns:repeat(14,minmax(20px,1fr))}
+  #tab-stats .st-bars>div,#tab-stats #stPilots .st-bars>div{font-size:12px;gap:5px}
+}

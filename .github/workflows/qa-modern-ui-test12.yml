@@ -1,0 +1,38 @@
+name: Validation interface Tracker Test.12 uniquement
+on:
+  push:
+    branches: ['qa-modern-ui-test12-c']
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Tests ciblés statiques
+        run: node test/modern-home.js && node test/modern-flights.js
+      - name: Captures Electron et interactions
+        shell: bash
+        run: |
+          mkdir -p before
+          git archive facb873e99080f0c144f035ae0060a2e68404274 renderer | tar -xf - -C before
+          TRACKER_BASELINE="$PWD/before" npx --no-install electron test/modern-ui.cjs
+          test -f ui-validation/PASS.txt
+          test "$(find ui-validation -name '*.png' | wc -l)" -ge 35
+      - name: Garder les captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-UI-QA-Test12
+          path: ui-validation/*.png
+          if-no-files-found: warn
+          retention-days: 7
