@@ -1,0 +1,97 @@
+/* Tracker Test.12 – Vols. Scoped to three existing sections; all controls stay on one page. */
+#tab-planning .body,#tab-vol .body,#tab-vols .body{gap:14px;min-width:0}
+#tab-planning .body>.card{margin-bottom:0}
+#tab-planning .flight-filter-card,#tab-vol .card,#tab-vols .card{min-width:0;box-shadow:0 2px 6px #0a1e4a0a}
+.flight-filter-heading,.flight-history-tools{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.flight-filter-heading h2,.flight-history-tools h2{margin-bottom:3px}
+.flight-filter-heading p,.flight-history-tools p{margin:0}
+#tab-planning #genAircraftCount{margin:5px 0 9px}
+.flight-aircraft-filter{flex:1;max-width:330px;min-width:210px}
+.flight-aircraft-filter input,#reportSearch{width:100%;min-width:0}
+#tab-planning .gen-planes{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:8px}
+#tab-planning .gen-plane{min-width:0;border-width:1px}
+#tab-planning .gen-plane.on{border:2px solid var(--red);box-shadow:0 0 0 2px #c8102e16}
+#tab-planning .gen-plane .img{width:88px;min-height:84px}
+#tab-planning .gen-plane .bd{padding:9px;min-width:0;overflow-wrap:anywhere;line-height:1.3}
+#tab-planning .gen-plane .bd>b{font-size:15px;color:var(--navy)}
+#tab-planning .gen-plane .bd>span{font-size:12px}
+#tab-planning .flight-filter-row{display:flex;gap:14px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:13px;padding-top:13px}
+#tab-planning .flight-filter-row>div{flex:1;min-width:min(100%,335px)}
+#tab-planning .gen-cat{min-width:0;flex:0 1 auto;padding:7px 10px;border-width:1px;font-size:13px;min-height:44px}
+#tab-planning .gen-cat span{font-size:11px}
+#tab-planning #genMode{gap:6px}
+#tab-planning .flight-departure-filter{margin-top:12px;align-items:flex-end;border-top:1px solid var(--line);padding-top:10px}
+#tab-planning #genFrom{min-width:min(100%,300px);flex:1;margin:0}
+#tab-planning #genDurationField{min-width:175px}
+#tab-planning #genDurationHint{max-width:205px}
+#tab-planning .flight-results-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#tab-planning .flight-results-heading h2{margin:0}
+#tab-planning .gen-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:10px;margin-top:8px}
+#tab-planning .gen-f{padding:12px 14px;min-width:0}
+#tab-planning .gen-f>.row{flex-wrap:wrap;gap:6px}
+#tab-planning .gen-facts{min-width:0;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+#tab-planning .gen-facts span{min-width:0;overflow-wrap:anywhere}
+#tab-planning .gen-leg{flex-wrap:wrap;gap:9px;min-width:0}
+#tab-planning .gen-leg .gen-facts{grid-template-columns:repeat(4,minmax(0,1fr))!important;flex:1;min-width:min(100%,300px)}
+#tab-planning .gen-legs-list .gl,#tab-planning .dg-steps>li{flex-wrap:wrap}
+#tab-planning .gen-mine .row{flex-wrap:wrap}
+#tab-vol .top,#tab-vols .top{gap:8px;flex-wrap:wrap}
+#tab-vol .top-actions,#tab-vols .top>.row{flex-wrap:wrap;gap:7px}
+#tab-vol .flight-step{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+#tab-vol .flight-step>span{display:grid;place-items:center;flex:none;width:40px;height:40px;background:var(--navy);color:#fff;border-radius:10px;font-weight:800;font-variant-numeric:tabular-nums}
+#tab-vol .flight-step h2{margin:0 0 3px}
+#tab-vol .flight-start-actions{margin-top:14px}
+#tab-vol #startMsg,#tab-vol #sbMsg{min-width:0;overflow-wrap:anywhere}
+#tab-vol .strip{grid-template-columns:1.55fr repeat(6,minmax(0,1fr));gap:10px;padding:12px 14px;align-items:start}
+#tab-vol .strip>div{min-width:0}
+#tab-vol .strip .v{white-space:normal;font-size:clamp(15px,1.3vw,19px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#tab-vol .strip .k{line-height:1.25}
+#tab-vol .strip .cs{font-size:20px;overflow-wrap:anywhere}
+#tab-vol .phases{flex-wrap:wrap;justify-content:space-between}
+#tab-vol .ph{min-width:62px;flex:1}
+#tab-vol .flight-telem-card{padding:11px 14px}
+#tab-vol .flight-telem-card h3{margin:0 0 8px}
+#tab-vol .flight-telem-card .kp{grid-template-columns:repeat(6,minmax(0,1fr))}
+#tab-vol .flight-telem-card .tl{border:1px solid var(--line);min-width:0}
+#tab-vol .flight-telem-card .tl .v{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#tab-vol .ops-grid{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+#tab-vol .max-head,#tab-vol .map-card>.row{flex-wrap:wrap}
+#tab-vol .max-head .btn{margin-left:0}
+#tab-vol .map-card .tag{font-size:11px;min-height:34px}
+#tab-vol .map-card svg{min-height:160px}
+#tab-vol .map-legend{flex-wrap:wrap;gap:8px}
+#tab-vols #logbookMsg:empty{display:none}
+#tab-vols .flight-history-tools>div:last-child{flex:1;max-width:440px;min-width:min(100%,260px)}
+#tab-vols .flight-history-tools .field{margin-top:0}
+#tab-vols #reportSearchCount{flex:1}
+#tab-vols #reports>.card{margin-bottom:0}
+#tab-vols #reports .lb-scroll table{min-width:760px}
+#tab-vols #reports .lb-scroll th,#tab-vols #reports .lb-scroll td{padding:8px 10px}
+#tab-vols #reports .lb-scroll tbody tr:nth-child(even){background:#f8fafc}
+#tab-vols #reports .lb-scroll tbody tr:hover{background:#edf3fc}
+#tab-vols #reports .lb-scroll td:nth-child(3){white-space:nowrap;font-weight:600;color:var(--navy)}
+#tab-vols #personalLogbook .lb-kpi{background:#f8fafc}
+:is(#tab-vol,#tab-vols,#tab-planning) :is(button,input,select,a,summary):focus-visible{outline:3px solid #3475de;outline-offset:2px}
+@media(max-width:1150px){
+  #tab-vol .strip{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #tab-vol .strip>div:first-child{grid-column:span 2}
+  #tab-vol .flight-telem-card .kp{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:900px){
+  #tab-vol .ops-grid,#tab-vol #prep>.cards2{grid-template-columns:minmax(0,1fr)}
+  #tab-vol .strip{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #tab-vol .strip>div:first-child{grid-column:1/-1}
+  #tab-planning .flight-aircraft-filter{max-width:none;min-width:min(100%,210px)}
+  #tab-planning .gen-leg .m{min-width:125px}
+}
+@media(max-width:730px){
+  #tab-planning .body,#tab-vol .body,#tab-vols .body{padding:12px;gap:11px}
+  #tab-planning .top,#tab-vol .top,#tab-vols .top{padding:10px 12px}
+  #tab-vol .top-actions .btn,#tab-vols .top>.row .btn{font-size:12px;padding:0 10px;min-height:36px}
+  #tab-planning .card,#tab-vol .card,#tab-vols .card{padding:11px 12px}
+  #tab-vol .strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #tab-vol .flight-telem-card .kp{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #tab-planning .flight-departure-filter{align-items:stretch}
+  #tab-planning #genDurationField{min-width:min(100%,175px);flex:1}
+  #tab-planning .gen-leg .gen-facts{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}

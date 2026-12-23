@@ -9,7 +9,12 @@ const S = { store: null, plan: null, flight: null, phase: null, simOk: false, mu
 // ---------------- navigation ----------------
 document.querySelectorAll('.nav[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 function showTab(name) {
-  document.querySelectorAll('.nav').forEach((x) => x.classList.toggle('on', x.dataset.tab === name));
+  document.querySelectorAll('.nav').forEach((x) => {
+    const active = x.dataset.tab === name;
+    x.classList.toggle('on', active);
+    if (active) x.setAttribute('aria-current', 'page');
+    else x.removeAttribute('aria-current');
+  });
   document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + name));
   if (name === 'vols') renderReports();
   if (name === 'stats') loadStats();
@@ -1366,14 +1371,18 @@ async function renderReports() {
   const seq = ++logbookRequest;
   $('personalLogbook').innerHTML = '<div class="card muted">Chargement de ton carnet…</div>';
   $('reports').innerHTML = '';
+  $('reportSearchCount').textContent = 'Chargement des rapports…';
   $('ponctHead').hidden = true;
   let book;
   try { book = await afv.logbookData(); } catch (_) {
-    if(seq===logbookRequest) $('personalLogbook').innerHTML='<div class="card muted">Carnet indisponible. Clique sur Actualiser.</div>';
+    if(seq===logbookRequest) {
+      $('personalLogbook').innerHTML='<div class="card muted">Carnet indisponible. Clique sur Actualiser.</div>';
+      $('reportSearchCount').textContent='Carnet indisponible.';
+    }
     return;
   }
   if(seq!==logbookRequest) return;
-  if(!book?.total) { $('personalLogbook').innerHTML='<div class="card muted">Carnet indisponible.</div>'; return; }
+  if(!book?.total) { $('personalLogbook').innerHTML='<div class="card muted">Carnet indisponible.</div>'; $('reportSearchCount').textContent='Carnet indisponible.'; return; }
   renderPersonalLogbook(book);
   const t = book.total;
   $('ponctHead').hidden = !t.rated;
@@ -1391,7 +1400,28 @@ async function renderReports() {
   $('reports').innerHTML = '<div class="card"><h2>Historique · ' + real.length + ' vols récents sur ' + t.flights + '</h2><p class="muted small">Le PDF contient le carnet complet.</p>' + table(real,0) + '</div>' +
     (demo.length ? '<details class="card lb-details"><summary>Vols de démonstration (direction, hors statistiques)</summary>'+table(demo,real.length)+'</details>' : '');
   $('reports').querySelectorAll('[data-debrief-row]').forEach(b=>b.addEventListener('click',()=>showReport(list[+b.dataset.debriefRow])));
+  filterReportRows();
 }
+function flightSearchNormalize(value) {
+  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr-FR').trim();
+}
+function filterReportRows() {
+  const box = $('reports');
+  const q = flightSearchNormalize($('reportSearch').value).split(/\s+/).filter(Boolean);
+  let personal=0, personalMatch=0, demo=0, demoMatch=0;
+  box.querySelectorAll('tbody tr').forEach(row => {
+    const isDemo = !!row.closest('details');
+    const words = flightSearchNormalize([...row.cells].slice(0,-1).map(cell=>cell.textContent).join(' '));
+    const visible = q.every(word=>words.includes(word));
+    row.hidden = !visible;
+    if (isDemo) { demo++; if(visible)demoMatch++; }
+    else { personal++; if(visible)personalMatch++; }
+  });
+  const result = personalMatch + '/' + personal + ' rapports personnels affichés' + (demo?' · '+demoMatch+'/'+demo+' démonstrations (Direction)':'');
+  if (box.querySelector('table') || box.querySelector('.empty')) $('reportSearchCount').textContent = result + (q.length && personalMatch+demoMatch===0?' · Aucun résultat, essaie une autre recherche.':'');
+}
+$('reportSearch').addEventListener('input', filterReportRows);
+$('reportSearchClear').addEventListener('click',()=>{$('reportSearch').value='';filterReportRows();$('reportSearch').focus();});
 $('btnRefreshLogbook').addEventListener('click', renderReports);
 $('btnOpenReports').addEventListener('click', () => afv.openFolder('rapports'));
 $('btnLogbook').addEventListener('click', async () => {
@@ -1411,7 +1441,7 @@ async function loadStats() {
   let r;
   try { r = await afv.getStats(); } catch (e) { r = { ok: false, error: String(e) }; }
   if (!r || !r.ok) {
-    $('statsSub').textContent = 'Statistiques indisponibles pour le moment' + (S.store && S.store.settings.chat === false ? ' (la connexion à la communauté est désactivée dans les réglages)' : '') + '.';
+    $('statsSub').textContent = 'Statistiques indisponibles pour le moment' + (S.store && S.store.settings.chat === false ? ' (la connexion à la communauté est désactivée dans les réglages)' : '') + '.' + ($('stKpis').querySelector('.st-kpi')?' Dernières données connues affichées ; actualisation non confirmée.':'');
     if (!$('stKpis').innerHTML) $('stKpis').innerHTML = '<div class="empty">Pas de connexion au serveur de la compagnie. Vérifie ta connexion internet puis clique sur « Actualiser ».</div>';
     return;
   }
@@ -1420,18 +1450,20 @@ async function loadStats() {
 }
 function renderStats(st) {
   const m = st.month || {}, a = st.all || {};
-  const pct = (o) => (o.rated ? Math.round(o.on_time / o.rated * 100) + ' %' : '—');
+  const pct=o=>Number.isFinite(o.rated)&&o.rated>0&&Number.isFinite(o.on_time)?Math.round(o.on_time/o.rated*100)+' %':'—';
+  const nfmt=n=>Number.isFinite(n)?n.toLocaleString('fr-FR'):'—';
+  const hknown=n=>Number.isFinite(n)?hmin(n):'—';
   const mois = new Date().toLocaleDateString('fr-FR', { month: 'long' });
   $('statsSub').textContent = 'Les vols de tous les pilotes des Ailes Tricolores · mis à jour à ' + new Date(st.generated_at || Date.now()).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   $('stKpis').innerHTML = [
-    ['Vols en ' + mois, (m.flights || 0).toLocaleString('fr-FR'), (a.flights || 0).toLocaleString('fr-FR') + ' depuis le début'],
-    ['Heures en ' + mois, hmin(m.block_min), hmin(a.block_min) + ' au total'],
-    ['Pilotes actifs', String(m.pilots || 0), (a.pilots || 0) + ' pilotes ont volé'],
+    ['Vols en ' + mois, nfmt(m.flights), nfmt(a.flights) + ' depuis le début'],
+    ['Heures en ' + mois, hknown(m.block_min), hknown(a.block_min) + ' au total'],
+    ['Pilotes actifs', nfmt(m.pilots), nfmt(a.pilots) + ' pilotes ont volé'],
     ['Ponctualité', pct(m), pct(a) + ' depuis le début'],
     ['Atterrissage moyen', m.avg_landing != null ? m.avg_landing + ' ft/min' : '—', a.avg_landing != null ? a.avg_landing + ' ft/min depuis le début' : '']
   ].map(([k, v, s]) => '<div class="card st-kpi"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div><div class="muted small">' + esc(s) + '</div></div>').join('');
-  const days = st.days || [], max = Math.max(1, ...days.map((d) => d.flights));
-  $('stDays').innerHTML = days.length ? '<div class="st-days">' + days.map((d) => { const dt = new Date(d.d + 'T12:00:00Z'); return '<div title="' + esc(dt.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })) + ' : ' + d.flights + ' vol' + (d.flights > 1 ? 's' : '') + '"><span class="n">' + (d.flights || '') + '</span><i style="height:' + Math.max(2, d.flights / max * 100) + '%"></i><span class="d">' + dt.toLocaleDateString('fr-FR', { weekday: 'narrow' }) + dt.getUTCDate() + '</span></div>'; }).join('') + '</div>' : '<div class="muted">Aucun vol.</div>';
+  const days=Array.isArray(st.days)?st.days.filter(d=>d&&Number.isFinite(d.flights)&&d.flights>=0&&Number.isFinite(Date.parse(d.d+'T12:00:00Z'))):[], max=Math.max(1,...days.map(d=>d.flights));
+  $('stDays').innerHTML=days.length?'<div class="st-days" role="list" aria-label="Vols par jour">'+days.map(d=>{const dt=new Date(d.d+'T12:00:00Z'),label=dt.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'})+' : '+d.flights+' vol'+(d.flights>1?'s':'');return '<div role="listitem" aria-label="'+esc(label)+'" title="'+esc(label)+'"><span class="n">'+d.flights+'</span><i aria-hidden="true" style="height:'+d.flights/max*100+'%"></i><span class="d">'+dt.toLocaleDateString('fr-FR',{weekday:'narrow'})+dt.getUTCDate()+'</span></div>';}).join('')+'</div>':'<div class="muted">Données d’activité indisponibles.</div>';
   const pp = st.punctual_pilots || [];
   $('stPonct').innerHTML = m.rated ? '<div class="st-donut" style="--p:' + Math.round(m.on_time / m.rated * 100) + '"><span>' + pct(m) + '</span></div><div class="muted small" style="text-align:center;margin:6px 0 10px">' + m.on_time + ' vols à l’heure sur ' + m.rated + ' vols du programme</div>' +
     (pp.length ? '<div class="st-list">' + pp.map((p) => '<div><span>' + esc(p.pseudo) + '</span><b>' + Math.round(p.on_time / p.rated * 100) + ' %</b><small>' + p.on_time + '/' + p.rated + '</small></div>').join('') + '</div>' : '<div class="muted small">Classement des pilotes ponctuels dès 3 vols du programme dans le mois.</div>')
@@ -1444,12 +1476,12 @@ function renderStats(st) {
   const td = st.top_dest || [], dmax = Math.max(1, ...td.map((d) => d.flights));
   $('stDest').innerHTML = td.length ? '<div class="st-bars">' + td.map((d) => '<div><span class="l"><b>' + esc(d.icao) + '</b> <small class="muted">' + esc(ap(d.icao)) + '</small></span><span class="b"><i style="width:' + (d.flights / dmax * 100) + '%"></i></span><span class="v">' + d.flights + '</span></div>').join('') + '</div>' : '<div class="muted">Aucune destination pour le moment.</div>';
   const ty = st.types || [];
-  const tname = (t) => (/B77W|777/.test(t) ? 'Boeing 777-300ER' : /A20N/.test(t) ? 'Airbus A320neo' : /A32/.test(t) ? 'Airbus A320' : t);
+  const tname=t=>({A319:'Airbus A319',A320:'Airbus A320',A20N:'Airbus A320neo',A321:'Airbus A321',A21N:'Airbus A321neo',A359:'Airbus A350-900',A35K:'Airbus A350-1000',B738:'Boeing 737-800',B38M:'Boeing 737 MAX 8',B77W:'Boeing 777-300ER'}[String(t).toUpperCase()]||t||'Type inconnu');
   $('stTypes').innerHTML = ty.length ? '<div class="st-list">' + ty.map((t) => '<div><span>' + esc(tname(t.type)) + '</span><b>' + t.flights + ' vol' + (t.flights > 1 ? 's' : '') + '</b><small>' + hmin(t.block_min) + '</small></div>').join('') + '</div>' : '<div class="muted">—</div>';
   const ro = st.top_routes || [];
   $('stRoutes').innerHTML = ro.length ? '<div class="st-list">' + ro.map((x) => '<div><span>' + esc(x.dep) + ' → ' + esc(x.arr) + '</span><b>' + x.flights + '</b><small></small></div>').join('') + '</div>' : '<div class="muted">—</div>';
   const rc = st.recent || [];
-  $('stRecent').innerHTML = rc.length ? '<table class="st-table"><tbody>' + rc.map((x) => '<tr><td>' + esc(new Date(x.flown_at).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })) + '</td><td><b>' + esc(x.pseudo) + '</b></td><td>' + esc(x.flight_number || '') + '</td><td>' + esc(x.dep) + ' → ' + esc(x.arr) + '</td><td>' + (x.block_min != null ? hmin(x.block_min) : '—') + '</td><td>' + (x.on_time == null ? '' : x.on_time ? '<span class="pz ok">À l’heure</span>' : '<span class="pz late">+' + x.delay_min + ' min</span>') + '</td></tr>').join('') + '</tbody></table>' : '<div class="muted">Aucun vol pour le moment.</div>';
+  $('stRecent').innerHTML = rc.length ? '<table class="st-table"><thead><tr><th scope="col">Date</th><th scope="col">Pilote</th><th scope="col">Vol</th><th scope="col">Trajet</th><th scope="col">Durée</th><th scope="col">Horaire</th></tr></thead><tbody>' + rc.map((x) => '<tr><td>' + esc(new Date(x.flown_at).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })) + '</td><td><b>' + esc(x.pseudo) + '</b></td><td>' + esc(x.flight_number || '') + '</td><td>' + esc(x.dep) + ' → ' + esc(x.arr) + '</td><td>' + (x.block_min != null ? hmin(x.block_min) : '—') + '</td><td>' + (x.on_time == null ? '' : x.on_time ? '<span class="pz ok">À l’heure</span>' : '<span class="pz late">+' + x.delay_min + ' min</span>') + '</td></tr>').join('') + '</tbody></table>' : '<div class="muted">Aucun vol pour le moment.</div>';
 }
 $('btnStatsRefresh').addEventListener('click', loadStats);
 
@@ -1688,8 +1720,14 @@ function renderCareer() {
   $('carSub').textContent = (S.store.settings.pilot || 'Pilote') + ' · ' + c.points + ' points';
   $('carGrade').textContent = c.gradeName;
   $('carNext').textContent = c.next ? 'Prochain grade : ' + c.next + (c.todo.length ? ' · il reste ' + c.todo.join(', ') : ' · conditions remplies') : 'Tu as atteint le plus haut grade de la compagnie.';
-  const prevH = [0, 100, 250, 600, 1200][c.grade];
-  $('carBar').style.width = c.next ? Math.max(2, Math.min(100, Math.round(((c.hours - prevH) / (c.nextHours - prevH)) * 100))) + '%' : '100%';
+  const knownHours=Number.isFinite(c.hours) && c.hours>=0;
+  const hourTarget=Number.isFinite(c.nextHours) && c.nextHours>0;
+  const progress=c.next ? (knownHours && hourTarget ? Math.min(100,Math.max(0,Math.round(c.hours/c.nextHours*100))) : null) : 100;
+  $('carBar').style.width=(progress ?? 0)+'%';
+  if(progress!=null) $('carProgress').setAttribute('aria-valuenow',String(progress)); else $('carProgress').removeAttribute('aria-valuenow');
+  $('carProgress').setAttribute('aria-valuetext',c.next ? (knownHours && hourTarget ? fmtH(c.hours)+' sur '+fmtH(c.nextHours)+' (heures, hors autres critères)' : 'Heures indisponibles') : 'Dernier grade atteint');
+  $('carHoursGoal').textContent=c.next ? (knownHours && hourTarget ? fmtH(c.hours)+' / '+fmtH(c.nextHours) : 'Heures : —') : 'Grade final';
+  $('carGoals').innerHTML=c.next ? '<span class="company-eyebrow">Objectifs restants</span>'+(c.todo.length ? '<ul>'+c.todo.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>' : '<span>Conditions remplies</span>') : '';
   $('carStats').innerHTML = [['Heures de vol', fmtH(c.hours)], ['Vols effectués', c.flights], ['Missions validées', c.training + c.regular], ['Atterrissage moyen', c.avgLanding == null ? '—' : c.avgLanding + ' ft/min']].concat(c.hub ? [['Hub', esc(c.hub) + ' <span class="muted small">' + c.hubFlights + ' vol' + (c.hubFlights > 1 ? 's' : '') + '</span>']] : [])
     .map(([k, v]) => '<div class="tl"><div class="k">' + k + '</div><div class="v">' + v + '</div></div>').join('');
   $('carLadder').innerHTML = c.grades.map((g, i) => '<li class="' + g.state + '"><span class="dotg">' + (g.state === 'done' ? '✓' : i + 1) + '</span><div><b>' + esc(g.name) + '</b>' + (g.state === 'current' ? ' · <span style="color:var(--red);font-weight:700">ton grade</span>' : '') +
@@ -1709,14 +1747,16 @@ function renderMissions() {
   $('misDaily').innerHTML = c.daily.length ? c.daily.map((id, i) => { const m = byId[id]; return '<button class="dm' + (i === 0 ? ' first' : '') + '" data-mis="' + id + '">' + (i === 0 ? '<span class="x2">Vol du jour · points ×2</span>' : '') +
     '<span class="r">' + esc(m.from) + ' → ' + esc(m.to) + '</span><span class="small">' + esc(m.title) + '</span><span class="muted small">' + esc(m.aircraft) + ' · ' + esc(m.duration) + ' · +' + m.reward * m.bonus + ' pts</span></button>'; }).join('')
     : '<p class="muted">Aucune mission disponible pour ton grade aujourd’hui.</p>';
-  const filters = [['all', 'Toutes'], ['pass', 'Passagers'], ['cargo', 'Cargo'], ['charter', 'Charter / VIP'], ['human', 'Humanitaire'], ['form', 'Formation']];
+  const accepted=c.missions.filter(m=>m.accepted).length, available=c.missions.filter(m=>!m.locked&&!m.accepted).length;
+  $('misOverview').textContent=accepted+' acceptée(s) · '+available+' à accepter';
+  const filters = [['all', 'Toutes'], ['accepted','Acceptées'], ['available','À accepter'], ['pass', 'Passagers'], ['cargo', 'Cargo'], ['charter', 'Charter / VIP'], ['human', 'Humanitaire'], ['form', 'Formation']];
   $('misFilters').innerHTML = filters.map(([k, l]) => '<button class="tag' + (S.misFilter === k ? ' on' : '') + '" data-filter="' + k + '" aria-pressed="' + (S.misFilter === k) + '">' + l + '</button>').join('');
-  const shown = c.missions.filter((m) => S.misFilter === 'all' || m.cat === S.misFilter);
-  if (!S.misSel || !byId[S.misSel]) S.misSel = (c.active || (shown[0] && shown[0].id));
-  $('misList').innerHTML = shown.map((m) => '<button class="mi' + (m.id === S.misSel ? ' on' : '') + '" data-mis="' + m.id + '"><span class="r">' + esc(m.category) + ' · ' + esc(m.from) + ' → ' + esc(m.to) + '</span><span class="t">' + esc(m.title) + '</span>' +
-    '<span class="muted small">' + esc(m.role) + ' · ' + esc(m.aircraft) + ' · ' + esc(m.duration) + '</span><span class="st' + (m.locked ? ' lock' : m.accepted ? ' run' : '') + '">' + esc(m.status) + '</span></button>').join('');
-  const m = byId[S.misSel];
-  if (!m) { $('misDetail').innerHTML = ''; return; }
+  const shown = c.missions.filter((m) => S.misFilter==='accepted' ? m.accepted : S.misFilter==='available' ? !m.locked&&!m.accepted : S.misFilter === 'all' || m.cat === S.misFilter);
+  if (!S.misSel || !shown.some(x=>x.id===S.misSel)) S.misSel=shown.some(x=>x.id===c.active)?c.active:shown[0]?.id;
+  $('misList').innerHTML = shown.length ? shown.map((m) => '<button class="mi' + (m.id === S.misSel ? ' on' : '') + '" aria-pressed="'+(m.id===S.misSel)+'" data-mis="' + m.id + '"><span class="r">' + esc(m.category) + ' · ' + esc(m.from) + ' → ' + esc(m.to) + '</span><span class="t">' + esc(m.title) + '</span>' +
+    '<span class="muted small">' + esc(m.role) + ' · ' + esc(m.aircraft) + ' · ' + esc(m.duration) + '</span><span class="st' + (m.locked ? ' lock' : m.accepted ? ' run' : '') + '">' + esc(m.status) + '</span></button>').join('') : '<p class="card muted">Aucune mission dans ce filtre.</p>';
+  const m = shown.find(x=>x.id===S.misSel);
+  if (!m) { $('misDetail').innerHTML = '<p class="muted">Choisis une mission dans la liste pour voir son briefing.</p>'; return; }
   const btn = m.locked ? '<p class="muted"><b>Verrouillée :</b> ' + esc(m.locked) + '</p>'
     : m.accepted ? '<div class="row wrap"><button class="btn red" data-fly="' + m.id + '">Voler cette mission</button><button class="btn ghost" data-sb="' + m.id + '">Préparer dans SimBrief</button><button class="btn ghost" data-drop="' + m.id + '">Abandonner</button></div>'
       : '<div class="row wrap"><button class="btn red" data-accept="' + m.id + '">Accepter la mission</button><button class="btn ghost" data-sb="' + m.id + '">Préparer dans SimBrief</button></div>';
@@ -1724,15 +1764,15 @@ function renderMissions() {
     '<div class="am"><div class="t">Rôle à tenir : ' + esc(m.role) + '</div><div class="muted">' + esc(m.roleDesc) + '</div></div>' +
     '<div class="kv"><div><div class="k">Appareil</div><div class="v">' + esc(m.aircraft) + '</div></div><div><div class="k">Durée estimée</div><div class="v">' + esc(m.duration) + '</div></div>' +
     '<div><div class="k">Grade minimum</div><div class="v">' + esc(m.gradeName) + '</div></div><div><div class="k">Récompense</div><div class="v">+' + m.reward * m.bonus + ' points' + (m.gives ? ' · qualif. ' + esc(m.gives) : '') + '</div></div></div>' +
-    (m.repeat > 1 ? '<p class="muted">Progression : ' + m.validated + ' / ' + m.repeat + ' vols validés.</p>' : '') +
+    (m.repeat > 1 ? '<div class="mission-progress"><p>Progression : ' + m.validated + ' / ' + m.repeat + ' vols validés.</p><progress aria-label="Vols validés" value="'+Math.max(0,Math.min(m.validated,m.repeat))+'" max="'+m.repeat+'"></progress></div>' : '') +
     '<p class="muted"><b>Briefing :</b> ' + esc(m.brief) + '</p>' +
     '<p class="muted small">Pour valider : charge le plan SimBrief ' + esc(m.from) + ' → ' + esc(m.to) + ' dans le tracker, choisis cette mission et vole jusqu’au parking sans atterrissage trop dur.</p>' + btn;
 }
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-mis],[data-filter],[data-accept],[data-drop],[data-fly],[data-sb]');
   if (!b) return;
-  if (b.dataset.filter) { S.misFilter = b.dataset.filter; renderMissions(); return; }
-  if (b.dataset.mis) { S.misSel = b.dataset.mis; if (!$('tab-missions').classList.contains('on')) showTab('missions'); renderMissions(); return; }
+  if (b.dataset.filter) { S.misFilter = b.dataset.filter; S.misSel=null; renderMissions(); return; }
+  if (b.dataset.mis) { S.misSel = b.dataset.mis; if(!b.closest('#misList')) S.misFilter='all'; if (!$('tab-missions').classList.contains('on')) showTab('missions'); renderMissions(); return; }
   if (b.dataset.accept) { await refreshCareer(await afv.acceptMission(b.dataset.accept)); return; }
   if (b.dataset.drop) { await refreshCareer(await afv.dropMission(b.dataset.drop)); return; }
   if (b.dataset.sb) { const m = S.career.missions.find((x) => x.id === b.dataset.sb); if (m) window.open(m.simbrief); return; }
@@ -1758,18 +1798,23 @@ function renderMissionHint() {
 $('selMission').addEventListener('change', () => { afv.setActiveMission($('selMission').value || null); renderMissionHint(); });
 
 function renderInfos() {
-  const i = (S.infos && S.infos.data) || {};
+  const hasData = !!(S.infos && S.infos.data);
+  const i = hasData ? S.infos.data : {};
   const msg = i.message || {};
+  const fetchedAt = S.infos?.fetchedAt;
+  const time = typeof fetchedAt === 'number' && Number.isFinite(fetchedAt) && fetchedAt > 0 ? new Date(fetchedAt) : null;
   $('infosDate').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  $('infoTitle').textContent = msg.title || 'Bienvenue';
-  $('infoText').textContent = msg.text || '';
+  $('infoTitle').textContent = msg.title || 'Bienvenue à bord';
+  $('infoText').textContent = msg.text || (hasData ? 'Aucun message de la Direction.' : 'Message de la Direction indisponible.');
   $('infoAuthor').textContent = msg.author ? '— ' + msg.author : '';
-  $('infoEvents').innerHTML = (i.events || []).map((e) => '<div class="ev"><b>' + esc(e.title) + '</b><div class="muted">' + esc(e.note) + '</div></div>').join('') || '<p class="muted">Aucun événement aujourd’hui.</p>';
-  $('infoAlerts').innerHTML = (i.alerts || []).map((a) => '<div class="ev"><b>' + esc(a.kind) + '</b><div class="muted">' + esc(a.text) + '</div></div>').join('') || '<p class="muted">Aucune alerte.</p>';
+  $('homeInfoSource').textContent = time && Number.isFinite(time.getTime()) ? 'Informations consultées le ' + time.toLocaleString('fr-FR') : hasData ? 'Informations intégrées · pas d’actualisation confirmée' : '';
+  $('infoEvents').innerHTML = (Array.isArray(i.events) ? i.events : []).filter(e => e && typeof e === 'object').map((e) => '<div class="ev"><b>' + esc(e.title) + '</b><div class="muted">' + esc(e.note) + '</div></div>').join('') || '<p class="muted">' + (hasData && Array.isArray(i.events) ? 'Aucun événement annoncé.' : 'Événements indisponibles.') + '</p>';
+  $('infoAlerts').innerHTML = (Array.isArray(i.alerts) ? i.alerts : []).filter(a => a && typeof a === 'object').map((a) => '<div class="ev"><b>' + esc(a.kind) + '</b><div class="muted">' + esc(a.text) + '</div></div>').join('') || '<p class="muted">' + (hasData && Array.isArray(i.alerts) ? 'Aucune alerte annoncée.' : 'Alertes indisponibles.') + '</p>';
   const c = S.career;
-  const m = c && c.daily.length ? c.missions.find((x) => x.id === c.daily[0]) : null;
-  $('dayFlight').innerHTML = m ? '<div class="muted small">Vol du jour proposé par Max</div><h2>' + esc(m.from) + ' → ' + esc(m.to) + '</h2><p class="muted">' + esc(m.title) + ' · ' + esc(m.aircraft) + ' · ' + esc(m.duration) + '</p>' +
-    '<p><span class="x2">Points doublés aujourd’hui</span></p><button class="btn ghost" data-mis="' + m.id + '">Voir la mission</button>' : '<div class="muted small">Vol du jour</div><p class="muted">Aucune mission disponible pour ton grade.</p>';
+  const m = c && Array.isArray(c.daily) && c.daily.length && Array.isArray(c.missions) ? c.missions.find((x) => x.id === c.daily[0]) : null;
+  $('dayFlight').innerHTML = '<div class="home-eyebrow">VOL DU JOUR · MAX</div>' + (m
+    ? '<div class="home-flight"><h2 class="home-route"><span>' + esc(m.from || '—') + '</span><span class="home-route-arrow" aria-hidden="true">→</span><span>' + esc(m.to || '—') + '</span></h2><div class="home-flight-name">' + esc(m.title || 'Mission proposée') + '</div></div><div class="home-flight-meta"><div><span>Appareil</span><b>' + esc(m.aircraft || 'Non renseigné') + '</b></div><div><span>Durée</span><b>' + esc(m.duration || 'Non renseignée') + '</b></div></div><div class="home-flight-actions"><span class="x2">Points doublés aujourd’hui</span><button type="button" class="btn red" data-mis="' + esc(m.id) + '">Voir la mission</button></div>'
+    : '<h2>À toi de jouer</h2><p class="muted">' + (c && Array.isArray(c.daily) && Array.isArray(c.missions) ? 'Aucune mission disponible pour ton grade.' : 'Mission du jour indisponible.') + '</p><button class="btn ghost" type="button" data-gotab="missions">Consulter les missions</button>');
 }
 
 async function loadMetar() {
@@ -2029,6 +2074,7 @@ async function loadCompanyFleet() {
   } catch (e) { S.plan2.company = []; }
   if (S.plan2.company.length) loadBookings(true);
   if ($('tab-planning').classList.contains('on')) renderPlanning();
+  if ($('tab-hgc').classList.contains('on')) renderHangar();
 }
 setTimeout(loadCompanyFleet, 2500);
 // Réservations des avions de la compagnie (serveur partagé) : un avion pris n'est plus proposé aux autres pilotes.
@@ -2038,7 +2084,7 @@ async function loadBookings(force) {
   S.plan2.book.at = Date.now();
   try {
     const r = await afv.fleetBookings();
-    if (r && r.ok) { S.plan2.book.list = r.list; S.plan2.book.error = ''; } else S.plan2.book.error = (r && r.error) || 'Serveur injoignable.';
+    if (r && r.ok && Array.isArray(r.list)) { S.plan2.book.list = r.list; S.plan2.book.error = ''; S.plan2.book.confirmedAt=Date.now(); } else S.plan2.book.error = (r && r.error) || 'Serveur injoignable.';
   } catch (e) { S.plan2.book.error = 'Serveur injoignable.'; }
   if ($('tab-planning').classList.contains('on')) renderPlanning();
 }
@@ -2206,11 +2252,14 @@ function renderPlanning() {
   const P = S.plan2.company || [], cur = genPlane();
   $('genPlanes').innerHTML = P.length ? P.map((p) => {
     const h = hangarState(p.reg), b = bookingOf(p.reg), st = h ? hgStatus(h) : null;
-    const state = b && !b.mine ? (b.maint ? '🔧 En maintenance jusqu’à ' + hLocal(b.until) : '✈ Piloté par ' + esc(b.pseudo)) : b && b.mine ? '✈ Réservé pour toi' : st && st.k !== 'ok' ? esc(st.t) : '● Disponible';
+    const bookingsFresh=Number.isFinite(S.plan2.book.confirmedAt)&&Date.now()-S.plan2.book.confirmedAt<=120000&&!S.plan2.book.error;
+    const fleetKnown=!!h&&!S.hg.error&&h.condition!=null&&Number.isFinite(Number(h.condition));
+    const state = bookingsFresh&&b&&!b.mine ? (b.maint ? '🔧 En maintenance jusqu’à ' + hLocal(b.until) : '✈ Piloté par ' + esc(b.pseudo)) : bookingsFresh&&b&&b.mine ? '✈ Réservé pour toi' : fleetKnown&&st&&st.k!=='ok' ? esc(st.t) : fleetKnown&&bookingsFresh ? '● Disponible (état enregistré)' : 'État non confirmé';
     return '<button class="gen-plane' + (cur && cur.reg === p.reg ? ' on' : '') + '" data-genreg="' + esc(p.reg) + '" aria-pressed="' + !!(cur && cur.reg === p.reg) + '">' +
       (p.image ? '<span class="img" style="background-image:url(\'' + esc(p.image) + '\')"></span>' : '') +
       '<span class="bd"><b>' + esc(p.reg) + '</b><span>' + esc((HANGAR_TYPES[p.type] || p.label || p.type)) + (p.name ? ' · ' + esc(p.name.replace(/^Les Ailes Tricolores\s*[–-]\s*/, 'livrée ')) : '') + '</span><span class="muted small">📍 ' + esc(h ? h.location : '—') + ' · ' + state + '</span></span></button>';
   }).join('') : '<div class="muted">Chargement de la flotte…</div>';
+  filterGenAircraft();
   const cats = GEN_CATS[cur && cur.type] || ['court', 'moyen'];
   $('genCats').innerHTML = ['court', 'moyen', 'long'].map((c) => {
     const ok = cats.includes(c);
@@ -2228,6 +2277,8 @@ function renderPlanning() {
   $('genMode').innerHTML = [['vol', 'Un vol', 'au choix parmi 6'], ['jour', 'Ma journée', S.gen.cat === 'court' ? 'plusieurs vols enchaînés' : 'un aller-retour']].map(([k, l, d]) =>
     '<button class="gen-cat' + (S.gen.mode === k ? ' on' : '') + '" data-genmode="' + k + '" aria-pressed="' + (S.gen.mode === k) + '"><b>' + l + '</b><span>' + d + '</span></button>').join('') +
     (S.gen.mode === 'jour' ? '<span class="muted small" style="margin-left:10px">La compagnie fixe ta rotation : nombre de vols, destinations et horaires.</span>' : '');
+  $('genDuration').disabled = S.gen.mode === 'jour';
+  $('genDurationHint').textContent = S.gen.mode === 'jour' ? 'Le filtre ne modifie pas une rotation.' : 'Sur les propositions affichées uniquement.';
   // vol choisi
   const g = S.gen.flight;
   $('genMine').hidden = !g;
@@ -2260,7 +2311,13 @@ function renderPlanning() {
   if (!r) { $('genList').innerHTML = '<div class="card muted">Préparation des vols…</div>'; return; }
   if (!r.ok || !r.flights.length) { $('genList').innerHTML = '<div class="card empty">' + esc(r.error || 'Aucune destination ' + (GEN_CAT[S.gen.cat] || [''])[0].toLowerCase() + ' au départ de ' + from + ' pour cet avion. Choisis un autre type de vol.') + '</div>'; return; }
   const busy = cur && bookingOf(cur.reg) && !bookingOf(cur.reg).mine;
-  $('genList').innerHTML = (S.gen.msg ? '<div class="gen-warn" style="margin-bottom:10px">' + esc(S.gen.msg) + '</div>' : '') + '<div class="gen-grid">' + r.flights.map((f) =>
+  const maxDuration=Number($('genDuration').value)||0;
+  const displayed=r.flights.filter(f=>!maxDuration||(Number.isFinite(f.blockMin)&&f.blockMin<=maxDuration));
+  if(!displayed.length){
+    $('genList').innerHTML='<div class="card empty">Aucun des '+r.flights.length+' vols proposés ne correspond à la durée sélectionnée. Modifie la durée ou clique sur « Autres vols ».</div>';
+    return;
+  }
+  $('genList').innerHTML = (S.gen.msg ? '<div class="gen-warn" style="margin-bottom:10px">' + esc(S.gen.msg) + '</div>' : '') + '<div class="flight-results-heading"><h2>Vols proposés</h2><span class="muted small">'+displayed.length+'/'+r.flights.length+' itinéraires affichés</span></div><div class="gen-grid">' + displayed.map((f) =>
     '<div class="card gen-f"><div class="row between"><span class="n">' + esc(f.number) + '</span><span><span class="cat ' + esc(f.cat) + '">' + esc(GEN_CAT[f.cat][0]) + '</span>' + (f.toHub ? ' <span class="cat hub">🏠 Retour au hub</span>' : '') + '</span></div>' +
     '<div class="gen-route"><b>' + esc(f.from) + '</b><i></i><b>' + esc(f.to) + '</b></div><div class="gen-city">' + esc(f.fromName) + ' → ' + esc(f.toName) + '</div>' +
     '<div class="gen-facts">' + genTimes(f) + '<span><small>Durée</small>' + hm(f.blockMin) + '</span><span><small>Distance</small>' + fmt(f.distKm) + ' km</span></div>' +
@@ -2339,6 +2396,20 @@ afv.on('gen:changed', (g) => {
   S.gen.flight = g.flight; S.gen.day = g.day; renderPlanning(); renderDayNext(false); loadInfosNext();
   if (g.dayDone) setTimeout(() => maxSays('Journée terminée, bravo ! Je l’ai retirée de ton planning : tu peux en choisir une nouvelle quand tu veux.'), 6000);
 });
+function filterGenAircraft(){
+  const q=flightSearchNormalize($('genAircraftSearch').value).split(/\s+/).filter(Boolean);
+  const items=[...$('genPlanes').querySelectorAll('[data-genreg]')];
+  let visible=0;let selected='';
+  for(const item of items){
+    const match=q.every(word=>flightSearchNormalize(item.textContent).includes(word));
+    item.hidden=!match;
+    if(match)visible++;
+    if(item.getAttribute('aria-pressed')==='true')selected=item.dataset.genreg;
+  }
+  $('genAircraftCount').textContent=items.length?visible+'/'+items.length+' avions affichés'+(selected?' · Sélection actuelle : '+selected:''):'Flotte en cours de chargement…';
+}
+$('genAircraftSearch').addEventListener('input',filterGenAircraft);
+$('genDuration').addEventListener('change',renderPlanning);
 $('btnPlanRefresh').addEventListener('click', () => { S.gen.seed++; genLoad(); });
 // l'heure de départ conseillée avance avec le temps : nouveau tirage toutes les 10 minutes si l'écran est affiché
 setInterval(() => { if ($('tab-planning').classList.contains('on')) genLoad(); }, 10 * 60 * 1000);
@@ -2601,16 +2672,22 @@ function setMini(on) {
   $('side').classList.toggle('mini', on);
   $('btnSide').title = on ? 'Agrandir le menu' : 'Réduire le menu';
   $('btnSide').setAttribute('aria-label', $('btnSide').title);
+  $('btnSide').setAttribute('aria-expanded', String(!on));
   sideStore.set('afv.sideMini', on ? '1' : '0');
 }
 setMini(sideStore.get('afv.sideMini') === '1');
 $('btnSide').addEventListener('click', () => setMini(!$('side').classList.contains('mini')));
 const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const searchable = () => [...document.querySelectorAll('.nscroll .nav')];
+function navMatch(b, q) {
+  let n = b.previousElementSibling;
+  while (n && !n.classList.contains('nsec')) n = n.previousElementSibling;
+  return norm([b.title, b.textContent, n?.textContent].join(' ')).includes(q);
+}
 function navFilter() {
   const q = norm($('navSearch').value.trim());
   $('side').classList.toggle('searching', !!q);
-  for (const b of document.querySelectorAll('.nscroll .nav')) b.classList.toggle('hide', !!q && !norm(b.title).includes(q));
+  for (const b of document.querySelectorAll('.nscroll .nav')) b.classList.toggle('hide', !!q && !navMatch(b, q));
   for (const h of document.querySelectorAll('.nscroll .nsec')) {
     let n = h.nextElementSibling, any = false;
     while (n && !n.classList.contains('nsec')) { if (!n.classList.contains('hide') && (q || !n.classList.contains('searchonly'))) any = true; n = n.nextElementSibling; }
@@ -2622,7 +2699,7 @@ $('navSearch').addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { $('navSearch').value = ''; navFilter(); $('navSearch').blur(); }
   if (e.key === 'Enter') {
     const q = norm($('navSearch').value.trim()); if (!q) return;
-    const b = searchable().find((x) => !x.disabled && norm(x.title).includes(q));
+    const b = searchable().find((x) => !x.disabled && navMatch(x, q));
     if (b) { b.click(); $('navSearch').value = ''; navFilter(); $('navSearch').blur(); }
   }
 });
@@ -2684,7 +2761,7 @@ function waitTick(t) {
 }
 document.addEventListener('click', (e) => { if (e.target.closest('[data-waitcancel]')) { S.waitStart = null; $('startMsg').textContent = 'Démarrage automatique annulé.'; } });
 $('navBrief').addEventListener('click', () => { if (S.plan) showBriefing(S.plan, false); });
-$('liveCard').addEventListener('click', () => showTab('vol'));
+$('sideLiveCard').addEventListener('click', () => showTab('vol'));
 const sideCache = {};
 const setTxt = (id, v) => { if (sideCache[id] !== v) { sideCache[id] = v; $(id).textContent = v; } };
 function sideRefresh() {
@@ -2697,7 +2774,7 @@ function sideRefresh() {
   const acc = S.career ? S.career.missions.filter((m) => m.accepted).length : 0;
   $('chipMis').hidden = !acc; setTxt('chipMis', String(acc));
   // vol en cours
-  $('liveCard').hidden = !flying;
+  $('sideLiveCard').hidden = !flying;
   if (flying) {
     const pl = S.plan, t = S.lastT, ph = S.phase;
     setTxt('lcCs', (pl && (pl.callsign || pl.flightNumber)) || 'Vol libre');
@@ -2775,9 +2852,9 @@ function chatMsgHtml(m, prev) {
   let acts = '';
   if (!mine) acts += '<button data-crep="' + m.id + '" title="Signaler ce message à la direction">Signaler</button>';
   if (me && me.admin) { acts += '<button data-chide="' + m.id + '">Supprimer</button>'; if (!mine && !m.admin) acts += '<button data-cban="' + esc(m.user_id) + '" data-cbn="' + esc(m.pseudo) + '">Exclure</button>'; }
-  return '<div class="cm' + (mine ? ' me' : '') + (cont ? ' cont' : '') + '" data-cid="' + m.id + '"><div class="cav' + (m.admin ? ' adm' : '') + '" aria-hidden="true">' + esc(initials(m.pseudo)) + '</div><div class="cbody">' +
+  return '<div class="cm' + (mine ? ' me' : '') + (cont ? ' cont' : '') + (m.admin ? ' company-direction' : '') + '" data-cid="' + m.id + '"><div class="cav' + (m.admin ? ' adm' : '') + '" aria-hidden="true">' + esc(initials(m.pseudo)) + '</div><div class="cbody">' +
     (cont ? '' : '<div class="chead"><b>' + esc(m.pseudo) + '</b>' + (m.admin ? '<span class="badge-dir">DIRECTION</span>' : '') + (m.grade ? '<span class="g">' + esc(m.grade) + '</span>' : '') + (m.flight ? '<span class="ftag">✈ ' + esc(m.flight) + '</span>' : '') + '<span class="t">' + chatTime(m.created_at) + '</span></div>') +
-    '<div class="ctext">' + esc(m.body) + '</div></div>' + (acts ? '<div class="cact">' + acts + '</div>' : '') + '</div>';
+    '<div class="ctext">' + esc(m.body) + '</div>' + (acts ? '<div class="cact" role="group" aria-label="Actions pour ce message">' + acts + '</div>' : '') + '</div></div>';
 }
 function renderChatList(keepScroll) {
   const box = $('chatList');
@@ -3128,7 +3205,7 @@ document.addEventListener('click', (e) => {
 setTimeout(loadLive, 4000); // pastille du menu : nombre de pilotes en vol
 
 // ---------------- hangar : la flotte de la compagnie (état, aéroport, usure, maintenance, historique) ----------------
-S.hg = { fleet: [], log: [], bookings: [], admin: false, error: '', at: 0, sel: null, filter: 'tous', msg: '' };
+S.hg = { fleet: [], log: [], bookings: [], bookingsKnown:false, admin: false, error: '', at: 0, sel: null, filter: 'tous', msg: '' };
 // Programme des vols d'un autre jour (mise à jour du matin pas encore faite) : renvoie sa date, sinon ''
 // le programme Les Ailes Tricolores est calculé pour le jour même : il n'est jamais « en retard »
 async function loadHangar(force) {
@@ -3137,7 +3214,7 @@ async function loadHangar(force) {
   try {
     const r = await afv.hangarGet();
     if (r?.localCompletion) S.hg.localCompletion=r.localCompletion;
-    if (r && r.ok) Object.assign(S.hg, { fleet: r.fleet || [], log: r.log || [], bookings: r.bookings || [], admin: !!r.admin, error: '' });
+    if (r && r.ok) Object.assign(S.hg, { fleet: r.fleet || [], log: r.log || [], bookings: r.bookings || [], bookingsKnown:r.bookingsKnown===true, admin: !!r.admin, error: '' });
     else S.hg.error = (r && r.error) || 'Serveur injoignable.';
   } catch (e) { S.hg.error = 'Serveur injoignable.'; }
   if (S.hg.bookings.length || !S.hg.error) S.plan2.book.list = S.hg.bookings.length ? S.hg.bookings : S.plan2.book.list;
@@ -3159,24 +3236,37 @@ function hgStatus(a) {
   if (+a.condition < 60) return { k: 'mt', t: '⛔ Cloué au sol' };
   return { k: 'ok', t: '● Disponible' };
 }
+function hgCardStatus(a){
+  if(S.hg.error) return {k:'unknown',t:'État non actualisé'};
+  if(!a.active) return hgStatus(a);
+  if(!S.hg.bookingsKnown) return {k:'unknown',t:'Réservations non vérifiées'};
+  if(a.condition==null||a.condition===''||!Number.isFinite(+a.condition)||!a.location) return {k:'unknown',t:'Données incomplètes'};
+  return hgStatus(a);
+}
+$('hgSearch').addEventListener('input',()=>renderHangar());
+$('hgRefresh').addEventListener('click',()=>loadHangar(true));
 function renderHangar() {
-  const n = (S.hg.fleet || []).filter((a) => hgStatus(a).k === 'mt').length;
+  const n = (S.hg.fleet || []).filter((a) => hgCardStatus(a).k === 'mt').length;
   const bd = $('hangarBadge'); if (bd) { bd.hidden = !n; bd.textContent = n; }
   if (!$('tab-hgc').classList.contains('on')) return;
   const F = S.hg.fleet || [];
-  if (S.hg.error && !F.length) { $('hgSub').textContent = S.hg.error; $('hgFleet').innerHTML = '<div class="empty">' + esc(S.hg.error) + '</div>'; $('hgKpis').innerHTML = ''; $('hgHist').innerHTML = (S.hg.localCompletion||[]).map(x=>'<div class="gen-warn">'+esc(x.reg)+' : '+esc(x.reason)+'</div>').join(''); $('hgDir').hidden = true; return; }
-  const st = F.map((a) => [a, hgStatus(a)]);
+  if (S.hg.error && !F.length) { $('hgResult').textContent='Données indisponibles'; $('hgSub').textContent = S.hg.error; $('hgFleet').innerHTML = '<div class="empty">' + esc(S.hg.error) + '</div>'; $('hgKpis').innerHTML = ''; $('hgHist').innerHTML = (S.hg.localCompletion||[]).map(x=>'<div class="gen-warn">'+esc(x.reg)+' : '+esc(x.reason)+'</div>').join(''); $('hgDir').hidden = true; return; }
+  const st = F.map((a) => [a, hgCardStatus(a)]);
   const cnt = (k) => st.filter(([, x]) => x.k === k).length;
   const mts = st.filter(([, x]) => x.k === 'mt' && x.b).map(([, x]) => x.b.until).sort((x, y) => x - y);
-  $('hgSub').textContent = 'La flotte des Ailes Tricolores · ' + F.filter((a) => a.active).length + ' avion' + (F.length > 1 ? 's' : '') + ' · mis à jour en direct';
-  $('hgKpis').innerHTML = [['Disponibles', cnt('ok'), cnt('ok') > 1 ? 'prêts à voler' : 'prêt à voler'], ['Pris par un pilote', cnt('fly'), cnt('fly') ? 'en préparation ou en vol' : 'aucun pour le moment'],
-    ['En maintenance', cnt('mt'), mts.length ? 'premier retour à ' + hLocal(mts[0]) : 'aucune'], ['Heures de flotte', Math.round(F.reduce((t, a) => t + (a.minutes || 0), 0) / 60) + ' h', F.reduce((t, a) => t + (a.cycles || 0), 0) + ' vols au total']]
+  $('hgSub').textContent = 'La flotte des Ailes Tricolores · ' + F.filter((a) => a.active).length + ' avion' + (F.length > 1 ? 's' : '') + (S.hg.error?' · Dernière lecture non actualisée':S.hg.bookingsKnown?' · Réservations vérifiées':' · Réservations non vérifiées');
+  const uncertain=cnt('unknown')>0||!!S.hg.error||!S.hg.bookingsKnown;
+  const nstat=k=>uncertain?(cnt(k)?cnt(k)+' + ?':'—'):cnt(k);
+  $('hgKpis').innerHTML = [['Disponibles', nstat('ok'), uncertain?'État partiel ou inconnu':'Selon les réservations'], ['Pris par un pilote', nstat('fly'), uncertain?'État partiel ou inconnu':'En préparation ou en vol'],
+    ['En maintenance', nstat('mt'), uncertain?'État partiel ou inconnu':mts.length ? 'Premier retour à ' + hLocal(mts[0]) : 'Aucune'], ['Heures de flotte', S.hg.error||!F.length||F.some(a=>a.minutes==null)?'—':Math.round(F.reduce((t, a) => t + (+a.minutes || 0), 0) / 60) + ' h', S.hg.error||!F.length||F.some(a=>a.cycles==null)?'Données indisponibles':F.reduce((t, a) => t + (+a.cycles || 0), 0) + ' vols au total']]
     .map(([k, v, s2]) => '<div class="hg-kpi"><div class="k">' + k + '</div><b>' + v + '</b><span>' + esc(s2) + '</span></div>').join('');
   if (!S.hg.sel || !hangarState(S.hg.sel)) S.hg.sel = F.length ? F[0].reg : null;
-  const shown = st.filter(([, x]) => S.hg.filter === 'tous' || (S.hg.filter === 'dispo' ? x.k === 'ok' : x.k === 'mt'));
+  const query=$('hgSearch').value.trim().toUpperCase();
+  const shown = st.filter(([a, x]) => (S.hg.filter === 'tous' || (S.hg.filter === 'dispo' ? x.k === 'ok' : x.k === 'mt')) && (!query || [a.reg,a.type,a.label,a.location,TYPE_LABEL[a.type],liveryOf(a.reg)?.name].filter(Boolean).join(' ').toUpperCase().includes(query)));
+  $('hgResult').textContent=shown.length+' avion'+(shown.length===1?'':'s')+' sur '+F.length+(uncertain?' · données partielles':'');
   const img = (reg) => { const c = (S.plan2.company || []).find((x) => x.reg === reg); return c && c.image ? c.image : ''; };
   $('hgFleet').innerHTML = shown.length ? shown.map(([a, x]) => {
-    const c = Math.round(+a.condition), col = c >= 80 ? '#3DBA6A' : c >= 60 ? '#E0A800' : '#C8102E';
+    const c = a.condition==null||a.condition===''||!Number.isFinite(+a.condition)?null:Math.max(0,Math.min(100,Math.round(+a.condition))), col = c == null ? '#8291a7' : c >= 80 ? '#3DBA6A' : c >= 60 ? '#E0A800' : '#C8102E';
     const lf = a.last_flight;
     const lastMaint = (S.hg.log || []).find((l) => l.reg === a.reg && l.kind === 'maintenance');
     const box = x.k === 'mt' && x.b ? '<div class="hg-box mt">🔧 <div><b>' + esc(lastMaint ? lastMaint.note : 'Maintenance') + '</b><br><span class="small">Disponible à ' + hLocal(x.b.until) + '</span></div><div class="hg-cd" data-cd="' + x.b.until + '"></div></div>'
@@ -3184,10 +3274,10 @@ function renderHangar() {
       : x.k === 'fly' ? '<div class="hg-box fly"><div><b>' + esc(x.t.replace('✈ ', '')) + '</b> jusqu’à ' + hLocal(x.b.until) + ' au plus tard.</div></div>'
       : x.k === 'ok' ? '<div class="hg-box ok"><div><b>Prêt à voler</b> depuis ' + esc(a.location) + '. Le prochain vol doit partir de là.</div></div>' : '';
     return '<div class="hg-ac' + (a.reg === S.hg.sel ? ' sel' : '') + (a.active ? '' : ' off') + '" data-hgsel="' + esc(a.reg) + '" role="button" tabindex="0" aria-pressed="' + (a.reg === S.hg.sel) + '">' +
-      '<div class="img" style="background-image:url(\'' + esc(img(a.reg)) + '\')"><span class="st hg-st ' + x.k + '">' + esc(x.t) + '</span></div><div class="bd">' +
-      '<div class="row between"><div><div class="reg">' + esc(a.reg) + '</div><div class="ty">' + esc([a.label || a.type, a.engine, a.sim].filter(Boolean).join(' · ')) + '</div></div><div class="hg-loc">📍 <b>' + esc(a.location) + '</b></div></div>' + box +
-      '<div><div class="hg-cond">État de l’avion <span>' + c + ' %</span></div><div class="hg-bar"><i style="width:' + c + '%;background:' + col + '"></i></div></div>' +
-      '<div class="hg-g3"><div><div class="k">Heures</div><b>' + hDur(a.minutes) + '</b></div><div><div class="k">Vols</div><b>' + (a.cycles || 0) + '</b></div><div><div class="k">Grande visite</div><b>dans ' + Math.max(0, Math.round((150 * 60 - (a.since_check || 0)) / 60)) + ' h</b></div></div>' +
+      '<div class="img">'+(img(a.reg)?'<img src="'+esc(img(a.reg))+'" alt="Livrée actuelle de '+esc(a.reg)+'" loading="lazy">':'<div class="hg-no-preview">Aperçu indisponible</div>')+'<span class="st hg-st ' + x.k + '">' + esc(x.t) + '</span></div><div class="bd">' +
+      '<div class="row between"><div><div class="reg">' + esc(a.reg) + '</div><div class="ty">' + esc([a.label || a.type, a.engine, a.sim].filter(Boolean).join(' · ')) + '</div></div><div class="hg-loc">📍 <b>' + esc(a.location||'Position inconnue') + '</b></div></div>' + box +
+      '<div><div class="hg-cond">État de l’avion <span>' + (c==null?'Non renseigné':c+' %') + '</span></div><div class="hg-bar" aria-hidden="true"><i style="width:' + (c??0) + '%;background:' + col + '"></i></div></div>' +
+      '<div class="hg-g3"><div><div class="k">Heures</div><b>' + (a.minutes==null?'—':hDur(a.minutes)) + '</b></div><div><div class="k">Vols</div><b>' + (a.cycles??'—') + '</b></div><div><div class="k">Grande visite</div><b>' + (a.since_check==null?'—':'dans '+Math.max(0,Math.round((150*60-a.since_check)/60))+' h') + '</b></div></div>' +
       '<div class="muted small">' + (lf ? 'Dernier vol : ' + esc(lf.callsign || '—') + ' ' + esc(lf.dep || '') + ' → ' + esc(lf.arr || '') + ' par ' + esc(lf.pilot || '?') + ', ' + hWhen(lf.at) : 'Aucun vol pour le moment') + '</div>' +
       '<div class="row">' + (x.k === 'ok' ? '<button class="btn small red" data-hgtake="' + esc(a.reg) + '">Préparer un vol avec ' + esc(a.reg) + '</button>' : x.k === 'mt' && x.b ? '<button class="btn small ghost" disabled>Disponible à ' + hLocal(x.b.until) + '</button>' : '') + '</div>' +
       '</div></div>';
@@ -3205,8 +3295,8 @@ function renderHangar() {
     }).join('') + '</tbody></table>' : '<p class="muted">Pas encore d’historique pour cet avion.</p>');
   // barre de la direction
   const sel = hangarState(S.hg.sel);
-  $('hgDir').hidden = !S.hg.admin;
-  if (S.hg.admin && sel) $('hgDir').innerHTML = '<span class="t">DIRECTION · ' + esc(sel.reg) + '</span>' +
+  $('hgDir').hidden = !S.hg.admin||!!S.hg.error;
+  if (S.hg.admin && sel && !S.hg.error) $('hgDir').innerHTML = '<span class="t">DIRECTION · ' + esc(sel.reg) + '</span>' +
     '<button data-hgadm="end_maint">Terminer la maintenance</button>' +
     '<input id="hgMove" maxlength="4" placeholder="OACI" aria-label="Aéroport où déplacer l’avion"><button data-hgadm="move">Déplacer</button>' +
     '<button data-hgadm="' + (sel.active ? 'retire' : 'restore') + '">' + (sel.active ? 'Retirer de la flotte' : 'Remettre dans la flotte') + '</button>' +
@@ -3356,17 +3446,25 @@ function renderAchievements() {
   const L = S.ach.list, done = L.filter((a) => a.done);
   $('chipAch').hidden = !done.length; $('chipAch').textContent = done.length + '/' + L.length;
   if (!$('tab-succes').classList.contains('on') && L.length) return;
-  $('achCount').textContent = done.length + ' / ' + L.length;
-  $('achBar').style.width = (L.length ? Math.round(done.length / L.length * 100) : 0) + '%';
+  const percent=L.length?Math.round(done.length/L.length*100):null;
+  $('achCount').textContent = L.length?done.length + ' / ' + L.length:'—';
+  $('achPercent').textContent=percent==null?'—':percent+' %';
+  $('achBar').style.width=(percent??0)+'%';
+  if(percent!=null) $('achProgress').setAttribute('aria-valuenow',String(percent)); else $('achProgress').removeAttribute('aria-valuenow');
+  $('achProgressText').textContent=L.length?(L.length-done.length)+' succès restant(s)':'Succès indisponibles';
+  for(const b of $('achStates').querySelectorAll('[data-achstate]')) {const selected=b.dataset.achstate===(S.ach.state||'all');b.classList.toggle('on',selected);b.setAttribute('aria-pressed',String(selected));}
   const last = done.filter((a) => a.doneAt).sort((a, b) => String(b.doneAt).localeCompare(String(a.doneAt)))[0];
   $('achLast').textContent = last ? 'Dernier succès : ' + last.title + ' (' + new Date(last.doneAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) + ')' : 'Aucun succès pour le moment : à toi de jouer !';
   const cats = ['tous', ...new Set(L.map((a) => a.cat))];
   $('achCats').innerHTML = cats.map((c) => '<button class="tag' + (S.ach.cat === c ? ' on' : '') + '" data-achcat="' + esc(c) + '" aria-pressed="' + (S.ach.cat === c) + '">' + (c === 'tous' ? 'Tous' : esc(c)) + ' · ' + (c === 'tous' ? done.length + '/' + L.length : L.filter((a) => a.cat === c && a.done).length + '/' + L.filter((a) => a.cat === c).length) + '</button>').join('');
-  const show = L.filter((a) => S.ach.cat === 'tous' || a.cat === S.ach.cat).sort((a, b) => (b.done - a.done) || (b.value / b.target - a.value / a.target));
-  $('achGrid').innerHTML = show.map((a) => '<div class="ach' + (a.done ? ' done' : '') + '"><div class="i" aria-hidden="true">' + AchIcons.get(a.id, a.icon) + '</div><div style="flex:1;min-width:0"><div class="t">' + esc(a.title) + '</div><div class="d">' + esc(a.desc) + '</div>' +
-    '<div class="p"><i style="width:' + Math.round(a.value / a.target * 100) + '%"></i></div><div class="v">' + (a.done ? '✔ Débloqué' + (a.doneAt ? ' le ' + new Date(a.doneAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '') : fmt(a.value) + ' / ' + fmt(a.target)) + '</div></div></div>').join('');
+  const state=S.ach.state||'all';
+  const ratio=a=>Number.isFinite(a.value)&&a.target>0?Math.max(0,Math.min(1,a.value/a.target)):0;
+  const show = L.filter(a=>(S.ach.cat==='tous'||a.cat===S.ach.cat)&&(state==='all'||(state==='done'?a.done:!a.done))).sort((a,b)=>(b.done-a.done)||(ratio(b)-ratio(a)));
+  $('achGrid').innerHTML = show.length ? show.map((a) => '<div class="ach' + (a.done ? ' done' : '') + '"><div class="i" aria-hidden="true">' + AchIcons.get(a.id, a.icon) + '</div><div style="flex:1;min-width:0"><div class="t">' + esc(a.title) + '</div><div class="d">' + esc(a.desc) + '</div>' +
+    '<div class="p" role="progressbar" aria-label="'+esc(a.title)+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+Math.round(ratio(a)*100)+'"><i style="width:' + Math.round(ratio(a)*100) + '%"></i></div><div class="v">' + (a.done ? '✔ Débloqué' + (a.doneAt ? ' le ' + new Date(a.doneAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '') : fmt(a.value) + ' / ' + fmt(a.target)) + '</div></div></div>').join('') : '<p class="card muted">'+(L.length?'Aucun succès ne correspond aux filtres.':'Aucun succès disponible.')+'</p>';
 }
 document.addEventListener('click', (e) => {
+  const state=e.target.closest('[data-achstate]'); if(state){S.ach.state=state.dataset.achstate;renderAchievements();return;}
   const c = e.target.closest('[data-achcat]'); if (c) { S.ach.cat = c.dataset.achcat; renderAchievements(); return; }
   if (e.target.closest('[data-achclose]')) { $('achToast').hidden = true; return; }
   if (e.target.closest('[data-achgo]')) { $('achToast').hidden = true; showTab('succes'); }

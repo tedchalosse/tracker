@@ -1,0 +1,30 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8');
+const html=fs.readFileSync(path.join(__dirname,'../renderer/index.html'),'utf8');
+const css=fs.readFileSync(path.join(__dirname,'../renderer/modern-flights.css'),'utf8');
+new Function(src);
+for (const id of ['genAircraftSearch','genAircraftCount','genDuration','genDurationHint','reportSearch','reportSearchClear','reportSearchCount','telem','strip','phases','map','profile','navlog','todText','btnStart','btnStop','btnTaxi','btnMaxOverlay','btnLogbook','btnOpenReports','reports']) {
+ assert.equal([...html.matchAll(new RegExp('id="'+id+'"','g'))].length,1,id+' must stay unique');
+}
+assert.ok(html.indexOf('id="telem"')<html.indexOf('id="map"'),'current measurements precede map');
+assert.ok(html.indexOf('id="reportSearch"')<html.indexOf('id="reports"'),'search before reports');
+assert.match(src,/showReport\(list\[\+b\.dataset\.debriefRow\]\)/,'preserve exact report mapping');
+assert.match(src,/const demo = S\.isAdmin \? \(book\.demo \|\| \[\]\) : \[\]/,'preserve Direction permission');
+assert.match(src,/displayed=r\.flights\.filter\(f=>!maxDuration\|\|\(Number\.isFinite\(f\.blockMin\)&&f\.blockMin<=maxDuration\)\)/,'duration filters display only');
+assert.match(src,/\$\('genDuration'\)\.disabled = S\.gen\.mode === 'jour'/,'rotation unaffected');
+assert.match(css,/#tab-vol|#tab-planning/);
+const reportCode=src.slice(src.indexOf('function flightSearchNormalize'),src.indexOf("$('reportSearch').addEventListener"));
+const fleetCode=src.slice(src.indexOf('function filterGenAircraft'),src.indexOf("$('genAircraftSearch').addEventListener"));
+const makeRow=(text,demo=false)=>({cells:[...text.map(textContent=>({textContent})),{textContent:'Débriefing'}],closest:()=>demo?{}:null,hidden:false});
+const rows=[makeRow(['22/12/2026','LAT5486','LFQQ','LFPG','A320 F-HLAT']),makeRow(['23/12/2026','LAT5555','LFPG','EDDB','A350']),makeRow(['24/12/2026','Demo','LFQQ','LFPG','B777'],true)];
+const items=[{textContent:'F-HLAT Airbus A320 Lille',dataset:{genreg:'F-HLAT'},getAttribute:()=> 'true',hidden:false},{textContent:'F-ATRI Airbus A350 Paris',dataset:{genreg:'F-ATRI'},getAttribute:()=> 'false',hidden:false}];
+const controls={reports:{querySelectorAll:()=>rows,querySelector:()=>true},reportSearch:{value:'lfqq a320'},reportSearchCount:{},genAircraftSearch:{value:'a350'},genPlanes:{querySelectorAll:()=>items},genAircraftCount:{}};
+const fn=new Function('$',reportCode+fleetCode+'\nreturn {filterReportRows,filterGenAircraft};')(id=>controls[id]);
+fn.filterReportRows();fn.filterGenAircraft();
+assert.deepEqual(rows.map(x=>x.hidden),[false,true,true]);
+assert.deepEqual(items.map(x=>x.hidden),[true,false]);
+assert.match(controls.genAircraftCount.textContent,/Sélection actuelle : F-HLAT/);
+controls.reportSearch.value='aéroport inexistant';fn.filterReportRows();assert.ok(rows.every(x=>x.hidden));assert.match(controls.reportSearchCount.textContent,/Aucun résultat/);
+controls.reportSearch.value='';fn.filterReportRows();assert.ok(rows.every(x=>!x.hidden));
+console.log('Modernisation Vols : commandes conservées, filtre avion et carnet, durée locale, débrief et Direction préservés.');
