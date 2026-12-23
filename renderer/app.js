@@ -1992,7 +1992,7 @@ $('collectiveForm').addEventListener('submit',async ev=>{
 setInterval(()=>{if($('tab-infos').classList.contains('on')&&CE.data?.ok&&Date.now()-CE.at>=90000&&!CE.busy&&document.querySelector('[data-collective-event]:not(:disabled)'))renderCollectiveEvents();},30000);
 
 function renderInfos() {
-  if($('tab-infos').classList.contains('on'))void collectiveAction();
+  if($('tab-infos')?.classList?.contains('on'))void collectiveAction();
   const hasData = !!(S.infos && S.infos.data);
   const i = hasData ? S.infos.data : {};
   const msg = i.message || {};
