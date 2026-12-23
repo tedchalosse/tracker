@@ -152,3 +152,8 @@
 #tab-hgc .hg-hist{min-width:450px}
 @media(max-width:850px){#tab-hgc .hg-two{grid-template-columns:minmax(0,1fr)}}
 #tab-vols .personal-aircraft-table th,#tab-vols .personal-aircraft-history th{background:#11253d;color:#e3eff9;white-space:nowrap} #tab-vols .personal-aircraft-table td{border-bottom:1px solid #d3dee9}
+
+/* Carte flotte : le badge de position reste lisible sur le bandeau sombre. */
+#tab-hgc .hg-ac .bd>.row:first-child .hg-loc{background:#193851;border-color:#587a98;color:#e5f2ff}
+#tab-hgc .hg-ac .bd>.row:first-child .hg-loc span{color:#b6d5eb}
+#tab-hgc .hg-ac .bd>.row:first-child .hg-loc b{color:#fff}
