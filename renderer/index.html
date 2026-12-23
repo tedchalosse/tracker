@@ -6,6 +6,10 @@
 <title>Les Ailes Tricolores – Tracker</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="viewport.css">
+<link rel="stylesheet" href="modern-shell.css">
+<link rel="stylesheet" href="modern-home.css">
+<link rel="stylesheet" href="modern-flights.css">
+<link rel="stylesheet" href="modern-company.css">
 </head>
 <body>
 <div class="app">
@@ -13,34 +17,33 @@
     <div class="brand">
       <svg width="36" height="36" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="lafg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16346F"/><stop offset="1" stop-color="#081838"/></linearGradient></defs><rect width="100" height="100" rx="24" fill="url(#lafg)"/><g transform="translate(50 46)"><g transform="translate(8 0)"><g transform=""><path d="M0 0 C 11.899999999999999 -6, 25.5 -7, 34 -9 C 27.200000000000003 -1, 13.600000000000001 2.6, 0 4 Z" fill="#FFFFFF"/><path d="M0 5.2 C 10.01 0.20000000000000018, 21.450000000000003 -0.5999999999999999, 28.6 -2.1999999999999997 C 22.880000000000003 4.8, 11.440000000000001 7.800000000000001, 0 9.2 Z" fill="#FFFFFF"/><path d="M0 10.4 C 8.12 6.4, 17.4 5.800000000000001, 23.2 4.6000000000000005 C 18.56 10.6, 9.28 13, 0 14.4 Z" fill="#FFFFFF"/><path d="M0 15.600000000000001 C 6.229999999999999 12.600000000000001, 13.349999999999998 12.200000000000001, 17.799999999999997 11.400000000000002 C 14.239999999999998 16.400000000000002, 7.119999999999999 18.200000000000003, 0 19.6 Z" fill="#C9D6F5"/><path d="M0 20.8 C 4.339999999999999 18.8, 9.299999999999999 18.6, 12.399999999999999 18.200000000000003 C 9.92 22.2, 4.96 23.400000000000002, 0 24.8 Z" fill="#C9D6F5"/></g></g><g transform="translate(-8 0)"><g transform="scale(-1 1)"><path d="M0 0 C 11.899999999999999 -6, 25.5 -7, 34 -9 C 27.200000000000003 -1, 13.600000000000001 2.6, 0 4 Z" fill="#FFFFFF"/><path d="M0 5.2 C 10.01 0.20000000000000018, 21.450000000000003 -0.5999999999999999, 28.6 -2.1999999999999997 C 22.880000000000003 4.8, 11.440000000000001 7.800000000000001, 0 9.2 Z" fill="#FFFFFF"/><path d="M0 10.4 C 8.12 6.4, 17.4 5.800000000000001, 23.2 4.6000000000000005 C 18.56 10.6, 9.28 13, 0 14.4 Z" fill="#FFFFFF"/><path d="M0 15.600000000000001 C 6.229999999999999 12.600000000000001, 13.349999999999998 12.200000000000001, 17.799999999999997 11.400000000000002 C 14.239999999999998 16.400000000000002, 7.119999999999999 18.200000000000003, 0 19.6 Z" fill="#C9D6F5"/><path d="M0 20.8 C 4.339999999999999 18.8, 9.299999999999999 18.6, 12.399999999999999 18.200000000000003 C 9.92 22.2, 4.96 23.400000000000002, 0 24.8 Z" fill="#C9D6F5"/></g></g><path d="M-9 -9 H9 V3 C9 10 4 14 0 16 C-4 14 -9 10 -9 3 Z" fill="#FFFFFF"/><path d="M-7.2 -7.2 H-2.4 V14 C-5 12.4 -7.2 9.4 -7.2 3 Z" fill="#2E5BD8"/><path d="M2.4 -7.2 H7.2 V3 C7.2 9.4 5 12.4 2.4 14 Z" fill="#E8233F"/></g><text x="50" y="84" text-anchor="middle" font-family="Segoe UI, Inter, Arial" font-weight="800" font-size="15" letter-spacing="3" fill="#FFFFFF">LAT</text></svg>
       <div class="bt"><span class="brand-name">Les Ailes Tricolores</span><span class="brand-sub">Tracker · v<span id="ver"></span></span></div>
-      <button class="collapse" id="btnSide" title="Réduire le menu" aria-label="Réduire le menu"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/><path d="M20 4v16"/></svg></button>
+      <button class="collapse" id="btnSide" title="Réduire le menu" aria-label="Réduire le menu" aria-expanded="true"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/><path d="M20 4v16"/></svg></button>
     </div>
     <label class="nsearch"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="navSearch" type="search" placeholder="Rechercher…" aria-label="Rechercher un écran" autocomplete="off"><kbd>Ctrl K</kbd></label>
     <button class="startfly" id="btnGoFly"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 13l8-2 4-8h2l-2 8 6 1v2l-6 1 2 7h-2l-4-7-8-1z"/></svg><span class="lb" id="goFlyText">Démarrer un vol</span></button>
     <div class="nscroll">
-    <div class="nsec">Aujourd’hui</div>
-    <button class="nav on" data-tab="infos" title="Infos du jour"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg><span class="lb">Infos du jour</span></button>
+    <div class="nsec">Accueil</div>
+    <button class="nav on" data-tab="infos" title="Infos du jour" aria-current="page"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg><span class="lb">Infos du jour</span></button>
     <button class="nav" data-tab="operations" title="Centre des opérations"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M10 9v12M14 13h3M14 17h3M6 13h1M6 17h1"/></svg><span class="lb">Opérations</span></button>
+    <div class="nsec">Vols</div>
     <button class="nav" data-tab="planning" title="Planning du jour"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span class="lb">Planning du jour</span></button>
-    <div class="nsec">Voler</div>
     <button class="nav" data-tab="vol" title="Tracker de vol"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 13l8-2 4-8h2l-2 8 6 1v2l-6 1 2 7h-2l-4-7-8-1z"/></svg><span class="lb">Tracker de vol</span><span class="chip red" id="chipFly" hidden>EN VOL</span><span class="chip beta" id="chipBeta" hidden>BÊTA</span></button>
     <button class="nav" id="navBrief" title="Briefing de Max" disabled><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6"/></svg><span class="lb">Briefing de Max</span></button>
     <button class="nav" data-tab="vols" title="Mes vols"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg><span class="lb">Mes vols</span></button>
-    <div class="nsec">Carrière</div>
+    <div class="nsec">Compagnie</div>
     <button class="nav" data-tab="carriere" title="Ma carrière"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg><span class="lb">Ma carrière</span></button>
     <button class="nav" data-tab="succes" title="Succès"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M10 17h4"/></svg><span class="lb">Succès</span><span class="chip gold" id="chipAch" hidden></span></button>
     <button class="nav" data-tab="missions" title="Missions &amp; rôles"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/></svg><span class="lb">Missions &amp; rôles</span><span class="chip gold" id="chipMis" hidden></span></button>
     <button class="nav" data-tab="hgc" title="Hangar de la compagnie : la flotte des Ailes Tricolores"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-7h10v7"/><path d="M7 17h10"/></svg><span class="lb">Hangar</span><span class="nbadge" id="hangarBadge" style="background:#E0A800" hidden></span></button><button class="nav" data-tab="livrees" title="Livrées de la compagnie"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.9 1.8-1.8 0-1.2-1-1.6-1-2.6 0-.9.7-1.6 1.6-1.6H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7.5" r="1"/></svg><span class="lb">Livrées</span><span class="chip gold" id="chipLiv" hidden></span></button>
-    <div class="nsec">Communauté</div>
     <button class="nav" data-tab="stats" title="Statistiques de la compagnie"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg><span class="lb">Statistiques</span></button>
     <button class="nav" data-tab="chat" title="Chat entre pilotes"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h12v8H8l-5 4z"/><path d="M15 9h6v8l-4-3h-6v-1"/></svg><span class="lb">Chat entre pilotes</span><span class="chip red" id="chipChat" hidden></span></button>
-    <div class="nsec searchonly">Autres écrans</div>
-    <button class="nav searchonly" data-tab="sons" title="Annonces sonores"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg><span class="lb">Annonces sonores</span></button>
-    <button class="nav searchonly" data-tab="avis" title="Donner mon avis"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span class="lb">Donner mon avis</span></button>
-    <button class="nav searchonly" data-tab="maj" title="Mises à jour"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="lb">Mises à jour</span></button>
-    <button class="nav searchonly" data-tab="reglages" title="Réglages"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span class="lb">Réglages</span></button>
+    <div class="nsec">Paramètres</div>
+    <button class="nav nav-setting" data-tab="sons" title="Annonces sonores"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg><span class="lb">Annonces sonores</span></button>
+    <button class="nav nav-setting" data-tab="avis" title="Donner mon avis"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span class="lb">Donner mon avis</span></button>
+    <button class="nav nav-setting" data-tab="maj" title="Mises à jour"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="lb">Mises à jour</span><span class="dotn" id="updDot" hidden></span></button>
+    <button class="nav nav-setting" data-tab="reglages" title="Réglages"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span class="lb">Réglages</span></button>
     </div>
-    <button class="livecard" id="liveCard" hidden title="Ouvrir le tracker">
+    <button class="livecard" id="sideLiveCard" hidden title="Ouvrir le tracker">
       <div class="lc1"><b id="lcCs"></b><span id="lcRt"></span><em id="lcNext"></em></div>
       <div class="lcbar" id="lcBar"></div>
       <div class="lc2"><span id="lcPh"></span><span id="lcEta"></span></div>
@@ -49,7 +52,7 @@
       <div class="ring" id="pRing"><span id="pInit">AF</span></div>
       <div class="pt"><b id="pName">Pilote</b><span id="pGrade"></span></div>
     </div>
-    <div class="tools"><button class="nav ico" data-tab="sons" title="Annonces sonores" aria-label="Annonces sonores"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg></button><button class="nav ico" data-tab="avis" title="Donner mon avis" aria-label="Donner mon avis"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></button><button class="nav ico" data-tab="maj" title="Mises à jour" aria-label="Mises à jour"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="dotn" id="updDot" hidden></span></button><button class="nav ico" id="btnWall" title="Fond d’écran" aria-label="Fond d’écran"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg></button><button class="nav ico" data-tab="reglages" title="Réglages" aria-label="Réglages"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button></div>
+    <div class="tools"><button class="nav ico" data-tab="sons" title="Annonces sonores" aria-label="Annonces sonores"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6"/></svg></button><button class="nav ico" data-tab="avis" title="Donner mon avis" aria-label="Donner mon avis"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg></button><button class="nav ico" data-tab="maj" title="Mises à jour" aria-label="Mises à jour"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></button><button class="nav ico" id="btnWall" title="Fond d’écran" aria-label="Fond d’écran"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg><span class="lb">Fond d’écran</span></button><button class="nav ico" data-tab="reglages" title="Réglages" aria-label="Réglages"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></button></div>
     <div class="sim-state" id="simState"><span class="dot"></span><span id="simText">Simulateur non connecté</span></div>
   </nav>
 
@@ -57,16 +60,25 @@
     <div class="upd-banner" id="updBanner" hidden><span id="updBannerText"></span><button class="btn small" id="btnBannerInstall">Redémarrer et installer</button></div>
     <!-- ===================== INFOS DU JOUR ===================== -->
     <section class="tab on" id="tab-infos">
-      <header class="top"><div><h1>Infos du jour</h1><div class="sub" id="infosDate"></div></div></header>
-      <div class="body">
-        <div class="cards2">
-          <div class="card">
-            <div class="muted small">Message de la direction</div>
-            <h2 id="infoTitle"></h2>
-            <p class="muted" id="infoText"></p>
-            <p class="muted small" id="infoAuthor"></p>
-          </div>
-          <div class="card" id="dayFlight"></div>
+      <header class="top home-top"><div><h1>Infos du jour</h1><div class="sub">Les Ailes Tricolores · Espace pilote</div></div><div class="home-date sub" id="infosDate"></div></header>
+      <div class="body home-body">
+        <div class="home-grid">
+          <section class="card home-welcome" aria-labelledby="infoTitle">
+            <div class="home-eyebrow">MESSAGE DE LA DIRECTION</div>
+            <h2 id="infoTitle">Bienvenue à bord</h2>
+            <p id="infoText" aria-live="polite"></p>
+            <p class="home-author" id="infoAuthor"></p>
+            <p class="home-source" id="homeInfoSource"></p>
+            <div class="home-shortcuts" role="group" aria-label="Accès rapides">
+              <button type="button" class="home-shortcut" data-gotab="planning"><svg class="ic" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg><span><b>Planning du jour</b><small>Préparer mes vols</small></span><span aria-hidden="true">›</span></button>
+              <button type="button" class="home-shortcut" data-gotab="hgc"><svg class="ic" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 21V9l9-5 9 5v12M7 21v-7h10v7M7 17h10"/></svg><span><b>Hangar</b><small>Consulter la flotte</small></span><span aria-hidden="true">›</span></button>
+            </div>
+          </section>
+          <section class="card home-feature" id="dayFlight" aria-label="Vol du jour"></section>
+        </div>
+        <div class="home-notices">
+          <section class="card home-events" aria-labelledby="homeEventsTitle"><h2 id="homeEventsTitle">Bonus et événements</h2><div id="infoEvents"></div></section>
+          <section class="card home-alerts" aria-labelledby="homeAlertsTitle"><h2 id="homeAlertsTitle">Alertes</h2><div id="infoAlerts"></div></section>
         </div>
         <div class="card map-card" id="liveCard">
           <div class="row between wrap"><div><h2 style="margin:0">Pilotes en vol</h2><div class="muted small" id="liveSub">Les pilotes des Ailes Tricolores en vol en ce moment</div><div class="muted small" id="liveTrafic"></div><div class="muted small" id="liveTrafficDetail"></div></div>
@@ -78,10 +90,6 @@
           </div>
           <div class="map-legend"><span>Clique sur un avion pour voir le vol. Molette : zoom · glisser : déplacer.</span><span id="liveCredit">Fond : Natural Earth</span></div>
           <p class="muted small">Ta position est partagée seulement pendant un vol suivi par le tracker, et disparaît dès que le vol s’arrête. Tu peux ne pas apparaître : Réglages › « Me montrer aux autres pilotes quand je vole ».</p>
-        </div>
-        <div class="cards2">
-          <div class="card"><h2>Bonus et événements</h2><div id="infoEvents"></div></div>
-          <div class="card"><h2>Alertes</h2><div id="infoAlerts"></div></div>
         </div>
         <!-- Conservé dans le DOM pour la compatibilité des scripts, mais retiré de la page Infos du jour. -->
         <div class="card" style="display:none" aria-hidden="true">
@@ -118,9 +126,11 @@
     <section class="tab" id="tab-carriere">
       <header class="top"><div><h1>Ma carrière</h1><div class="sub" id="carSub"></div></div></header>
       <div class="body">
-        <div class="card hero">
-          <div><div class="muted small">Grade actuel</div><div class="grade" id="carGrade"></div><div class="muted" id="carNext"></div></div>
-          <div class="bar big"><i id="carBar"></i></div>
+        <div class="card hero career-hero">
+          <div class="company-eyebrow">Mon parcours · grade actuel</div>
+          <div class="career-hero-main"><div><div class="grade" id="carGrade"></div><div class="muted" id="carNext"></div></div><div id="carHoursGoal" class="career-goal-value">—</div></div>
+          <div class="bar big" id="carProgress" role="progressbar" aria-label="Heures pour le prochain grade" aria-valuemin="0" aria-valuemax="100"><i id="carBar"></i></div>
+          <div id="carGoals" class="career-goals"></div>
         </div>
         <div class="telem" id="carStats"></div>
         <div class="cards2">
@@ -143,7 +153,7 @@
             <div><div class="max-name">Les missions du jour de Max</div><div class="muted small">La première rapporte deux fois plus de points aujourd’hui.</div></div></div>
           <div class="daily" id="misDaily"></div>
         </div>
-        <div class="row wrap" id="misFilters"></div>
+        <div class="card company-filter"><div class="row between wrap"><div><h2>Choisir une mission</h2><p class="muted small">Filtre par rôle ou retrouve tes missions acceptées.</p></div><div id="misOverview" class="company-meta"></div></div><div class="row wrap" id="misFilters"></div></div>
         <div class="mis-grid">
           <div class="mis-list" id="misList"></div>
           <div class="card mis-detail" id="misDetail"></div>
@@ -155,10 +165,11 @@
     <section class="tab" id="tab-hgc">
       <header class="top">
         <div><h1>Hangar</h1><div class="sub" id="hgSub">La flotte des Ailes Tricolores</div></div>
-        <div class="row"><button class="tag on" data-hgf="tous" aria-pressed="true">Toute la flotte</button><button class="tag" data-hgf="dispo" aria-pressed="false">Disponibles</button><button class="tag" data-hgf="maint" aria-pressed="false">En maintenance</button></div>
+        <button type="button" class="btn ghost" id="hgRefresh">Actualiser le hangar</button>
       </header>
       <div class="body">
         <div class="hg-kpis" id="hgKpis"></div>
+        <div class="card modern-fleet-tools"><div class="row wrap between"><h2>Flotte de la compagnie</h2><span class="muted small" id="hgResult" role="status"></span></div><div class="row wrap between"><div class="row wrap"><button class="tag on" data-hgf="tous" aria-pressed="true">Toute la flotte</button><button class="tag" data-hgf="dispo" aria-pressed="false">Disponibles</button><button class="tag" data-hgf="maint" aria-pressed="false">En maintenance</button></div><label class="modern-search">Rechercher <input type="search" id="hgSearch" placeholder="Immatriculation, type, OACI"></label></div></div>
         <div class="hg-fleet" id="hgFleet"><div class="empty">Chargement du hangar…</div></div>
         <div class="hg-two"><div class="card" id="hgHist"></div><div class="card hg-rules">
           <h2>Règles du hangar</h2>
@@ -181,9 +192,9 @@
     <section class="tab" id="tab-succes">
       <header class="top"><div><h1>Succès</h1><div class="sub" id="achSub">Les défis à relever avec Les Ailes Tricolores</div></div></header>
       <div class="body">
-        <div class="card ach-head"><div class="ach-count" id="achCount">0 / 0</div><div style="flex:1"><div class="ach-bar"><i id="achBar"></i></div><div class="muted small" id="achLast"></div></div></div>
-        <div class="row wrap" id="achCats"></div>
-        <div class="card"><label class="check"><input type="checkbox" id="achDiscordOpt"> Annoncer mes nouveaux succès sur Discord</label><div class="muted small" id="achDiscordStatus"></div><button class="btn small ghost" id="achDiscordBackfill">Publier mes succès déjà obtenus</button> <button class="btn small ghost" id="achDiscordRetry">Vérifier / réessayer</button><details class="small"><summary>Journal des succès Discord</summary><div id="achDiscordJournal" class="muted small"></div></details></div>
+        <div class="card ach-head"><div><div class="company-eyebrow">Succès débloqués</div><div class="ach-count" id="achCount">—</div></div><div class="ach-summary"><div class="row between wrap"><span id="achProgressText">Progression personnelle</span><strong id="achPercent">—</strong></div><div class="ach-bar" id="achProgress" role="progressbar" aria-label="Succès débloqués" aria-valuemin="0" aria-valuemax="100"><i id="achBar"></i></div><div class="muted small" id="achLast"></div></div></div>
+        <div class="card company-filter"><div class="row between wrap"><h2>Collection de succès</h2><div class="row wrap" id="achStates" role="group" aria-label="Filtrer par progression"><button type="button" class="tag on" data-achstate="all" aria-pressed="true">Tous</button><button type="button" class="tag" data-achstate="todo" aria-pressed="false">À débloquer</button><button type="button" class="tag" data-achstate="done" aria-pressed="false">Débloqués</button></div></div><div class="row wrap" id="achCats" role="group" aria-label="Catégories de succès"></div></div>
+        <div class="card achievement-discord"><h2>Partage Discord</h2><label class="check"><input type="checkbox" id="achDiscordOpt"> Annoncer mes nouveaux succès sur Discord</label><div class="muted small" id="achDiscordStatus" role="status"></div><div class="row wrap"><button class="btn small ghost" id="achDiscordBackfill">Publier mes succès déjà obtenus</button><button class="btn small ghost" id="achDiscordRetry">Vérifier / réessayer</button></div><details class="small"><summary>Journal des succès Discord</summary><div id="achDiscordJournal" class="muted small"></div></details></div>
         <div class="ach-grid" id="achGrid"></div>
         <p class="muted small">Les succès sont calculés à partir de tes rapports de vol.</p>
       </div>
@@ -195,7 +206,7 @@
       <div class="body">
         <div class="st-kpis" id="stKpis"></div>
         <div class="cards2">
-          <div class="card"><h3>Activité des 14 derniers jours</h3><div id="stDays"></div></div>
+          <div class="card"><h2>Activité des 14 derniers jours</h2><p class="muted small">Nombre de vols terminés par jour</p><div id="stDays"></div></div>
           <div class="card"><h3>Ponctualité du mois</h3><div id="stPonct"></div></div>
         </div>
         <div class="cards2">
@@ -204,7 +215,7 @@
         </div>
         <div class="cards2">
           <div class="card"><h3>Flotte</h3><div id="stTypes"></div><h3 style="margin-top:14px">Lignes les plus volées</h3><div id="stRoutes"></div></div>
-          <div class="card"><h3>Derniers vols de la compagnie</h3><div id="stRecent"></div></div>
+          <div class="card"><h3>Derniers vols de la compagnie</h3><div id="stRecent" tabindex="0" role="region" aria-label="Derniers vols de la compagnie"></div></div>
         </div>
         <p class="muted small">Chaque vol terminé est ajouté aux statistiques avec ton pseudo du chat. La ponctualité compte les vols du programme Les Ailes Tricolores : à l’heure si l’arrivée au parking a lieu au plus 15 minutes après l’horaire.</p>
       </div>
@@ -218,7 +229,7 @@
           <div class="card chat-main">
             <div class="chat-rules" id="chatRules"></div>
             <div class="chat-state" id="chatState" hidden></div>
-            <div class="chat-list" id="chatList" aria-live="polite"></div>
+            <div class="chat-conversation-head"><div><h2>Conversation des pilotes</h2><p class="muted small">Messages partagés avec la compagnie.</p></div></div><div class="chat-list" id="chatList" role="log" aria-label="Conversation entre pilotes" aria-live="polite" tabindex="0"></div>
             <form class="chat-compose" id="chatForm">
               <textarea id="chatInput" rows="2" maxlength="500" placeholder="Écris un message aux pilotes… (Entrée pour envoyer, Maj+Entrée pour aller à la ligne)" aria-label="Message"></textarea>
               <div class="chat-send"><span class="muted small" id="chatCount">0 / 500</span><button class="btn red" id="chatBtn" type="submit">Envoyer</button></div>
@@ -240,14 +251,26 @@
       </header>
       <div class="body">
         <div class="card gen-mine" id="genMine" hidden></div>
-        <div class="card">
-          <h3 class="caps">1. Ton avion</h3>
-          <div class="gen-planes" id="genPlanes"></div>
-          <h3 class="caps" style="margin-top:16px">2. Ton type de vol</h3>
-          <div class="row wrap" id="genCats"></div>
-          <div class="row wrap gen-from" id="genFrom"></div>
-          <h3 class="caps" style="margin-top:16px">3. Un vol ou ta journée</h3>
-          <div class="row wrap" id="genMode"></div>
+        <div class="card flight-filter-card">
+          <div class="flight-filter-heading">
+            <div><h2>Choisir ton avion</h2><p class="muted small">Flotte de la compagnie et position enregistrée</p></div>
+            <label class="field flight-aircraft-filter">Rechercher dans la flotte<input type="search" id="genAircraftSearch" placeholder="Immatriculation, modèle, aéroport…" autocomplete="off"></label>
+          </div>
+          <p class="muted small" id="genAircraftCount" aria-live="polite"></p>
+          <div class="gen-planes" id="genPlanes" aria-label="Avions de la compagnie"></div>
+          <div class="flight-filter-row">
+            <div><h3 class="caps">Distance du vol</h3><div class="row wrap" id="genCats" role="group" aria-label="Distance du vol"></div></div>
+            <div><h3 class="caps">Programme</h3><div class="row wrap" id="genMode" role="group" aria-label="Type de programme"></div></div>
+          </div>
+          <div class="flight-filter-heading flight-departure-filter">
+            <div class="row wrap gen-from" id="genFrom"></div>
+            <label class="field" id="genDurationField">Durée maximale du vol
+              <select id="genDuration" aria-describedby="genDurationHint">
+                <option value="0">Sans limite</option><option value="90">1 h 30</option><option value="180">3 h</option><option value="360">6 h</option><option value="600">10 h</option>
+              </select>
+              <span class="muted small" id="genDurationHint">Sur les propositions affichées</span>
+            </label>
+          </div>
         </div>
         <div id="genList"></div>
         <div class="card" id="flightAdmin" hidden></div>
@@ -265,14 +288,14 @@
       <div class="body" id="prep">
         <div class="cards2">
           <div class="card">
-            <h2>1. Plan de vol SimBrief</h2>
+            <div class="flight-step"><span>01</span><div><h2>Plan de vol SimBrief</h2><div class="muted small">Route, pistes et préparation</div></div></div>
             <div id="dayNext" class="day-next" hidden></div>
             <p class="muted">Le tracker lit ton dernier plan SimBrief : pistes prévues, niveau de croisière, paliers de montée et TOD.</p>
             <div class="row wrap"><button class="btn red" id="btnSimbrief">Charger mon plan SimBrief</button><button class="btn ghost" id="btnBriefing" hidden>Briefing de Max</button><span class="muted" id="sbMsg"></span></div>
             <div id="planBox" class="plan" hidden></div>
           </div>
           <div class="card">
-            <h2>2. Mission, appareil et départ</h2>
+            <div class="flight-step"><span>02</span><div><h2>Mission, appareil et départ</h2><div class="muted small">Prépare ta session de vol</div></div></div>
             <label class="field">Mission du vol
               <select id="selMission"></select>
             </label>
@@ -281,7 +304,7 @@
               <select id="selAircraft"></select>
             </label>
             <p class="muted small" id="fleetHint" hidden></p>
-            <div class="row">
+            <div class="row wrap flight-start-actions">
               <button class="btn ghost" id="btnLaunchSim" title="Lance Microsoft Flight Simulator 2024 (Steam ou Microsoft Store)">▶ Lancer MSFS</button>
               <button class="btn red" id="btnStart">Démarrer le suivi</button>
               <span class="muted" id="startMsg"></span>
@@ -301,6 +324,7 @@
       <div class="body" id="live" hidden>
         <div class="strip" id="strip" data-page-fixed></div>
         <div class="phases" id="phases" data-page-fixed></div>
+        <div class="card flight-telem-card"><h3 class="caps">Paramètres en direct</h3><div class="kp" id="telem"><span class="muted small">En attente des données du simulateur…</span></div></div>
         <div class="ops-grid" data-page-title="Suivi du vol">
           <div class="col">
             <div class="card map-card">
@@ -312,7 +336,6 @@
             </div>
           </div>
           <div class="col">
-            <div class="card"><h3 class="caps">Paramètres en direct</h3><div class="kp" id="telem"></div></div>
             <div class="card max-card">
               <div class="max-head">
                 <div class="max-avatar" aria-hidden="true">
@@ -353,11 +376,11 @@
     <section class="tab" id="tab-livrees">
       <header class="top"><div><h1>Livrées</h1><div class="sub">Les couleurs de la compagnie, installées en un clic dans MSFS 2024</div></div><button class="btn ghost" id="btnLivRefresh">Actualiser</button></header>
       <div class="body">
-        <div class="card row wrap between">
+        <div class="card row wrap between modern-liv-config">
           <div class="t"><b>Dossier Community</b><div class="muted small" id="livCom">Recherche…</div></div>
           <div class="row"><button class="btn small ghost" id="btnLivOpen">Ouvrir</button><button class="btn small ghost" id="btnLivPick">Changer</button><button class="btn small ghost" id="btnLivAuto" hidden>Détection automatique</button></div>
         </div>
-        <div class="card row wrap between liv-add">
+        <div class="card row wrap between liv-add modern-liv-config">
           <div class="t"><b>Ajouter une livrée de mon PC</b><div class="muted small">Une livrée que tu as déjà (fichier .zip ou dossier) : le tracker l’installe dans MSFS et l’ajoute à ta liste. Elle reste sur ton PC, rien n’est envoyé.</div><div class="small" id="livAddMsg"></div></div>
           <div class="row"><button class="btn small red" id="btnLivAddZip">Depuis un .zip…</button><button class="btn small ghost" id="btnLivAddDir">Depuis un dossier…</button></div>
         </div>
@@ -371,23 +394,31 @@
     <!-- ===================== MES VOLS ===================== -->
     <section class="tab" id="tab-vols">
       <header class="top"><div><h1>Mon carnet de vol</h1><div class="sub">Tes rapports de vol personnels enregistrés sur ce PC</div></div><div class="row"><button class="btn ghost" id="btnRefreshLogbook">Actualiser</button><button class="btn" id="btnLogbook" title="Tous tes vols dans un PDF à imprimer ou à garder">Carnet de vol (PDF)</button><button class="btn ghost" id="btnOpenReports">Ouvrir le dossier</button></div></header>
-      <div class="body"><div class="muted small" id="logbookMsg"></div><div id="personalLogbook" aria-live="polite"></div><div class="card ponct-head" id="ponctHead" hidden></div><div id="reports"></div></div>
+      <div class="body">
+        <div class="muted small" id="logbookMsg" aria-live="polite"></div>
+        <div class="card flight-history-tools">
+          <div><h2>Historique de mes vols</h2><p class="muted small">Retrouve un rapport récent et ouvre son débriefing.</p></div>
+          <div>
+            <label class="field">Rechercher dans les rapports<input type="search" id="reportSearch" placeholder="Vol, aéroport, avion, date…" autocomplete="off"></label>
+            <div class="row wrap"><span id="reportSearchCount" class="muted small" aria-live="polite">En attente du carnet…</span><button class="btn small ghost" type="button" id="reportSearchClear">Effacer</button></div>
+          </div>
+        </div>
+        <div id="reports"></div>
+        <div id="personalLogbook" aria-live="polite"></div><div class="card ponct-head" id="ponctHead" hidden></div>
+      </div>
     </section>
 
     <!-- ===================== SONS ===================== -->
     <section class="tab" id="tab-sons">
       <header class="top"><div><h1>Annonces sonores</h1><div class="sub">Les annonces cabine viennent d’Universal Announcer</div></div><button class="btn ghost" id="btnSndRefresh">Actualiser</button></header>
-      <div class="body">
-        <div class="card settings" id="uaCard"></div>
+      <div class="body"><div class="card modern-intro"><h2>Audio à bord</h2><p>Le Tracker affiche les annonces de cabine et coordonne leur lecture avec Universal Announcer. Les voix de Max se règlent séparément.</p><button class="btn ghost" type="button" data-modern-tab="reglages" data-setting-jump="settings-voice">Choisir les voix de Max</button></div><div class="card settings" id="uaCard"></div>
       </div>
     </section>
 
     <!-- ===================== AVIS ===================== -->
     <section class="tab" id="tab-avis">
       <header class="top"><div><h1>Ton avis sur le tracker</h1><div class="sub">Ce qui marche, ce qu’on doit améliorer</div></div></header>
-      <div class="body">
-        <div class="card">
-          <div class="field">Ta note <div id="stars" class="row"></div></div>
+      <div class="body"><div class="card modern-feedback"><h2>Évaluation du Tracker</h2><p class="muted small">Ton avis est enregistré localement ; choisis « Copier pour Discord » si tu veux le partager.</p><div class="field">Ta note <div id="stars" class="row"></div></div>
           <div class="field">Points à améliorer <div id="tags" class="row wrap"></div></div>
           <label class="field">Ton avis en quelques mots<textarea id="fbText" rows="5" placeholder="Ce que j’ai aimé, ce qui m’a gêné, ce que j’aimerais voir…"></textarea></label>
           <div class="row"><button class="btn red" id="btnSendFb">Enregistrer mon avis</button><button class="btn ghost" id="btnCopyFb">Copier pour Discord</button><span class="muted" id="fbMsg"></span></div>
@@ -410,15 +441,16 @@
 
     <!-- ===================== RÉGLAGES ===================== -->
     <section class="tab" id="tab-reglages">
-      <header class="top"><h1>Réglages</h1><div class="row"><button class="btn red" id="btnSaveSettings">Enregistrer</button><button class="btn ghost" id="btnOpenData">Ouvrir le dossier des données</button><span class="muted" id="setMsg"></span></div></header>
+      <header class="top"><div><h1>Réglages</h1><div class="sub">Personnaliser le Tracker et Max</div></div><div class="row wrap"><button class="btn red" id="btnSaveSettings">Enregistrer</button><button class="btn ghost" id="btnOpenData">Ouvrir le dossier des données</button><span class="muted" id="setMsg"></span></div></header>
       <div class="body">
-        <div class="card settings" data-page-title="Profil">
+        <div class="card modern-settings-index" aria-label="Aller à un réglage"><h2>Accès rapide</h2><div class="row wrap"><button type="button" class="tag" data-setting-jump="settings-profile">Profil pilote</button><button type="button" class="tag" data-setting-jump="settings-audio">Audio et copilote</button><button type="button" class="tag" data-setting-jump="settings-voice">Voix de Max</button><button type="button" class="tag" data-setting-jump="settings-community">Communauté</button><button type="button" class="tag" data-setting-jump="settings-sim">Simulateur</button><button type="button" class="tag" data-setting-jump="settings-tracking">Suivi du vol</button></div><p class="muted small">Les paramètres restent sur une seule page. Enregistre après modification.</p></div>
+        <div class="card settings" data-page-title="Profil" id="settings-profile" tabindex="-1">
           <h2>Profil pilote</h2>
           <p>Matricule <strong id="pilotMatricule"></strong></p>
           <label class="field">Mon nom de pilote <input id="sPilot"></label>
           <label class="field">Nom d’utilisateur SimBrief <input id="sSimbrief" placeholder="ton identifiant SimBrief"></label>
           </div>
-        <div class="card settings" data-page-title="Audio et copilote">
+        <div class="card settings" data-page-title="Audio et copilote" id="settings-audio" tabindex="-1">
           <h2>Audio et copilote</h2>
           <label class="check"><input type="checkbox" id="sAnn"> Jouer les annonces à bord</label>
           <label class="field">Volume des annonces <input type="range" id="sVol" min="0" max="1" step="0.05"></label>
@@ -426,13 +458,13 @@
           <label class="check"><input type="checkbox" id="sMaxOverlay"> Afficher Max par-dessus le simulateur pendant le vol (le copilote dessiné, en bas à droite, avec ses bulles et la carte de roulage)</label>
           <label class="field">Volume de Max <input type="range" id="sMaxVol" min="0" max="1" step="0.05"></label>
           </div>
-        <div class="card settings" data-page-title="Communauté">
+        <div class="card settings" data-page-title="Communauté" id="settings-community" tabindex="-1">
           <h2>Communauté</h2>
           <label class="check"><input type="checkbox" id="sChat"> Activer le chat entre pilotes</label>
           <label class="check"><input type="checkbox" id="sLive"> Me montrer aux autres pilotes quand je vole (rubrique « Pilotes en vol »)</label>
           <label class="check"><input type="checkbox" id="sDiscordFlights"> Annoncer mes vols sur le Discord de la compagnie (décollage dans #vols-en-cours, rapport dans #rapports-de-vol, vols de « Ma journée » dans #planning-du-jour)</label>
           </div>
-        <div class="card settings" data-page-title="Simulateur">
+        <div class="card settings" data-page-title="Simulateur" id="settings-sim" tabindex="-1">
           <h2>Simulateur</h2>
           <label class="check"><input type="checkbox" id="sCloseRex"> Fermer REX Atmos quand je ferme MSFS</label>
           <label class="check"><input type="checkbox" id="sScenes"> Scènes des aéroports de ma journée activées toutes seules dans le Community (comme MSFS Addons Linker), puis retirées quand la journée est finie ou annulée</label>
@@ -447,7 +479,7 @@
             </div>
           </details>
           </div>
-        <div class="card settings" data-page-title="Suivi du vol">
+        <div class="card settings" data-page-title="Suivi du vol" id="settings-tracking" tabindex="-1">
           <h2>Suivi du vol</h2>
           <label class="check"><input type="checkbox" id="sBatc"> Synchroniser Max avec BeyondATC : quand le contrôle te donne ton roulage, Max ouvre la carte avec ce chemin</label>
           <label class="check"><input type="checkbox" id="sDiscord"> Afficher mon vol sur Discord (« Joue à Les Ailes Tricolores »)</label>
@@ -461,7 +493,7 @@
           <p id="pilot-access-result" class="muted" role="status"></p>
           <ul id="pilot-access-list"></ul>
         </section>
-        <div class="card settings" data-page-title="Voix de Max" data-new-page>
+        <div class="card settings" data-page-title="Voix de Max" id="settings-voice" tabindex="-1" data-new-page>
           <h2>Voix de Max</h2>
           <label class="field">Moteur de voix <select id="sVoiceEngine"><option value="auto">Automatique (Azure / Pierre, choix historique)</option><option value="piper">Pierre (local)</option><option value="supertonic">Supertonic 3 (local naturel)</option></select></label>
           <h3>Voix naturelles locales · français / anglais</h3>
@@ -490,7 +522,7 @@
     <section class="tab" id="tab-maj">
       <header class="top"><div><h1>Mises à jour</h1><div class="sub">Les nouvelles versions s’installent toutes seules</div></div><button class="btn ghost" id="btnCheckUpd">Rechercher une mise à jour</button></header>
       <div class="body">
-        <div class="card" id="updCard"></div>
+        <div class="card modern-intro"><h2>Canal de mise à jour</h2><p class="muted">L'état et la version détectée sont affichés ci-dessous.</p></div><div class="card" id="updCard"></div>
         <h3>Historique des versions</h3>
         <div id="changelog"></div>
       </div>
@@ -580,5 +612,6 @@
 <script src="operations.js"></script>
 <script src="app.js"></script>
 <script src="pilot-access-admin.js"></script>
+<script src="modern-shell.js"></script>
 </body>
 </html>
