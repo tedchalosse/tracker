@@ -207,3 +207,28 @@
  #tab-infos #liveCard:not(.map-expanded) .live-layout{grid-template-columns:minmax(0,200px) minmax(0,1fr)}
  #tab-infos #liveCard:not(.map-expanded) #liveMap{max-height:200px}
 }
+
+/* Activité, actualités et options carte : aucune donnée simulée dans l'application. */
+#tab-infos .home-daily{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:10px}
+#tab-infos .home-daily>.card{background:linear-gradient(145deg,#132b44,#10243a);color:var(--home-fg);border:1px solid var(--home-line);border-radius:11px;padding:10px 13px;min-width:0;box-shadow:0 3px 14px #020b1642}
+#tab-infos .home-daily .home-eyebrow{margin:0;font-size:10px}
+#tab-infos .home-refresh{background:#173651;color:#d9ecff;border:1px solid #456884;font-size:10px;min-height:25px;padding:3px 8px}
+#tab-infos .home-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:8px}
+#tab-infos .home-kpis>div{background:#0b1d30;border:1px solid #2b4a64;border-radius:8px;padding:8px 9px;min-width:0}
+#tab-infos .home-kpis span,#tab-infos .home-kpis small{display:block;color:#a8bed6;font-size:10px;line-height:1.35;overflow-wrap:anywhere}
+#tab-infos .home-kpis strong{display:block;color:#eaf7ff;font-size:24px;line-height:1.1;margin:4px 0;font-variant-numeric:tabular-nums}
+#tab-infos .home-headline h2{color:#f4f8ff;font-size:15px;margin:6px 0 3px}
+#tab-infos .home-headline p{margin:0 0 5px;line-height:1.35}
+#tab-infos .home-headline .linkbtn{color:#8edbff;font-size:11px;padding:3px 0;background:none;text-decoration:underline}
+#tab-infos .home-event-date{color:#9edbff;font-size:10.5px;font-weight:650;margin:3px 0}
+#tab-infos .home-event-reward{color:#ffe0a6;font-size:11px;font-weight:650;margin-top:4px}
+#tab-infos .home-source-warning{font-size:10.5px;color:#edc58b;margin:5px 0}
+#tab-infos .home-map-options{min-width:0;position:relative;color:#cde2f7}
+#tab-infos .home-map-options summary{font-weight:650;font-size:11px;cursor:pointer;background:#0d2136;border:1px solid #355676;border-radius:14px;padding:7px 9px;white-space:nowrap;list-style-position:inside}
+#tab-infos .home-map-options[open]{flex:1 1 100%;border:1px solid #335677;border-radius:9px;padding:5px;background:#0c2135}
+#tab-infos .home-map-options[open] summary{display:inline-block;margin-bottom:4px}
+#tab-infos .home-map-options[open] .row{padding:3px 5px}
+#tab-infos .home-map-options summary:focus-visible{outline:2px solid #91d9ff;outline-offset:2px}
+#tab-infos .home-bottom-grid:not(:has(.home-notices:not([hidden]))){grid-template-columns:1fr}
+@container(max-width:850px){#tab-infos .home-daily{grid-template-columns:1fr}}
+@container(max-width:440px){#tab-infos .home-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}#tab-infos .home-kpis>div{padding:6px}#tab-infos .home-kpis strong{font-size:20px}#tab-infos .home-kpis small{font-size:9px}}

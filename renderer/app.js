@@ -23,6 +23,7 @@ function showTab(name) {
   if (name === 'vol') { refreshRotation(); renderDayNext(true); if (S.layers) renderMap(null); }
   if (name === 'livrees') loadLiveries(false);
   if (name === 'infos' || name === 'ligne') loadLive();
+  if (name === 'infos') { renderHomeActivity(); refreshHomeActivity(false); renderHomeHeadline(); }
   if (name === 'planning') loadPlanning(false);
   if (name === 'hgc') loadHangar(true);
   if (name === 'sons') loadUa();
@@ -1441,11 +1442,13 @@ async function loadStats() {
   let r;
   try { r = await afv.getStats(); } catch (e) { r = { ok: false, error: String(e) }; }
   if (!r || !r.ok) {
+    S.homeStats=null;renderHomeActivity();
     $('statsSub').textContent = 'Statistiques indisponibles pour le moment' + (S.store && S.store.settings.chat === false ? ' (la connexion à la communauté est désactivée dans les réglages)' : '') + '.' + ($('stKpis').querySelector('.st-kpi')?' Dernières données connues affichées ; actualisation non confirmée.':'');
     if (!$('stKpis').innerHTML) $('stKpis').innerHTML = '<div class="empty">Pas de connexion au serveur de la compagnie. Vérifie ta connexion internet puis clique sur « Actualiser ».</div>';
     return;
   }
   if (!S.latAirports) { try { S.plan2.data = S.plan2.data || await afv.getPlanning(false); S.latAirports = S.plan2.data.airports; } catch (e) { /* noms des villes facultatifs */ } }
+  S.homeStats=r.stats||null;renderHomeActivity();
   renderStats(r.stats || {});
 }
 function renderStats(st) {
@@ -1622,6 +1625,7 @@ function renderUpdate() {
   $('updDot').hidden = u.state !== 'ready';
   $('updBanner').hidden = u.state !== 'ready';
   $('updBannerText').textContent = 'La version ' + (u.version || '') + ' du tracker est prête.' + (S.flight ? ' Installe-la après ton vol.' : '');
+  renderHomeHeadline();
 }
 afv.on('update:status', (u) => { const was = UPD && UPD.state; UPD = u; renderUpdate(); if (u.state === 'blocked' && was !== 'blocked') updFailPopup(); else updPopup(); });
 // Mise à jour bloquée (Windows Smart App Control, antivirus…) : explication et téléchargement à la main.
@@ -1669,6 +1673,7 @@ $('btnBannerInstall').addEventListener('click', () => {
 function confirmInstall() { return window.confirm('Un vol est en cours. Installer maintenant arrête le suivi. Continuer ?'); }
 async function renderChangelog() {
   const cl = await afv.getChangelog();
+  S.homeChanges=Array.isArray(cl)?cl:[];renderHomeHeadline();
   $('changelog').innerHTML = cl.map((v) => '<div class="chg"><h4>Version ' + esc(v.version) + ' <span class="muted small">· ' + esc(new Date(v.date).toLocaleDateString('fr-FR')) + '</span></h4>' + changeList(v) + '</div>').join('');
   return cl;
 }
@@ -1797,6 +1802,77 @@ function renderMissionHint() {
 }
 $('selMission').addEventListener('change', () => { afv.setActiveMission($('selMission').value || null); renderMissionHint(); });
 
+/* Résumé de la page Infos : sources existantes uniquement, pas de requête de fond récurrente. */
+function homeFresh(t,now,age){return Number.isFinite(t)&&t>0&&now-t>=-60000&&now-t<=age;}
+function homeActivityValues(state,now=Date.now()){
+  const out={airborne:{value:'—',note:'Présences volontaires indisponibles'},logged:{value:'—',note:'Journal partagé non actualisé · UTC'},available:{value:'—',note:'Hangar ou réservations non vérifiés'}};
+  const live=state.live;
+  if(live?.ready&&!live.error&&homeFresh(state.homeLiveAt,now,120000)&&Array.isArray(live.list)){
+    const seen=new Set(),fresh=[];
+    for(const a of live.list){if(a?.id&&a.atKnown===true&&a.phaseKnown===true&&homeFresh(a.at,now,90000)&&!seen.has(a.id)){seen.add(a.id);fresh.push(a);}}
+    const n=fresh.filter(a=>Number.isInteger(a.ph)&&a.ph>=3&&a.ph<=6).length,unknown=live.list.length-fresh.length;
+    out.airborne={value:unknown?(n?n+' + ?':'—'):n,note:'Partages volontaires récents · montée à approche'+(unknown?' · '+unknown+' ignoré(s)':'')};
+  }
+  const stats=state.homeStats,generated=typeof stats?.generated_at==='string'?Date.parse(stats.generated_at):stats?.generated_at;
+  if(homeFresh(generated,now,180000)&&Array.isArray(stats.days)){
+    const today=new Date(now).toISOString().slice(0,10),rows=stats.days.filter(d=>d?.d===today);
+    if(rows.length===1&&Number.isSafeInteger(rows[0].flights)&&rows[0].flights>=0)out.logged={value:rows[0].flights,note:'Aujourd’hui UTC · journal partagé'};
+  }
+  const h=state.hg;
+  if(h&&!h.error&&h.bookingsKnown===true&&homeFresh(h.homeReadAt,now,180000)&&Array.isArray(h.fleet)&&Array.isArray(h.bookings)){
+    const bookingValid=h.bookings.every(b=>b&&typeof b.reg==='string'&&Number.isFinite(b.until));
+    const active=h.fleet.filter(a=>a?.active===true),seen=new Set();let available=0,unknown=0;
+    for(const a of active){
+      const valid=typeof a.reg==='string'&&/^[A-Z0-9-]{3,10}$/.test(a.reg)&&!seen.has(a.reg)&&/^[A-Z0-9]{3,4}$/.test(a.location||'')&&
+        a.condition!=null&&a.condition!==''&&Number.isFinite(+a.condition)&&a.since_check!=null&&a.since_check!==''&&Number.isFinite(+a.since_check)&&a.pending_maint!=null&&a.pending_maint!==''&&Number.isFinite(+a.pending_maint)&&typeof a.pending_hard==='boolean';
+      if(a.reg)seen.add(a.reg);
+      if(!valid){unknown++;continue;}
+      if(!h.bookings.some(b=>b.reg===a.reg&&b.until>now)&&+a.condition>=60&&+a.since_check<9000&&+a.pending_maint===0&&!a.pending_hard)available++;
+    }
+    if(bookingValid)out.available={value:unknown?(available?available+' + ?':'—'):available,note:'Hangar et réservations vérifiés'+(unknown?' · '+unknown+' inconnu(s)':'')};
+  }
+  return out;
+}
+function renderHomeActivity(){
+  if(!$('tab-infos')?.classList.contains('on'))return;
+  const a=homeActivityValues(S);
+  for(const [key,name] of [['airborne','Airborne'],['logged','Logged'],['available','Available']]){
+    $('home'+name).textContent=String(a[key].value);$('home'+name+'Note').textContent=a[key].note;
+  }
+}
+async function refreshHomeActivity(force=false){
+  if(!$('tab-infos')?.classList.contains('on')||S.homeActivityBusy)return;
+  const now=Date.now(),tasks=[];
+  if(S.store?.settings?.chat!==false&&(force||!S.homeStatsAttempt||now-S.homeStatsAttempt>120000)){
+    S.homeStatsAttempt=now;
+    tasks.push(Promise.resolve().then(()=>afv.getStats()).then(r=>{S.homeStats=r?.ok?r.stats:null;}).catch(()=>{S.homeStats=null;}));
+  }
+  // Le chargement initial normal du Hangar est conservé; ensuite une actualisation
+  // uniquement à la demande ou à la réouverture de la rubrique après expiration.
+  if(force||(S.hg?.at&&now-S.hg.at>120000))tasks.push(loadHangar(true));
+  if(force)tasks.push(loadLive());
+  if(!tasks.length){renderHomeActivity();return;}
+  S.homeActivityBusy=true;$('homeSummaryRefresh').disabled=true;
+  try{await Promise.allSettled(tasks);}finally{S.homeActivityBusy=false;$('homeSummaryRefresh').disabled=false;renderHomeActivity();}
+}
+function renderHomeHeadline(){
+  if(!$('tab-infos')?.classList.contains('on'))return;
+  const version=$('ver').textContent.trim(),u=UPD;
+  if(u?.version&&['ready','downloading','blocked'].includes(u.state)){
+    $('homeHeadlineTitle').textContent=u.state==='ready'?'Mise à jour prête':u.state==='downloading'?'Mise à jour en téléchargement':'Mise à jour bloquée';
+    $('homeHeadlineText').textContent='Version '+u.version+(u.state==='downloading'&&Number.isFinite(u.percent)?' · '+u.percent+' %':'')+'. Consulte la rubrique Mises à jour.';
+    return;
+  }
+  const change=(Array.isArray(S.homeChanges)?S.homeChanges:[]).find(x=>x.version===version);
+  const note=change?.added?.find(x=>typeof x==='string'&&x.trim())||change?.fixed?.find(x=>typeof x==='string'&&x.trim());
+  $('homeHeadlineTitle').textContent=change?'Version '+version:'Nouveautés du Tracker';
+  $('homeHeadlineText').textContent=note||'Détail des nouveautés non disponible.';
+}
+$('homeSummaryRefresh').addEventListener('click',()=>refreshHomeActivity(true));
+setInterval(renderHomeActivity,30000);
+setTimeout(()=>{if($('tab-infos').classList.contains('on'))refreshHomeActivity(false);},2000);
+
+
 function renderInfos() {
   const hasData = !!(S.infos && S.infos.data);
   const i = hasData ? S.infos.data : {};
@@ -1808,14 +1884,39 @@ function renderInfos() {
   $('infoText').textContent = msg.text || (hasData ? 'Aucun message de la Direction.' : 'Message de la Direction indisponible.');
   $('infoAuthor').textContent = msg.author ? '— ' + msg.author : '';
   $('homeInfoSource').textContent = time && Number.isFinite(time.getTime()) ? 'Informations consultées le ' + time.toLocaleString('fr-FR') : hasData ? 'Informations intégrées · pas d’actualisation confirmée' : '';
-  $('infoEvents').innerHTML = (Array.isArray(i.events) ? i.events : []).filter(e => e && typeof e === 'object').map((e) => '<div class="ev"><b>' + esc(e.title) + '</b><div class="muted">' + esc(e.note) + '</div></div>').join('') || '<p class="muted">' + (hasData && Array.isArray(i.events) ? 'Aucun événement annoncé.' : 'Événements indisponibles.') + '</p>';
-  $('infoAlerts').innerHTML = (Array.isArray(i.alerts) ? i.alerts : []).filter(a => a && typeof a === 'object').map((a) => '<div class="ev"><b>' + esc(a.kind) + '</b><div class="muted">' + esc(a.text) + '</div></div>').join('') || '<p class="muted">' + (hasData && Array.isArray(i.alerts) ? 'Aucune alerte annoncée.' : 'Alertes indisponibles.') + '</p>';
+  const now=Date.now(),fresh=!!time&&now-time.getTime()>=-60000&&now-time.getTime()<=24*3600000;
+  const dated=(v,end=false)=>{
+    if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(v))return null;
+    const day=v.slice(0,10),dayTime=Date.parse(day);if(!Number.isFinite(dayTime)||new Date(dayTime).toISOString().slice(0,10)!==day)return null;
+    const t=Date.parse(v);if(!Number.isFinite(t))return null;
+    return v.length===10&&end?t+86399999:t;
+  };
+  const cleanValue=v=>typeof v==='string'&&v.trim()?v.trim():typeof v==='number'&&Number.isFinite(v)?String(v):'';
+  const dateLabel=t=>new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+  const eventsKnown=hasData&&Array.isArray(i.events)&&i.events.every(e=>e&&typeof e==='object'&&!Array.isArray(e)&&typeof e.title==='string'&&e.title.trim());
+  const alertsKnown=hasData&&Array.isArray(i.alerts)&&i.alerts.every(a=>a&&typeof a==='object'&&!Array.isArray(a)&&typeof a.text==='string'&&a.text.trim());
+  const events=(Array.isArray(i.events)?i.events:[]).filter(e=>e&&typeof e==='object'&&typeof e.title==='string'&&e.title.trim()).map(e=>{
+    const start=dated(e.startDate??e.start??e.date),end=dated(e.endDate??e.end,true);
+    const validRange=start==null||end==null||end>=start;
+    const status=!validRange?'Période incohérente':start!=null&&start>now?'À venir':start!=null&&end!=null&&start<=now&&end>=now?'En cours':'';
+    const when=validRange?(start!=null&&end!=null?dateLabel(start)+' – '+dateLabel(end):start!=null?dateLabel(start):end!=null?'Jusqu’au '+dateLabel(end):''):'';
+    const bonus=cleanValue(e.bonus),reward=cleanValue(e.reward),points=cleanValue(e.points);
+    return {e,start:validRange?start:null,end:validRange?end:null,status,when,bonus,reward,points};
+  }).filter(x=>x.end==null||x.end>=now).sort((a,b)=>(a.status==='À venir'?1:0)-(b.status==='À venir'?1:0)||(a.start??Infinity)-(b.start??Infinity));
+  const alertRows=(Array.isArray(i.alerts)?i.alerts:[]).filter(a=>a&&typeof a==='object'&&typeof a.text==='string'&&a.text.trim());
+  const eventsEmpty=eventsKnown&&fresh&&events.length===0,alertsEmpty=alertsKnown&&fresh&&alertRows.length===0;
+  $('homeEventsPanel').hidden=eventsEmpty;$('homeAlertsPanel').hidden=alertsEmpty;$('homeNotices').hidden=eventsEmpty&&alertsEmpty;
+  const stale='<div class="home-source-warning">Dernière information conservée · actualisation non confirmée.</div>';
+  $('infoEvents').innerHTML=(fresh?'':stale)+ (events.map(({e,status,when,bonus,reward,points})=>'<div class="ev"><b>'+esc(e.title)+'</b>'+((status||when)?'<div class="home-event-date">'+esc([status,when].filter(Boolean).join(' · '))+'</div>':'')+'<div class="muted">'+esc(e.note||'')+'</div>'+((bonus||reward||points)?'<div class="home-event-reward">'+[bonus&&'Bonus : '+bonus,reward&&'Récompense : '+reward,points&&'Points : '+points].filter(Boolean).map(esc).join(' · ')+'</div>':'')+'</div>').join('')||'<p class="muted">'+(eventsEmpty?'Aucun événement annoncé.':'Événements non confirmés ou indisponibles.')+'</p>');
+  $('infoAlerts').innerHTML=(fresh?'':stale)+(alertRows.map(a=>'<div class="ev"><b>'+esc(a.kind||'Information')+'</b><div class="muted">'+esc(a.text)+'</div></div>').join('')||'<p class="muted">'+(alertsEmpty?'Aucune alerte annoncée.':'Alertes indisponibles ou non confirmées.')+'</p>');
   const c = S.career;
   const m = c && Array.isArray(c.daily) && c.daily.length && Array.isArray(c.missions) ? c.missions.find((x) => x.id === c.daily[0]) : null;
   $('dayFlight').innerHTML = '<div class="home-eyebrow">VOL DU JOUR · MAX</div>' + (m
     ? '<div class="home-flight"><h2 class="home-route"><span>' + esc(m.from || '—') + '</span><span class="home-route-arrow" aria-hidden="true">→</span><span>' + esc(m.to || '—') + '</span></h2><div class="home-flight-name">' + esc(m.title || 'Mission proposée') + '</div></div><div class="home-flight-meta"><div><span>Appareil</span><b>' + esc(m.aircraft || 'Non renseigné') + '</b></div><div><span>Durée</span><b>' + esc(m.duration || 'Non renseignée') + '</b></div></div><div class="home-flight-actions"><span class="x2">Points doublés aujourd’hui</span><button type="button" class="btn red" data-mis="' + esc(m.id) + '">Voir la mission</button></div>'
     : '<h2>À toi de jouer</h2><p class="muted">' + (c && Array.isArray(c.daily) && Array.isArray(c.missions) ? 'Aucune mission disponible pour ton grade.' : 'Mission du jour indisponible.') + '</p><button class="btn ghost" type="button" data-gotab="missions">Consulter les missions</button>');
 }
+
+
 
 async function loadMetar() {
   const c = S.career;
@@ -3073,10 +3174,10 @@ function scheduleLiveMapRender() {
 }
 const PH_LABEL = ['Embarquement', 'Roulage', 'Décollage', 'Montée', 'Croisière', 'Descente', 'Approche', 'Atterrissage', 'Au parking'];
 async function loadLive() {
-  try { Object.assign(S.live, await afv.liveGet()); } catch (e) { /* rien */ }
+  try { const data=await afv.liveGet(); if(data&&typeof data==='object'){Object.assign(S.live,data);S.homeLiveAt=Date.now();} } catch (e) { /* rien */ }
   renderLive();
 }
-afv.on('live:list', (l) => { Object.assign(S.live, l); renderLive(); });
+afv.on('live:list', (l) => { Object.assign(S.live, l); S.homeLiveAt=Date.now();renderLive(); });
 // Petite carte « Pilotes en vol » sur la page Infos du jour (vue Europe, sans fond satellite)
 function renderLiveMini() {
   const svg = $('liveMini'); if (!svg) return;
@@ -3111,7 +3212,7 @@ function liveSimbrief(x) {
   return 'https://dispatch.simbrief.com/options/custom?' + new URLSearchParams(p).toString();
 }
 function renderLive() {
-  renderLiveMini();
+  renderLiveMini(); renderHomeActivity();
   const L = S.live.list || [];
   const b = $('liveBadge'); if (b) { const n = L.filter((x) => !x.mine).length; b.hidden = !n; b.textContent = n; }
   if (!$('tab-infos').classList.contains('on')) return;
@@ -3230,12 +3331,12 @@ async function loadHangar(force) {
   try {
     const r = await afv.hangarGet();
     if (r?.localCompletion) S.hg.localCompletion=r.localCompletion;
-    if (r && r.ok) Object.assign(S.hg, { fleet: r.fleet || [], log: r.log || [], bookings: r.bookings || [], bookingsKnown:r.bookingsKnown===true, admin: !!r.admin, error: '' });
+    if (r && r.ok) Object.assign(S.hg, { fleet: r.fleet || [], log: r.log || [], bookings: r.bookings || [], bookingsKnown:r.bookingsKnown===true, admin: !!r.admin, error: '', homeReadAt:Date.now() });
     else S.hg.error = (r && r.error) || 'Serveur injoignable.';
   } catch (e) { S.hg.error = 'Serveur injoignable.'; }
   if (S.hg.bookings.length || !S.hg.error) S.plan2.book.list = S.hg.bookings.length ? S.hg.bookings : S.plan2.book.list;
   buildCompany(); // avions ajoutés au hangar, même sans livrée, et choix de la direction
-  renderHangar();
+  renderHangar(); renderHomeActivity();
   if ($('tab-livrees') && $('tab-livrees').classList.contains('on')) renderLiveries();
   if ($('tab-planning').classList.contains('on')) renderPlanning();
 }

@@ -1,0 +1,17 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8'),now=Date.parse('2026-12-23T12:00:00Z');
+const start=src.indexOf('function homeFresh('),end=src.indexOf('function renderHomeActivity()');
+const ctx=vm.createContext({});vm.runInContext(src.slice(start,end),ctx);
+const calc=state=>JSON.parse(JSON.stringify(ctx.homeActivityValues(state,now)));
+assert.equal(calc({}).airborne.value,'—');assert.equal(calc({}).available.value,'—');
+const plane=(reg,extra={})=>({reg,active:true,location:'LFPG',condition:90,since_check:300,pending_maint:0,pending_hard:false,...extra});
+const state={homeLiveAt:now,live:{ready:true,list:[{id:'p1',at:now,atKnown:true,phaseKnown:true,ph:4},{id:'p2',at:now,atKnown:true,phaseKnown:true,ph:1}]},homeStats:{generated_at:new Date(now).toISOString(),days:[{d:'2026-12-23',flights:7}]},hg:{homeReadAt:now,bookingsKnown:true,bookings:[{reg:'F-RES',until:now+60000}],fleet:[plane('F-FREE'),plane('F-RES'),plane('F-MNT',{pending_maint:20}),plane('F-GND',{condition:55}),plane('F-CHK',{since_check:9000}),plane('F-RET',{active:false})]}};
+let a=calc(state);assert.equal(a.airborne.value,1);assert.equal(a.logged.value,7);assert.equal(a.available.value,1);
+state.hg.fleet.push(plane('F-UNKN',{condition:null}));assert.equal(calc(state).available.value,'1 + ?');
+state.hg.bookingsKnown=false;assert.equal(calc(state).available.value,'—');
+state.hg.bookingsKnown=true;state.hg.homeReadAt=now-180001;assert.equal(calc(state).available.value,'—');
+state.homeStats.generated_at=new Date(now-180001).toISOString();assert.equal(calc(state).logged.value,'—');
+state.live.list[0].at=now-90001;assert.equal(calc(state).airborne.value,'—');
+state.live.list=[];assert.equal(calc(state).airborne.value,0);state.live.ready=false;assert.equal(calc(state).airborne.value,'—');
+console.log('Résumé Accueil : présences volontaires fraîches, journal UTC complet, réservations et maintenance, inconnus/expirés explicites OK.');

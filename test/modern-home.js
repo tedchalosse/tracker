@@ -34,7 +34,7 @@ vm.runInContext(app.slice(start,end)+'\nrenderInfos()',context);
 assert.match(nodes.infoText.textContent,/indisponible/);
 assert.match(nodes.dayFlight.innerHTML,/Mission du jour indisponible/);
 assert.match(nodes.infoAlerts.innerHTML,/indisponibles/);
-S.infos={data:{message:{title:'Direction',text:'Information',author:'Compagnie'},events:[],alerts:[{kind:'<test>',text:'Avis'}]},fetchedAt:Date.UTC(2026,11,23)};
+S.infos={data:{message:{title:'Direction',text:'Information',author:'Compagnie'},events:[],alerts:[{kind:'<test>',text:'Avis'}]},fetchedAt:Date.now()};
 S.career={daily:['mission1'],missions:[{id:'mission1',from:'LFQQ',to:'LFPG',title:'Vol national',aircraft:'A320',duration:'1 h'}]};
 vm.runInContext('renderInfos()',context);
 assert.equal(nodes.infoTitle.textContent,'Direction');

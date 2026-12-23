@@ -78,6 +78,17 @@
           <button type="button" class="home-shortcut" data-gotab="hgc"><svg class="ic" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 21V9l9-5 9 5v12M7 21v-7h10v7M7 17h10"/></svg><span><b>Hangar</b><small>Consulter la flotte</small></span><span aria-hidden="true">›</span></button>
           <button type="button" class="home-shortcut" data-gotab="operations"><svg class="ic" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M10 9v12M14 13h3M14 17h3M6 13h1M6 17h1"/></svg><span><b>Centre des opérations</b><small>Voir la situation compagnie</small></span><span aria-hidden="true">›</span></button>
         </div>
+        <div class="home-daily">
+          <section class="card home-activity" aria-label="Activité de la compagnie">
+            <div class="row between wrap"><div class="home-eyebrow">ACTIVITÉ DU JOUR</div><button type="button" class="tag home-refresh" id="homeSummaryRefresh">Actualiser</button></div>
+            <div class="home-kpis">
+              <div><span>Pilotes en vol</span><strong id="homeAirborne">—</strong><small id="homeAirborneNote">Présences volontaires</small></div>
+              <div><span>Vols consignés</span><strong id="homeLogged">—</strong><small id="homeLoggedNote">Aujourd’hui UTC · journal partagé</small></div>
+              <div><span>Avions disponibles</span><strong id="homeAvailable">—</strong><small id="homeAvailableNote">Selon hangar et réservations</small></div>
+            </div>
+          </section>
+          <section class="card home-headline" id="homeHeadline" aria-labelledby="homeHeadlineTitle"><div class="home-eyebrow">À LA UNE</div><h2 id="homeHeadlineTitle">Nouveautés du Tracker</h2><p id="homeHeadlineText" class="muted small">Informations de version en cours de chargement.</p><button type="button" class="linkbtn" data-gotab="maj">Voir les mises à jour ›</button></section>
+        </div>
         <div class="home-grid">
           <section class="card home-welcome" aria-labelledby="infoTitle">
             <div class="home-eyebrow">MESSAGE DE LA DIRECTION</div>
@@ -92,7 +103,7 @@
         <div class="card map-card" id="liveCard">
           <div class="row between wrap"><div><div class="home-eyebrow">RÉSEAU LAT</div><h2 style="margin:0">Pilotes en vol</h2><div class="muted small" id="liveSub">Les pilotes des Ailes Tricolores en vol en ce moment</div><div class="muted small" id="liveTrafic"></div><div class="muted small" id="liveTrafficDetail"></div></div>
             <div class="row wrap"><button class="tag" data-liveview="monde">Monde</button><button class="tag on" data-liveview="europe">Europe</button><button class="tag" data-liveview="atlantique">Atlantique</button>
-            <button type="button" class="tag" id="liveMapToggle" aria-expanded="false" aria-controls="liveMap">Agrandir la carte</button><span style="width:10px"></span><button class="tag on" data-layer="ligne:plan" aria-pressed="true">Plan</button><button class="tag" data-layer="ligne:sat" aria-pressed="false">Satellite</button><button class="tag" data-layer="ligne:radar" aria-pressed="false">Radar météo</button><button class="tag" data-layer="ligne:traffic" aria-pressed="false" title="Interroger adsb.lol sur le centre approximatif de la carte">Trafic réel</button></div></div>
+            <button type="button" class="tag" id="liveMapToggle" aria-expanded="false" aria-controls="liveMap">Agrandir la carte</button><details class="home-map-options" id="homeMapOptions"><summary>Options carte</summary><div class="row wrap"><button class="tag on" data-layer="ligne:plan" aria-pressed="true">Plan</button><button class="tag" data-layer="ligne:sat" aria-pressed="false">Satellite</button><button class="tag" data-layer="ligne:radar" aria-pressed="false">Radar météo</button><button class="tag" data-layer="ligne:traffic" aria-pressed="false" title="Interroger adsb.lol sur le centre approximatif de la carte">Trafic réel</button></div></details></div></div>
           <div class="home-radar-key"><span class="home-radar-led" aria-hidden="true"></span><span id="homeMapMode">Plan · Europe</span><span class="home-radar-types">● LAT volontaire · ADS-B distinct si activé</span></div>
           <div class="live-layout">
             <svg id="liveMap" viewBox="0 0 360 360" role="img" aria-label="Carte des pilotes de la compagnie en vol"></svg>
@@ -102,9 +113,9 @@
           <p class="muted small home-map-privacy">Ta position est partagée seulement pendant un vol suivi par le tracker, et disparaît dès que le vol s’arrête. Tu peux ne pas apparaître : Réglages › « Me montrer aux autres pilotes quand je vole ».</p>
         </div>
 
-          <div class="home-notices">
-            <section class="card home-events" aria-labelledby="homeEventsTitle"><div class="home-eyebrow">VIE DE LA COMPAGNIE</div><h2 id="homeEventsTitle">Bonus et événements</h2><div id="infoEvents"></div></section>
-            <section class="card home-alerts" aria-labelledby="homeAlertsTitle"><div class="home-eyebrow">À SURVEILLER</div><h2 id="homeAlertsTitle">Alertes</h2><div id="infoAlerts"></div></section>
+          <div class="home-notices" id="homeNotices">
+            <section class="card home-events" id="homeEventsPanel" aria-labelledby="homeEventsTitle"><div class="home-eyebrow">VIE DE LA COMPAGNIE</div><h2 id="homeEventsTitle">Bonus et événements</h2><div id="infoEvents"></div></section>
+            <section class="card home-alerts" id="homeAlertsPanel" aria-labelledby="homeAlertsTitle"><div class="home-eyebrow">À SURVEILLER</div><h2 id="homeAlertsTitle">Alertes</h2><div id="infoAlerts"></div></section>
           </div>
         </div>
         <!-- Conservé dans le DOM pour la compatibilité des scripts, mais retiré de la page Infos du jour. -->
