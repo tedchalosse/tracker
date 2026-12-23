@@ -56,3 +56,31 @@ end$$;
 reset role;
 do $$begin if (select count(*) from net.mock_calls)<>1 then raise exception 'duplicate after confirmation';end if;end$$;
 select 'Configuration, consent-independent RPC security, grouped dedup and confirmed delivery OK' as result;
+
+-- A new installation/migration can be reapplied without resetting existing sends.
+\ir ../supabase/discord-achievements.sql
+insert into public.company_flight_log
+select '00000000-0000-0000-0000-000000000001', ' lat'||i||' ',60,-100,'A320','LFQQ','LFPG',true from generate_series(101,123) i;
+insert into public.company_flight_log values
+('00000000-0000-0000-0000-000000000001','LAT 124',60,-100,'A320','LFQQ','LFPG',true),
+('00000000-0000-0000-0000-000000000002','LAT124',60,-100,'B77W','RJTT','LFPG',true);
+set role authenticated;
+set app.test_uid='00000000-0000-0000-0000-000000000001';
+do $$declare a jsonb;begin
+ a:=public.discord_achievements(array['vols-lat-25','premier-777','orient'],'LAT001');
+ if a->'proofs'->'vols-lat-25'->>'value' is distinct from '24' or a->'proofs'->'vols-lat-25'->>'target' is distinct from '25' or a->'statuses'->>'vols-lat-25' is distinct from 'evidence' then raise exception '24/25 invalid %',a;end if;
+ if a->'proofs'->'premier-777'->>'value' is distinct from '0' or a->'proofs'->'orient'->>'value' is distinct from '0' then raise exception 'cross-pilot bleed %',a;end if;
+ begin perform public.discord_achievement_proof('00000000-0000-0000-0000-000000000002','premier-vol');raise exception 'helper exposed';exception when insufficient_privilege then null;end;
+end$$;
+reset role;
+insert into public.company_flight_log values
+('00000000-0000-0000-0000-000000000001','LAT124',60,-100,'B77W','RJTT','LFPG',true);
+set role authenticated;
+do $$declare a jsonb;begin
+ a:=public.discord_achievements(array['vols-lat-25','premier-777','orient'],'LAT001');
+ if a->'proofs'->'vols-lat-25'->>'eligible' is distinct from 'true' or a->'proofs'->'premier-777'->>'eligible' is distinct from 'true' or a->'proofs'->'orient'->>'eligible' is distinct from 'true' then raise exception 'legitimate evidence rejected %',a;end if;
+ if a->'statuses'->>'vols-lat-25'='sent' then raise exception 'false confirmation';end if;
+ if public.discord_achievements(array['premier-vol'],'LAT001')->'statuses'->>'premier-vol' is distinct from 'sent' then raise exception 'migration reset prior ledger';end if;
+end$$;
+reset role;
+select 'Reconciliation 24/25→25/25, account isolation and migration idempotence OK' as result;

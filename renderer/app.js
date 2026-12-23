@@ -13,6 +13,8 @@ function showTab(name) {
   document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x.id === 'tab-' + name));
   if (name === 'vols') renderReports();
   if (name === 'stats') loadStats();
+  if (name === 'operations') window.OperationsUI?.activate();
+  else window.OperationsUI?.deactivate();
   if (name === 'vol') { refreshRotation(); renderDayNext(true); if (S.layers) renderMap(null); }
   if (name === 'livrees') loadLiveries(false);
   if (name === 'infos' || name === 'ligne') loadLive();
@@ -3335,12 +3337,14 @@ function renderAchievementDiscord(s){
   if(!s)return;$('achDiscordOpt').checked=!!s.enabled;$('achDiscordBackfill').disabled=!s.enabled;$('achDiscordRetry').disabled=!s.enabled;
   const issues=new Set(s.issues||[]),hint=issues.has('no_webhook')?' · salon Discord non configuré':issues.has('uncertain')?' · envoi incertain, demander à la direction':issues.has('evidence')?' · preuve du journal commun attendue':issues.has('service')?' · serveur Discord non configuré ou indisponible':'';
   const next=Number.isFinite(s.nextCheckAt)?' · prochaine vérification '+new Date(s.nextCheckAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'';
-  $('achDiscordStatus').textContent=s.enabled?s.sent+' succès confirmés sur Discord · '+s.pending+' en attente'+hint+next:'Désactivé : aucun nouvel envoi de succès.';
-  const labels={sent:'Confirmé par Discord',queued:'À transmettre',pending:'Confirmation HTTP attendue',retry:'Refus confirmé · nouvel essai prévu',no_webhook:'Salon non configuré',evidence:'Preuve du vol attendue',uncertain:'Envoi incertain · pas de renvoi automatique',invalid:'Identifiant non pris en charge',service:'Serveur indisponible · vérification prévue'};
+  const fq=s.flightQueue||{},queueHint=(fq.queued||fq.deferred)?' · journal partagé : '+(fq.queued||0)+' envoi(s) en attente, '+(fq.deferred||0)+' rapport(s) conservé(s) localement':'';
+  $('achDiscordStatus').textContent=s.enabled?s.sent+' succès confirmés sur Discord · '+s.pending+' en attente'+hint+queueHint+next:'Désactivé : aucun nouvel envoi de succès.';
+  const labels={sent:'Confirmé par Discord',queued:'À transmettre',pending:'Confirmation HTTP attendue',retry:'Refus confirmé · nouvel essai prévu',no_webhook:'Salon non configuré',evidence:'Journal partagé : critère non confirmé',uncertain:'Envoi incertain · pas de renvoi automatique',invalid:'Identifiant non pris en charge',service:'Serveur indisponible · vérification prévue'};
   const titles=new Map((S.ach.list||[]).map(a=>[a.id,a.title||a.name]));
   const rows=(s.journal||[]).map(x=>{
     const time=Number.isFinite(x.changedAt)?new Date(x.changedAt).toLocaleString('fr-FR'):'date inconnue';
-    return '<div><b>'+esc(titles.get(x.id)||x.id)+'</b> · '+esc(labels[x.status]||'Non confirmé')+' · '+esc(time)+'</div>';
+    const p=x.proof;const detail=p?(p.kind==='journal'?'Journal partagé : '+p.value+'/'+p.target+(x.id.startsWith('heures-')?' h':''):'Critère local déclaratif ; journal partagé : '+p.value+'/'+p.target+' vol nécessaire')+(Number.isFinite(x.proofCheckedAt)?' · vérifié '+new Date(x.proofCheckedAt).toLocaleString('fr-FR'):''):(x.status==='evidence'?'Détail indisponible : la Direction doit actualiser la fonction Supabase des succès.':'');
+    return '<div><b>'+esc(titles.get(x.id)||x.id)+'</b> · '+esc(labels[x.status]||'Non confirmé')+' · '+esc(time)+(detail?' · '+esc(detail):'')+'</div>';
   });
   const journal=$('achDiscordJournal');if(journal)journal.innerHTML=rows.length?'<p>Date du changement constaté par le Tracker (pas l’heure exacte du message Discord).</p>'+rows.join(''):'Aucun succès transmis ou en attente.';
 }

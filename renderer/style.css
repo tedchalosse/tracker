@@ -581,3 +581,26 @@ h3.caps{margin:0 0 8px;font-size:12px;letter-spacing:.08em;text-transform:upperc
 .lb-meter{height:6px;border-radius:4px;background:#E1E6EF;overflow:hidden}
 .lb-meter i{display:block;height:100%;background:#2E5BD8}
 #reports>.card{margin-bottom:12px}
+
+/* Centre des opérations partagé : une seule page avec état des sources explicite. */
+.ops-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.ops-kpi{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;display:flex;flex-direction:column;gap:4px;min-width:0}
+.ops-kpi small,.ops-kpi span{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.ops-kpi b{font-size:24px;color:var(--navy);line-height:1.15}
+.ops-center-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+#tab-operations h2{margin:0 0 6px;font-size:15px}
+#tab-operations .card{min-width:0;overflow-wrap:anywhere}
+#tab-operations p{margin:7px 0}
+.ops-line,.ops-leg,.ops-log{display:flex;align-items:center;gap:7px 12px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--line);font-size:12px}
+.ops-line small,.ops-leg small,.ops-log small{color:var(--muted);font-size:11px;overflow-wrap:anywhere}
+.ops-badge{display:inline-flex;font-size:11px;border-radius:4px;background:var(--bg);color:var(--muted);padding:3px 6px}
+.ops-badge.ok{background:var(--okbg);color:var(--ok)}
+.ops-badge.high{background:#fce8e7;color:#9c1a28}
+.ops-badge.mid{background:#fff0d0;color:#745100}
+.ops-rotation,.ops-maint{border:1px solid var(--line);border-radius:9px;padding:8px 10px;margin:6px 0}
+.ops-maint-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0}
+.ops-maint-grid span{font-size:11px;color:var(--muted)}
+.ops-maint-grid b{display:block;color:var(--ink);font-size:13px}
+.ops-flags{display:flex;gap:4px;flex-wrap:wrap;margin:5px 0}
+.ops-log small{flex:1 1 100%}
+@media(max-width:900px){.ops-center-grid{grid-template-columns:1fr}.ops-kpis,.ops-maint-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -986,6 +986,36 @@ app.whenReady().then(() => {
     return { day: lat.dayKey(now), flights: lat.dayFlights(p.list, now), mine: myDay.get(now), airports: lat.BUNDLED.airports,
       source: { name: p.source === 'serveur' ? 'programme de la compagnie' : 'programme intégré au tracker', generatedAt: p.at || now }, admin: !!p.admin, error: p.error || '' };
   }
+  // Tableau opérations : aucune action de réservation, de rapport ou de maintenance.
+  const operations=require('./operations');
+  const opWithin=(fn, fallback)=>new Promise(resolve=>{
+    let timer=setTimeout(()=>resolve(fallback),9000);
+    Promise.resolve().then(fn).then(v=>{clearTimeout(timer);resolve(v);},()=>{clearTimeout(timer);resolve(fallback);});
+  });
+  const opStill=who=>pilotAccess.allowed&&who&&pilotAccess.state.matricule===who;
+  let opBusy=null;
+  handlePilot('operations:get', async ()=>{
+    const who=pilotAccess.state.matricule;
+    if(opBusy&&opBusy.who===who)return opBusy.promise;
+    liveStart();chatProfile();
+    const promise=(async ()=>{
+      const [hangar,bookings,stats,progNow]=await Promise.all([
+        opWithin(()=>operations.fleetRead(chat),null),
+        opWithin(()=>chat.aircraftList(),null),
+        opWithin(()=>operations.delayRead(chat),null),
+        opWithin(()=>program(false),null)
+      ]);
+      if(!opStill(who))return null;
+      return operations.snapshot({hangar,bookings,stats,program:progNow,live:live.status(),now:Date.now()});
+    })();
+    opBusy={who,promise};
+    try{return await promise;}finally{if(opBusy?.promise===promise)opBusy=null;}
+  });
+  handlePilot('operations:history', async (_e,reg,limit)=>{
+    const who=pilotAccess.state.matricule;chatProfile();
+    const result=await opWithin(()=>operations.history(chat,reg,limit),null);
+    return opStill(who)?result:null;
+  });
   handlePilot('planning:get', (_e, refresh) => companyDay(!!refresh));
   handlePilot('planning:toggle', async (_e, key) => { myDay.toggle(String(key || ''), Date.now()); return companyDay(false); });
   // direction : ajouter / modifier / retirer un vol du programme
@@ -1002,7 +1032,9 @@ app.whenReady().then(() => {
         const queued=store.flightLogQueue[0];
         if (!pilotAccess.allowed) break;
         if (queued.pilotMatricule && pilotAccess.state.matricule !== queued.pilotMatricule){store.flightLogDeferred=(store.flightLogDeferred||[]).concat([{...queued,error:'pilotage différent : rapport local conservé'}]);store.flightLogQueue.shift();saveStore();continue;}
+        const matricule=pilotAccess.state.matricule;
         const r = await chat.logFlight(queued);
+        if (r.ok && queued.pilotMatricule === matricule && pilotAccess.allowed && pilotAccess.state.matricule===matricule && achievementDiscord.journalChanged(store,matricule)) setTimeout(flushAchievements,10000);
         if (r.deferred) { store.flightLogDeferred=(store.flightLogDeferred||[]).concat([{...queued,error:r.error}]); jlog('vol',r.error); }
         if (!r.ok && !r.deferred && !/aéroports inconnus|pilote inconnu|check constraint|violates/i.test(r.error || '')) break; // réseau : on réessaiera
         store.flightLogDone=[...(store.flightLogDone||[]),queued.recoveryId||queued.date].slice(-1000);

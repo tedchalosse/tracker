@@ -267,7 +267,7 @@ class Chat extends EventEmitter {
       const p = rep.ponctualite || null;
       const row = {
         flight_number: clean(rep.flightNumber || rep.callsign, 10).toUpperCase(), dep: icao(rep.from), arr: icao(rep.to),
-        aircraft_type: clean(rep.planAircraft || rep.aircraft, 12).toUpperCase(),
+        aircraft_type: clean(rep.planAircraft || rep.aircraft || rep.simAircraft, 12).toUpperCase(),
         block_min: int(rep.blockMinutes, 0, 1440), flight_min: int(rep.flightMinutes, 0, 1440), landing_rate: int(rep.landingRate, -3000, 3000),
         on_time: p ? !!p.onTime : null, delay_min: p ? int(p.arrDelay, -720, 1440) : null, flown_at: rep.date || new Date().toISOString(),
         discord: rep.discord !== false // rapport posté sur le Discord de la compagnie (#rapports-de-vol)
@@ -309,7 +309,7 @@ class Chat extends EventEmitter {
       const r=await this.sb.rpc('discord_achievements',{p_ids,p_matricule:matricule});
       if(r.error)throw r.error;
       if(r.data?.error)return {ok:false,error:r.data.error};
-      return {ok:!!r.data?.statuses,statuses:r.data?.statuses||{}};
+      return {ok:!!r.data?.statuses,statuses:r.data?.statuses||{},proofs:r.data?.proofs||{}};
     }catch(e){return {ok:false,error:friendlyFleet(e)};}
   }
   // « Ma journée » du pilote, affichée dans #planning-du-jour sur Discord (liste vide = plus rien à faire)

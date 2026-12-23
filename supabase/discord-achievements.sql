@@ -65,28 +65,46 @@ revoke all on function public.discord_achievement_catalog() from public,anon,aut
 -- Seuls les critères réellement disponibles dans le journal commun sont corroborés.
 -- Les autres succès (missions, grade, vitesse, heure locale etc.) sont calculés
 -- sur les rapports personnels locaux par le Tracker ; ils restent déclaratifs.
+create or replace function public.discord_achievement_proof(p_user uuid,p_id text)
+returns jsonb language sql stable set search_path='' as $$
+  with l as (
+    select upper(btrim(flight_number)) flight_number, upper(btrim(aircraft_type)) aircraft_type,
+      upper(btrim(dep)) dep, upper(btrim(arr)) arr, flight_min, landing_rate,on_time
+    from public.company_flight_log where user_id=p_user
+  ), counts as (
+    select case p_id
+      when 'premier-vol' then count(*)
+      when 'premier-lat' then count(*) filter(where flight_number ~ '^LAT[0-9]')
+      when 'premier-a320' then count(*) filter(where aircraft_type ~ 'A320|A20N|A32')
+      when 'premier-777' then count(*) filter(where aircraft_type ~ 'B77W|777')
+      when 'vols-10' then count(*)
+      when 'vols-50' then count(*)
+      when 'vols-100' then count(*)
+      when 'heures-10' then coalesce(sum(flight_min),0)/60
+      when 'heures-100' then coalesce(sum(flight_min),0)/60
+      when 'heures-500' then coalesce(sum(flight_min),0)/60
+      when 'vols-lat-25' then count(*) filter(where flight_number ~ '^LAT[0-9]')
+      when 'velours' then count(*) filter(where landing_rate is not null and abs(landing_rate)<=100)
+      when 'velours-10' then count(*) filter(where landing_rate is not null and abs(landing_rate)<=100)
+      when 'dest-5' then count(distinct arr)
+      when 'dest-20' then count(distinct arr)
+      when 'tour-de-france' then count(distinct arr) filter(where arr ~ '^LF')
+      when 'a-l-heure' then count(*) filter(where on_time is true)
+      when 'horloge' then count(*) filter(where on_time is true)
+      when 'orient' then count(*) filter(where arr ~ '^[RVWZO]')
+      when 'outre-mer' then count(*) filter(where dep in ('TFFR','TFFF','FMEE','SOCA','NTAA','TFFJ','FMCZ','LFVP') or arr in ('TFFR','TFFF','FMEE','SOCA','NTAA','TFFJ','FMCZ','LFVP'))
+      else count(*) end value,
+    case p_id when 'vols-10' then 10 when 'vols-50' then 50 when 'vols-100' then 100 when 'heures-10' then 10 when 'heures-100' then 100 when 'heures-500' then 500 when 'vols-lat-25' then 25 when 'velours-10' then 10 when 'dest-5' then 5 when 'dest-20' then 20 when 'tour-de-france' then 8 when 'horloge' then 10
+      else 1 end target,
+    case when p_id in ('premier-vol','premier-lat','premier-a320','premier-777','vols-10','vols-50','vols-100','heures-10','heures-100','heures-500','vols-lat-25','velours','velours-10','dest-5','dest-20','tour-de-france','a-l-heure','horloge','orient','outre-mer') then 'journal' else 'local' end kind
+    from l
+  )
+  select jsonb_build_object('kind',kind,'value',greatest(0,least(value,target)),'target',target,'eligible',value>=target) from counts
+$$;
+revoke all on function public.discord_achievement_proof(uuid,text) from public,anon,authenticated;
 create or replace function public.discord_achievement_evidence(p_user uuid,p_id text)
 returns boolean language sql stable set search_path='' as $$
-  select case p_id
-    when 'premier-vol' then count(*)>=1
-    when 'premier-lat' then count(*) filter(where flight_number ~ '^LAT[0-9]')>=1
-    when 'premier-a320' then count(*) filter(where aircraft_type ~ 'A320|A20N|A32')>=1
-    when 'premier-777' then count(*) filter(where aircraft_type ~ 'B77W|777')>=1
-    when 'vols-10' then count(*)>=10 when 'vols-50' then count(*)>=50 when 'vols-100' then count(*)>=100
-    when 'heures-10' then coalesce(sum(flight_min),0)>=600
-    when 'heures-100' then coalesce(sum(flight_min),0)>=6000
-    when 'heures-500' then coalesce(sum(flight_min),0)>=30000
-    when 'vols-lat-25' then count(*) filter(where flight_number ~ '^LAT[0-9]')>=25
-    when 'velours' then count(*) filter(where landing_rate is not null and abs(landing_rate)<=100)>=1
-    when 'velours-10' then count(*) filter(where landing_rate is not null and abs(landing_rate)<=100)>=10
-    when 'dest-5' then count(distinct arr)>=5 when 'dest-20' then count(distinct arr)>=20
-    when 'tour-de-france' then count(distinct arr) filter(where arr ~ '^LF')>=8
-    when 'a-l-heure' then count(*) filter(where on_time is true)>=1
-    when 'horloge' then count(*) filter(where on_time is true)>=10
-    when 'orient' then count(*) filter(where arr ~ '^[RVWZO]')>=1
-    when 'outre-mer' then count(*) filter(where dep in ('TFFR','TFFF','FMEE','SOCA','NTAA','TFFJ','FMCZ','LFVP') or arr in ('TFFR','TFFF','FMEE','SOCA','NTAA','TFFJ','FMCZ','LFVP'))>=1
-    else count(*)>=1 end
-  from public.company_flight_log where user_id=p_user
+  select (public.discord_achievement_proof(p_user,p_id)->>'eligible')::boolean
 $$;
 revoke all on function public.discord_achievement_evidence(uuid,text) from public,anon,authenticated;
 
@@ -98,7 +116,7 @@ returns jsonb language plpgsql security definer set search_path='' as $$
 declare
   who uuid:=auth.uid(); pilot public.pilots%rowtype;
   hook text; item record; ledger record; resp record; request bigint;
-  statuses jsonb:='{}'; batch text[]:='{}'; lines text[]:='{}'; next_state text;
+  statuses jsonb:='{}'; proofs jsonb:='{}'; proof jsonb; batch text[]:='{}'; lines text[]:='{}'; next_state text;
 begin
   if who is null or coalesce(cardinality(p_ids),0)>40 then return jsonb_build_object('error','requête invalide'); end if;
   select * into pilot from public.pilots where id=who;
@@ -114,6 +132,7 @@ begin
     where i.id is not null and length(i.id)<=40
   loop
     if item.title is null then statuses:=statuses||jsonb_build_object(item.id,'invalid');continue; end if;
+    proof:=public.discord_achievement_proof(who,item.id); proofs:=proofs||jsonb_build_object(item.id,proof);
     select * into ledger from public.discord_achievement_posts where pilot_id=who and achievement_id=item.id;
     if found then
       next_state:=ledger.status;
@@ -129,7 +148,7 @@ begin
         statuses:=statuses||jsonb_build_object(item.id,next_state);continue;
       end if;
     end if;
-    if not public.discord_achievement_evidence(who,item.id) then statuses:=statuses||jsonb_build_object(item.id,'evidence');continue;end if;
+    if not coalesce((proof->>'eligible')::boolean,false) then statuses:=statuses||jsonb_build_object(item.id,'evidence');continue;end if;
     if hook is null then statuses:=statuses||jsonb_build_object(item.id,'no_webhook');continue;end if;
     batch:=array_append(batch,item.id);lines:=array_append(lines,item.title);
   end loop;
@@ -150,7 +169,7 @@ begin
       end loop;
     end if;
   end if;
-  return jsonb_build_object('statuses',statuses);
+  return jsonb_build_object('statuses',statuses,'proofs',proofs);
 end $$;
 revoke all on function public.discord_achievements(text[],text) from public,anon;
 grant execute on function public.discord_achievements(text[],text) to authenticated;

@@ -12,7 +12,7 @@ const famille = (r) => {
   if (/A320|A20N|A32/.test(t)) return 'A320';
   return '';
 };
-const isLat = (r) => /^LAT\d/.test(String(r.flightNumber || r.callsign || '').toUpperCase());
+const isLat = (r) => /^LAT\d/.test(String(r.flightNumber || r.callsign || '').trim().toUpperCase());
 const soft = (r) => typeof r.landingRate === 'number' && Math.abs(r.landingRate) <= 100;
 const smooth = (r) => typeof r.landingRate === 'number' && Math.abs(r.landingRate) <= 180;
 const longHaul = (r) => (r.flightMinutes || 0) >= 360 || (r.distanceNm || 0) >= 2200;

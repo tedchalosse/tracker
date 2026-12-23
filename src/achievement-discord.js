@@ -36,13 +36,17 @@ function backfill(store,m,list,now=Date.now()){
  const done=ids(list);enqueue(r,done.filter(id=>!r.sent.includes(id)),now);
  r.seen=[...new Set([...r.seen,...done])].slice(0,40);return true;
 }
-function update(r,id,status,now){
+function proof(v){
+ if(!v||typeof v!=='object'||!['journal','local'].includes(v.kind)||!Number.isSafeInteger(v.value)||v.value<0||!Number.isSafeInteger(v.target)||v.target<1||typeof v.eligible!=='boolean'||v.eligible!==(v.value>=v.target))return null;
+ return {kind:v.kind,value:Math.min(v.value,v.target),target:v.target,eligible:v.eligible};
+}
+function update(r,id,status,now,sharedProof,replaceProof=false){
  const old=r.journal[id];
  const previous=old?.status||r.statuses[id]||'queued';
  const checks=(old?.checks||0)+1;
  const repeated=previous===status&&Number.isFinite(old?.lastCheckAt)?(old?.repeated||1)+1:1;
  const nextAt=TERMINAL.has(status)?null:now+Math.min(15*60000,(delays[status]||60e3)*Math.pow(2,Math.min(4,repeated-1)));
- r.journal[id]={status,changedAt:previous===status?old?.changedAt??null:now,lastCheckAt:now,nextAt,checks,repeated};
+ r.journal[id]={status,changedAt:previous===status?old?.changedAt??null:now,lastCheckAt:now,nextAt,checks,repeated,proof:replaceProof?proof(sharedProof):old?.proof??null,proofCheckedAt:replaceProof?(proof(sharedProof)?now:null):old?.proofCheckedAt??null};
  r.statuses[id]=status;
  if(status==='sent'){r.sent=[...new Set([...r.sent,id])].slice(0,40);r.pending=r.pending.filter(x=>x!==id);}
 }
@@ -51,8 +55,8 @@ function apply(store,m,result,checked,now=Date.now()){
  for(const id of (checked||r.pending).filter(x=>r.pending.includes(x))){
   // Only process checked ids, not a server response for a newly queued badge.
   const st=result.statuses[id]||'service';
-  if(STATUSES.has(st))update(r,id,st,now);
-  else update(r,id,'service',now);
+  if(STATUSES.has(st))update(r,id,st,now,result.proofs?.[id],true);
+  else update(r,id,'service',now,null,true);
  }
  return true;
 }
@@ -74,13 +78,23 @@ function due(store,m,now=Date.now(),manual=false){
   return !Number.isFinite(j?.nextAt)||j.nextAt<=now||(manual&&(!Number.isFinite(j.lastCheckAt)||now-j.lastCheckAt>=10000));
  });
 }
+function journalChanged(store,m,now=Date.now()){
+ const r=record(store,m);if(!r?.enabled)return false;let changed=false;
+ for(const id of r.pending){
+  const j=r.journal[id];if(j?.status!=='evidence')continue;
+  const nextAt=Math.max(now,(j.lastCheckAt??now)+10000);
+  if(!Number.isFinite(j.nextAt)||j.nextAt>nextAt){j.nextAt=nextAt;changed=true;}
+ }
+ return changed;
+}
 function view(store,m){
  const r=record(store,m);if(!r)return {enabled:false,pending:0,sent:0,issues:[],journal:[],nextCheckAt:null};
+ const flightQueue={queued:(store.flightLogQueue||[]).filter(x=>x?.pilotMatricule===m).length,deferred:(store.flightLogDeferred||[]).filter(x=>x?.pilotMatricule===m).length};
  const journal=[...new Set([...r.sent,...r.pending])].map(id=>{
    const j=r.journal[id]||{},status=j.status||r.statuses[id]||(r.sent.includes(id)?'sent':'queued');
-   return {id,status,changedAt:j.changedAt??null,lastCheckAt:j.lastCheckAt??null,nextAt:j.nextAt??null,checks:j.checks||0};
+   return {id,status,changedAt:j.changedAt??null,lastCheckAt:j.lastCheckAt??null,nextAt:j.nextAt??null,checks:j.checks||0,proof:proof(j.proof),proofCheckedAt:j.proofCheckedAt??null};
  }).sort((a,b)=>(b.changedAt||0)-(a.changedAt||0));
  const next=journal.filter(x=>r.enabled&&r.pending.includes(x.id)&&!TERMINAL.has(x.status)&&Number.isFinite(x.nextAt)).map(x=>x.nextAt);
- return {enabled:r.enabled,pending:r.pending.length,sent:r.sent.length,issues:r.pending.map(id=>r.statuses[id]).filter(Boolean),journal,nextCheckAt:next.length?Math.min(...next):null};
+ return {flightQueue,enabled:r.enabled,pending:r.pending.length,sent:r.sent.length,issues:r.pending.map(id=>r.statuses[id]).filter(Boolean),journal,nextCheckAt:next.length?Math.min(...next):null};
 }
-module.exports={record,enable,observe,backfill,apply,failed,due,view};
+module.exports={record,enable,observe,backfill,apply,failed,due,view,journalChanged};
