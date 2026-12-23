@@ -3243,8 +3243,6 @@ function hgCardStatus(a){
   if(a.condition==null||a.condition===''||!Number.isFinite(+a.condition)||!a.location) return {k:'unknown',t:'Données incomplètes'};
   return hgStatus(a);
 }
-$('hgSearch').addEventListener('input',()=>renderHangar());
-$('hgRefresh').addEventListener('click',()=>loadHangar(true));
 function renderHangar() {
   const n = (S.hg.fleet || []).filter((a) => hgCardStatus(a).k === 'mt').length;
   const bd = $('hangarBadge'); if (bd) { bd.hidden = !n; bd.textContent = n; }

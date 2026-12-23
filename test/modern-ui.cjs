@@ -7,7 +7,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms)),timer=setTimeout(()=>{console.e
 async function screenshot(win,name){const img=await win.webContents.capturePage();const sz=img.getSize();assert.ok(sz.width>=600&&sz.height>=500,'capture '+name+' '+JSON.stringify(sz));const data=img.toPNG();assert.ok(data.length>10000,'capture vide '+name);fs.writeFileSync(path.join(out,name+'.png'),data);}
 async function open(file,baseline=false){
  const win=new BrowserWindow({show:false,useContentSize:true,width:1485,height:894,webPreferences:{preload:path.join(__dirname,'modern-ui-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:false,backgroundThrottling:false}});
- const errors=[];win.webContents.on('console-message',(_event,level,message)=>{if(level===3&&!/ERR_BLOCKED_BY_CLIENT|Failed to load resource|Content Security Policy/.test(message))errors.push(message);});
+ const errors=[];win.webContents.on('console-message',(_event,level,message,line,source)=>{if(level===3&&!/ERR_BLOCKED_BY_CLIENT|Failed to load resource|Content Security Policy/.test(message))errors.push(source+':'+line+' '+message);});
  await win.loadFile(file);await win.webContents.executeJavaScript(`(async()=>{
   const f=afv.modernFixture();S.store={settings:f.settings,fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.infos=f.info;S.career=f.c;
   document.getElementById('ver').textContent='${baseline?'1.2.2-test.11':'1.2.2-test.12'}';

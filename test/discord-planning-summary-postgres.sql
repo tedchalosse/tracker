@@ -31,23 +31,23 @@ update public.discord_pilot_days set flights=flights||jsonb_build_array(
 insert into public.discord_pilot_days values
 ('00000000-0000-0000-0000-000000000002',jsonb_build_array(jsonb_build_object('reg','F-A320','type','A320','dep','LFPG','arr','BBBB','dep_ms',round(extract(epoch from (now()+interval '10 min'))*1000)::text,'grp','F-A320 · Court-courrier')),now(),'Rotations du jour'),
 ('00000000-0000-0000-0000-000000000003',jsonb_build_array(jsonb_build_object('reg','F-A320','type','A320','dep','LFPG','arr','CCCC','dep_ms',round(extract(epoch from (now()+interval '10 min'))*1000)::text,'grp','F-A320 · Court-courrier')),now()-interval '3 hours','Rotations du jour');
-do $$declare b jsonb; d text;begin
+do $declare b jsonb; d text; sent int; next_sent int;begin
  if (select count(*) from net.mock_calls)<>0 then raise exception 'migration sent a message';end if;
  b:=public.discord_planning_summary_body(now()); d:=b->'embeds'->0->>'description';
  if jsonb_array_length(b->'embeds')<>1 or b->'allowed_mentions'->'parse' is distinct from '[]'::jsonb then raise exception 'invalid payload %',b;end if;
  if d not like '7 avion(s) disponible(s) sur 12 actifs%' or d not like '%A359 : 1/1%' or d not like '%B77W : 1/1%' or d not like '%1 disponibilité(s) inconnue(s)%' then raise exception 'wrong counts %',d;end if;
  if (length(d)-length(replace(d,'•','')))<>4 or d ~ 'F-RES1|F-MAINT|F-LOW|F-PEND|F-RET|F-UNK|ZZZZ|XXXX|BBBB|CCCC|Secret|@everyone' then raise exception 'invalid proposals %',d;end if;
- if public.discord_planning_refresh(true)<>1 or public.discord_planning_pump()<>0 then raise exception 'post/dedup failed';end if;
+ sent:=public.discord_planning_refresh(true);next_sent:=public.discord_planning_pump();if sent<>1 or next_sent<>0 then raise exception 'post/dedup failed';end if;
 end$$;
 insert into net._http_response select id,200,'{"id":"123456789012345678"}' from net.mock_calls where method='POST';
-do $$begin if public.discord_planning_pump()<>0 or (select count(*) from net.mock_calls)<>1 then raise exception 'same content reposted';end if;end$$;
+do $declare sent int; n int;begin sent:=public.discord_planning_pump();select count(*) into n from net.mock_calls;if sent<>0 or n<>1 then raise exception 'same content reposted';end if;end$;
 insert into public.aircraft_state values('F-NEW','A359','LFPG',true,90,100,0,false);
 update public.discord_planning_state set summary_posted_at=now()-interval '4 minutes';
 do $$begin perform public.discord_planning_pump(); perform public.discord_planning_pump(); if (select count(*) from net.mock_calls where method='DELETE')<>1 or (select count(*) from net.mock_calls where method='POST')<>1 then raise exception 'duplicate before deletion response';end if;end$$;
 insert into net._http_response select id,204,'{}' from net.mock_calls where method='DELETE';
-do $$begin if public.discord_planning_pump()<>1 or (select count(*) from net.mock_calls where method='POST')<>2 then raise exception 'new fleet did not update';end if;end$$;
+do $declare sent int; n int;begin sent:=public.discord_planning_pump();select count(*) into n from net.mock_calls where method='POST';if sent<>1 or n<>2 then raise exception 'new fleet did not update: sent %, posts %, msgs %, state %',sent,n,(select jsonb_agg(to_jsonb(x)) from public.discord_planning_msgs x),(select to_jsonb(x) from public.discord_planning_state x);end if;end$;
 \ir ../supabase/discord-planning-summary.sql
-do $$begin if public.discord_planning_pump()<>0 or (select count(*) from net.mock_calls where method='POST')<>2 then raise exception 'migration lost pending message';end if;end$$;
+do $declare sent int;n int;begin sent:=public.discord_planning_pump();select count(*) into n from net.mock_calls where method='POST';if sent<>0 or n<>2 then raise exception 'migration lost pending message';end if;end$;
 set role authenticated;
 do $$begin begin perform public.discord_planning_summary_body(now()); raise exception 'helper accessible';exception when insufficient_privilege then null;end;begin perform public.discord_planning_refresh(true);raise exception 'refresh accessible';exception when insufficient_privilege then null;end;end$$;
 reset role;
