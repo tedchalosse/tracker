@@ -54,3 +54,8 @@
  #tab-planning .planning-program{flex:1 1 210px}
 }
 @media(max-width:730px){#tab-planning .flight-filter-card{padding:10px 12px}}
+/* Espace pilote: compact dispatch header; existing first departure CTA layout is preserved. */
+#tab-planning .planning-kicker{font-size:10px;line-height:1.2;font-weight:800;letter-spacing:.11em;color:#3a688c}
+#tab-planning .gen-mine .gen-big{color:#102f54;font-weight:750}
+#tab-planning .gen-mine .caps{color:#144c72}
+

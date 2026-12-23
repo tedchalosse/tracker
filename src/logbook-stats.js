@@ -111,7 +111,13 @@ function summary(reports,person={},opts={}) {
   }
   const byRegistration=group(real,r=>registrationOf(r).reg||'Non renseignée').map(g=>{
     const same=real.filter(r=>(registrationOf(r).reg||'Non renseignée')===g.label);
-    return {...g,types:[...new Set(same.map(typeOf))].sort(),declaredOnly:same.every(r=>registrationOf(r).source==='plan')};
+    const latest=same[0];
+    return {...g,types:[...new Set(same.map(typeOf))].sort(),declaredOnly:same.every(r=>registrationOf(r).source==='plan'),
+      trackerFlights:same.filter(r=>registrationOf(r).source==='tracker').length,planFlights:same.filter(r=>registrationOf(r).source==='plan').length,
+      lastDate:latest?.date||null,lastFrom:airport(latest?.from)||null,lastTo:airport(latest?.to)||null,
+      history:g.label==='Non renseignée'?[]:same.slice(0,10).map(r=>({date:r.date,from:airport(r.from)||null,to:airport(r.to)||null,
+        callsign:normalized(r.flightNumber||r.callsign).slice(0,32)||null,type:typeOf(r),source:registrationOf(r).source,
+        flightMinutes:accumulate([r]).flightMinutes,blockMinutes:accumulate([r]).blockMinutes}))};
   });
   const result={total:{...accumulate(real),destinations:new Set(real.map(r=>airport(r.to)).filter(Boolean)).size},
     byType:group(real,typeOf),byRegistration,recentMonths,duplicates,incomplete,legacy:real.filter(r=>!r.pilotMatricule).length,

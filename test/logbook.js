@@ -51,6 +51,23 @@ assert.equal(book.summary([row(24,'2026-01-04T10:00:00Z',{landingRate:null,event
 const many=Array.from({length:65},(_,i)=>row(100+i,new Date(now-i*86400000).toISOString()));
 assert.equal(book.summary(many,person).total.flights,65);
 assert.equal(book.summary(many,person).reports.length,50);
+// Test.17 : historique individuel, y compris un ancien rapport hors des 50 globaux.
+const historic=Array.from({length:54},(_,i)=>row(500+i,new Date(now-i*86400000).toISOString()));
+const oldPlane=row(999,'2025-01-03T10:00:00Z',{from:'LFQQ',to:'LFPG',aircraft:'A350',registration:'F-ATRI',planAircraft:'A359'});
+const recentPlane=row(1000,'2026-12-20T12:00:00Z',{from:'LFMN',to:'LFPG',aircraft:'F-ATRI'});
+const noReg=row(1001,'2026-12-20T13:00:00Z',{aircraft:'',registration:''});
+const foreign=row(1002,'2026-12-20T14:00:00Z',{aircraft:'F-OTHR',pilotMatricule:'LAT555'});
+const demoPlane=row(1003,'2026-12-20T15:00:00Z',{aircraft:'F-DEMO',mode:'demo'});
+const aggregate=book.summary([...historic,oldPlane,recentPlane,noReg,foreign,demoPlane,{...oldPlane}],person,{includeDemo:true,now});
+assert.equal(aggregate.total.flights,57);assert.equal(aggregate.reports.length,50);assert.equal(aggregate.duplicates,1);
+const atri=aggregate.byRegistration.find(a=>a.label==='F-ATRI');
+assert.equal(atri.flights,2);assert.equal(atri.trackerFlights,1);assert.equal(atri.planFlights,1);assert.equal(atri.declaredOnly,false);assert.equal(atri.lastFrom,'LFMN');assert.equal(atri.lastTo,'LFPG');
+assert.equal(atri.history.length,2);assert.equal(atri.history[0].source,'tracker');assert.equal(atri.history[1].source,'plan');assert.equal(atri.history[1].date,oldPlane.date);assert.ok(!aggregate.reports.some(r=>r.id===oldPlane.id));
+assert.equal(aggregate.byRegistration.find(a=>a.label==='F-ATRC').history.length,10);
+assert.ok(!atri.history.some(r=>Object.hasOwn(r,'events')||Object.hasOwn(r,'pilot')));
+assert.deepEqual(aggregate.byRegistration.find(a=>a.label==='Non renseignée').history,[]);
+assert.ok(!aggregate.byRegistration.some(a=>['F-OTHR','F-DEMO'].includes(a.label)));
+assert.ok(!Object.hasOwn(aggregate,'discovery'));
 const pdf=carnet.html(data,person);
 assert.match(pdf,/Temps de vol<\/span><b>2:03/);
 assert.match(pdf,/Par immatriculation renseignée/);
@@ -86,6 +103,10 @@ vm.runInContext(range(renderer,'let logbookRequest = 0;',"$('btnOpenReports').ad
   await ui.renderReports();
   assert.match(el.personalLogbook.innerHTML,/Progression sur 6 mois/);
   assert.match(el.personalLogbook.innerHTML,/A350-900/);
+  assert.match(el.personalLogbook.innerHTML,/Mon carnet par avion/);assert.match(el.personalLogbook.innerHTML,/OFP : 1/);
+  const html=ui.renderAircraftCarnet(aggregate);
+  assert.match(html,/F-ATRI · Historique des vols/);assert.match(html,/2 \/ 2 derniers rapports/);assert.match(html,/10 \/ 54 derniers rapports/);assert.match(html,/LFQQ → LFPG/);
+  assert.doesNotMatch(html,/F-OTHR|F-DEMO|NaN|undefined|Destinations à découvrir/);
   assert.match(el.reports.innerHTML,/Débriefing/);
   assert.doesNotMatch(el.reports.innerHTML,/NOT_MINE|OTHER_PILOT|DEMO_ONLY/);
   listeners.detail();assert.equal(detail.id,11);

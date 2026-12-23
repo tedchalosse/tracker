@@ -1,0 +1,17 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8'),html=fs.readFileSync(path.join(__dirname,'../renderer/index.html'),'utf8');
+const modelCode=src.slice(src.indexOf('function pilotPrepModel'),src.indexOf('function renderPilotPrep'));
+const model=new Function(modelCode+'return pilotPrepModel;')();
+const nx={i:1,n:3,f:{from:'LFQQ',to:'LFPG',number:'LAT5486',reg:'F-HLAT',depEst:Date.parse('2026-01-01T10:00Z')}};
+let m=model(nx,true,{demo:false},true,true);
+assert.equal(m.title,'LFQQ → LFPG');assert.match(m.detail,/F-HLAT/);assert.match(m.detail,/Rotation 2\/3/);assert.match(m.detail,/10:00 UTC/);
+assert.equal(m.steps[1].value,'Route concordante');assert.equal(m.steps[2].value,'Connecté');
+m=model(nx,true,{demo:true},true,false);assert.equal(m.steps[1].state,'wait');assert.equal(m.steps[2].state,'wait');
+m=model({...nx,f:{...nx.f,reg:null}},true,null,false,false);assert.match(m.detail,/Appareil non confirmé/);
+m=model(null,false,null,false,false);assert.match(m.detail,/pas encore confirmé/);
+assert.equal(model(null,true,null,false,false).title,'Choisis ton prochain vol');
+assert.equal(model({...nx,f:{from:'',to:'LFPG'}},true,null,false,false).steps[0].state,'wait');
+for(const id of ['pilotPrepTitle','pilotPrepDetail','pilotPrepRail','btnSimbrief','btnBriefing','btnStart','genPlanes','genAircraftCount','genMine','genList','genDuration','genMode','genFrom']) assert.equal(html.split('id="'+id+'"').length,2);
+assert.match(src,/data-gentake=/);assert.match(src,/data-gentakeday/);assert.match(src,/data-dayload/);assert.match(html,/data-gotab="planning">Voir le planning/);
+console.log('Espace pilote : affectation réelle/absente, rotation UTC, route distincte de l’état du simulateur, commandes historiques préservées.');

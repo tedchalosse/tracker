@@ -14,33 +14,50 @@
   const kpi=(title,value,sub)=>'<div class="ops-kpi"><small>'+esc(title)+'</small><b>'+esc(value)+'</b><span>'+esc(sub)+'</span></div>';
   const arr=x=>Array.isArray(x)?x:[];
   let controller=null;
+  // Exploitation: un total d'observations connues n'est jamais présenté comme exhaustif.
+  const table=(headers,rows)=>'<div class="ops-table-wrap"><table class="ops-board"><thead><tr>'+headers.map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+  const total=(count,unknown)=>unknown?(count?count+' + ?':'—'):count;
   function summary(data){
     const l=data?.live,f=data?.fleet,d=data?.delays;
     const active=arr(l?.list), fleet=arr(f?.list), available=fleet.filter(x=>x.status==='available').length;
-    const inAir=active.filter(x=>x.phase>=3&&x.phase<=6).length;
-    const unknown=active.filter(x=>x.phase===null).length;
-    return kpi('Pilotes en vol',l?.ok?inAir:'—',l?.ok?'Montée à approche · '+active.length+' présences'+(unknown?' · '+unknown+' phase(s) inconnue(s)':''):'Présences non disponibles')+
-      kpi('Avions disponibles',f?.ok&&f.bookingsOk?available:'—',f?.ok?fleet.filter(x=>x.status!=='retired').length+' avions actifs ou état inconnu':'Hangar non disponible')+
-      kpi('Retards signalés',d?.ok?arr(d.list).length:'—',d?.ok?d.checked+' rapports récents avec données':'Journal non disponible')+
-      kpi('Maintenance virtuelle',f?.ok?fleet.filter(x=>x.status!=='retired'&&(x.status==='maintenance'||x.status==='grounded'||arr(x.maintenance?.flags).length)).length:'—','Alertes et états enregistrés');
+    const inAir=active.filter(x=>x.phase>=3&&x.phase<=6).length,unknown=active.filter(x=>x.phase===null).length;
+    const uncertainFleet=fleet.filter(x=>x.status==='unknown'||x.status==='conflict').length;
+    const mt=fleet.filter(x=>x.status!=='retired'&&(x.status==='maintenance'||x.status==='grounded'||arr(x.maintenance?.flags).length)).length;
+    const mtUnknown=fleet.filter(x=>x.status!=='retired'&&x.maintenance?.unknown).length;
+    return kpi('Pilotes en vol',l?.ok?total(inAir,unknown):'—',l?.ok?'Montée à approche · '+active.length+' présences'+(unknown?' · '+unknown+' phase(s) inconnue(s)':''):'Présences non disponibles')+
+      kpi('Avions disponibles',f?.ok&&f.bookingsOk?total(available,uncertainFleet):'—',f?.ok?fleet.filter(x=>x.status!=='retired').length+' appareils actifs ou inconnus'+(uncertainFleet?' · '+uncertainFleet+' état(s) non confirmé(s)':''):'Hangar non disponible')+
+      kpi('Retards signalés',d?.ok?arr(d.list).length:'—',d?.ok?d.checked+' rapports récents renseignés':'Journal non disponible')+
+      kpi('Maintenance virtuelle',f?.ok?total(mt,mtUnknown):'—','Alertes et états enregistrés'+(mtUnknown?' · compteurs incomplets':''));
   }
   function live(data){
     if(!data?.ok)return fallback('Connexion aux présences non confirmée. Aucun nombre de pilotes déduit.');
     const list=arr(data.list);
     if(!list.length)return fallback('Aucune présence récente partagée par un pilote (90 s). Cela ne signifie pas que personne ne vole.'+(data.ignored?' '+data.ignored+' entrée(s) ancienne(s), incomplète(s) ou ambiguë(s) écartée(s).':''));
-    const out=list.map(x=>'<div class="ops-line"><b>'+esc(x.pilot)+(x.mine?' · toi':'')+'</b><span>'+esc(x.callsign||'—')+' · '+esc(x.from||'?')+' → '+esc(x.to||'?')+'</span><span>'+esc(x.reg||x.type||'Avion non renseigné')+'</span>'+badge(phases[x.phase]||'Phase inconnue')+'<small>'+esc(date(x.at).slice(11))+'</small></div>').join('');
-    return out+fallback('Présences volontaires reçues depuis moins de 90 s, phase déclarée par le Tracker.'+(data.ignored?' '+data.ignored+' entrée(s) ancienne(s), incomplète(s) ou ambiguë(s) écartée(s).':''));
+    return table(['Pilote / vol','Trajet déclaré','Appareil','Phase','Reçu UTC'],list.map(x=>[
+      '<b>'+esc(x.pilot)+(x.mine?' · toi':'')+'</b><br><span class="muted small">'+esc(x.callsign||'—')+'</span>',
+      '<b>'+esc(x.from||'?')+' → '+esc(x.to||'?')+'</b>',
+      esc(x.reg||x.type||'Avion non renseigné'),badge(phases[x.phase]||'Phase inconnue'),esc(date(x.at).slice(11))
+    ]))+fallback('Présences volontaires reçues depuis moins de 90 s, phase déclarée par le Tracker.'+(data.ignored?' '+data.ignored+' entrée(s) ancienne(s), incomplète(s) ou ambiguë(s) écartée(s).':''));
   }
   function delays(data){
     if(!data?.ok)return fallback('Journal partagé non confirmé. Retards inconnus.');
-    return (arr(data.list).length?arr(data.list).map(x=>'<div class="ops-line"><b>'+esc(x.callsign)+'</b><span>'+esc(x.from)+' → '+esc(x.to)+'</span><span>'+esc(x.pilot||'Pilote')+'</span>'+badge('+'+x.delay+' min','high')+'<small>'+esc(date(x.at))+'</small></div>').join(''):fallback('Aucun retard > 15 min parmi les rapports récents exploitables.'))+
+    return (arr(data.list).length?table(['Vol / pilote','Trajet','Écart arrivée','Rapport UTC'],arr(data.list).map(x=>[
+      '<b>'+esc(x.callsign)+'</b><br><span class="muted small">'+esc(x.pilot||'Pilote')+'</span>',
+      esc(x.from)+' → '+esc(x.to),badge('+'+x.delay+' min','high'),esc(date(x.at))
+    ])):fallback('Aucun retard > 15 min parmi les rapports récents exploitables.'))+
       fallback('Derniers 8 rapports au maximum · '+(data.checked??0)+' avec ponctualité renseignée. Les retards en cours de vol ne sont pas estimés.');
   }
   function fleet(data){
     if(!data?.ok)return fallback('Hangar partagé non disponible.');
+    const rank={conflict:0,grounded:1,maintenance:2,unknown:3,reserved:4,available:5,retired:6};
+    const rows=[...arr(data.list)].sort((a,b)=>(rank[a.status]??3)-(rank[b.status]??3)||String(a.reg).localeCompare(String(b.reg)));
     return (!data.bookingsOk?fallback('Réservations non confirmées : aucune disponibilité déduite.'):fallback('Disponibilité selon le dernier état partagé et les réservations. Ce n’est pas une garantie de réservation.'))+
-      arr(data.list).map(x=>'<div class="ops-line"><b>'+esc(x.reg)+'</b><span>'+esc(x.type||'Type inconnu')+' · '+esc(x.location||'Position inconnue')+'</span>'+badge(status[x.status]||'Non confirmé',x.status==='available'?'ok':['maintenance','grounded','conflict'].includes(x.status)?'high':'')+
-      (x.until?'<small>Jusqu’à '+esc(date(x.until))+'</small>':'')+'<small>État partagé '+esc(date(x.stateAt))+'</small><button class="btn small ghost" type="button" data-ops-history="'+esc(x.reg)+'">Historique</button></div>').join('');
+      (rows.length?table(['Immatriculation / type','Position enregistrée','État','Jusqu’à UTC','État partagé UTC','Journal'],rows.map(x=>[
+      '<b>'+esc(x.reg)+'</b><br><span class="muted small">'+esc(x.type||'Type inconnu')+'</span>',
+      '<b>'+esc(x.location||'Position inconnue')+'</b>',
+      badge(status[x.status]||'Non confirmé',x.status==='available'?'ok':['maintenance','grounded','conflict'].includes(x.status)?'high':''),
+      x.until?esc(date(x.until)):'—',esc(date(x.stateAt)),'<button class="btn small ghost" type="button" data-ops-history="'+esc(x.reg)+'">Historique</button>'
+    ])):fallback('Aucun appareil retourné.'));
   }
   function rotations(data){
     if(!data?.ok)return fallback(data?.reason||'Aucune proposition : données nécessaires indisponibles.');

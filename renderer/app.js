@@ -1116,6 +1116,7 @@ function renderMaxVoiceHint() {
 afv.on('sim:status', (s) => setSim(s.connected, s.simulator));
 function setSim(ok, name) {
   S.simOk = ok;
+  try { renderPilotPrep(nextDayLeg()); } catch (e) { /* préparation pas encore initialisée */ }
   $('simState').classList.toggle('ok', ok);
   const ls = $('btnLaunchSim'); if (ls) ls.hidden = ok;
   try { if (S.gen && S.gen.flight) renderPlanning(); } catch (e) { /* planning pas encore prêt */ }
@@ -1382,6 +1383,17 @@ if ($('btnAddPlane')) $('btnAddPlane').addEventListener('click', async () => {
 let logbookRequest = 0;
 const logbookHours = m => Number.isFinite(m) && m >= 0 ? Math.floor(m / 60).toLocaleString('fr-FR') + ' h ' + String(Math.round(m) % 60).padStart(2, '0') : '—';
 const logbookCoverage = (count, flights) => count === flights ? '' : ' · ' + count + '/' + flights + ' vols mesurés';
+// Mes vols : carnets calculés par le main sur tous les rapports locaux clôturés et dédupliqués.
+function renderAircraftCarnet(book) {
+  const groups=Array.isArray(book.byRegistration)?book.byRegistration:[];
+  const known=groups.filter(g=>g.label!=='Non renseignée');
+  const unknown=groups.find(g=>g.label==='Non renseignée');
+  const date=d=>Number.isFinite(Date.parse(d))?new Date(d).toLocaleDateString('fr-FR',{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'}):'—';
+  const dateTime=d=>Number.isFinite(Date.parse(d))?new Date(d).toLocaleString('fr-FR',{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'UTC'}):'—';
+  const histories=known.filter(g=>Array.isArray(g.history)&&g.history.length).map(g=>'<details class="card lb-details personal-aircraft-history"><summary><b>'+esc(g.label)+' · Historique des vols</b> <span class="muted small">'+g.history.length+' / '+g.flights+' derniers rapports</span></summary><div class="lb-scroll"><table><thead><tr><th>Date UTC</th><th>Vol</th><th>Route déclarée</th><th>Type</th><th>Temps en vol</th><th>Temps au bloc</th><th>Source</th></tr></thead><tbody>'+g.history.map(r=>'<tr><td>'+dateTime(r.date)+'</td><td>'+esc(r.callsign||'—')+'</td><td>'+esc(r.from||'—')+' → '+esc(r.to||'—')+'</td><td>'+esc(r.type||'—')+'</td><td>'+logbookHours(r.flightMinutes)+'</td><td>'+logbookHours(r.blockMinutes)+'</td><td>'+esc(r.source==='tracker'?'Tracker':r.source==='plan'?'OFP':'Non renseignée')+'</td></tr>').join('')+'</tbody></table></div></details>').join('');
+  const rows=known.map(g=>'<tr><td><strong>'+esc(g.label)+'</strong><div class="muted small">'+esc((g.types||[]).join(' / ')||'Type inconnu')+'</div></td><td>'+g.flights+'</td><td>'+logbookHours(g.flightMinutes)+'<div class="muted small">'+esc(logbookCoverage(g.flightKnown,g.flights).replace(/^ · /,''))+'</div></td><td>'+logbookHours(g.blockMinutes)+'<div class="muted small">'+esc(logbookCoverage(g.blockKnown,g.flights).replace(/^ · /,''))+'</div></td><td>'+date(g.lastDate)+'<div class="muted small">'+esc(g.lastFrom||'—')+' → '+esc(g.lastTo||'—')+'</div></td><td>'+(g.trackerFlights?'<span class="personal-fleet-source">Tracker : '+g.trackerFlights+'</span>':'')+(g.planFlights?'<span class="personal-fleet-source ofp">OFP : '+g.planFlights+'</span>':'')+'</td></tr>').join('');
+  return '<section class="card personal-carnet"><div class="row between wrap"><div><h2>Mon carnet par avion</h2><p class="muted small">Immatriculations déclarées dans tes rapports clôturés. Une immatriculation OFP seule ne confirme pas l’avion réellement utilisé.</p></div><b class="personal-counter">'+known.length+' appareil'+(known.length===1?'':'s')+' renseigné'+(known.length===1?'':'s')+'</b></div>'+(unknown?'<p class="personal-inline-note">'+unknown.flights+' vol'+(unknown.flights===1?'':'s')+' sans immatriculation · temps de vol mesuré : '+logbookHours(unknown.flightMinutes)+esc(logbookCoverage(unknown.flightKnown,unknown.flights))+' · temps bloc mesuré : '+logbookHours(unknown.blockMinutes)+esc(logbookCoverage(unknown.blockKnown,unknown.flights))+' ; aucun avion n’est supposé.</p>':'')+(rows?'<div class="lb-scroll"><table class="personal-aircraft-table"><thead><tr><th>Immatriculation / type</th><th>Vols</th><th>Temps en vol</th><th>Temps au bloc</th><th>Dernier rapport (UTC)</th><th>Source</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<div class="muted">Aucune immatriculation renseignée dans tes rapports clôturés.</div>')+histories+'</section>';
+}
 function renderPersonalLogbook(book) {
   const box = $('personalLogbook'), t = book.total;
   const tile = (name, value, note='') => '<div class="lb-kpi"><div class="muted small">' + esc(name) + '</div><b>' + esc(value) + '</b>' + (note ? '<div class="muted small">' + esc(note) + '</div>' : '') + '</div>';
@@ -1398,7 +1410,7 @@ function renderPersonalLogbook(book) {
     tile('Missions validées',t.missions) +
     '</div><p class="muted small">' + [book.legacy ? book.legacy+' rapports anciens associés à ton nom de pilote' : '',book.duplicates ? book.duplicates+' doublons écartés' : '',book.incomplete ? book.incomplete+' rapports incomplets non comptabilisés' : ''].filter(Boolean).map(esc).join(' · ') + '</p>' +
     '<h3>Progression sur 6 mois (UTC)</h3><div class="lb-months">' + book.recentMonths.map(m=>'<div class="lb-month"><strong>'+esc(monthLabel(m.month))+'</strong><div class="lb-meter" aria-hidden="true"><i style="width:'+Math.round((m.flightMinutes||0)/max*100)+'%"></i></div><b>' + logbookHours(m.flightMinutes)+'</b><span class="muted small">'+m.flights+' vol'+(m.flights===1?'':'s')+'</span></div>').join('') + '</div></div>' +
-    group('Statistiques par type d’avion',book.byType)+group('Statistiques par immatriculation renseignée',book.byRegistration);
+    renderAircraftCarnet(book)+group('Statistiques par type d’avion',book.byType);
 }
 async function renderReports() {
   const seq = ++logbookRequest;
@@ -1915,7 +1927,8 @@ function renderInfos() {
   const msg = i.message || {};
   const fetchedAt = S.infos?.fetchedAt;
   const time = typeof fetchedAt === 'number' && Number.isFinite(fetchedAt) && fetchedAt > 0 ? new Date(fetchedAt) : null;
-  $('infosDate').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  $('infosDate').textContent = new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone:'UTC' })+' · UTC';
+  $('homeUtcDay').textContent = new Date().toISOString().slice(0,10)+' UTC';
   $('infoTitle').textContent = msg.title || 'Bienvenue à bord';
   $('infoText').textContent = msg.text || (hasData ? 'Aucun message de la Direction.' : 'Message de la Direction indisponible.');
   $('infoAuthor').textContent = msg.author ? '— ' + msg.author : '';
@@ -2296,20 +2309,44 @@ setInterval(()=>{if($('tab-vol').classList.contains('on'))refreshRotation();},15
 afv.on('flight:event',e=>{if(e?.type==='phase')refreshRotation();});
 afv.on('flight:paused',()=>refreshRotation());
 afv.on('hangar:completion',()=>refreshRotation());
+// Visual preparation summary only: no reservations, no SimBrief requests and no automatic start.
+function pilotPrepModel(nx,known,plan,matches,simConnected) {
+  const validCode=v=>typeof v==='string'&&/^[A-Z0-9]{3,4}$/.test(v);
+  const f=nx?.f,assigned=!!(f&&validCode(f.from)&&validCode(f.to));
+  const title=assigned?f.from+' → '+f.to:known?'Choisis ton prochain vol':'Consulte ton affectation';
+  const reg=assigned&&typeof f.reg==='string'&&f.reg.trim()?f.reg:'';
+  const when=assigned&&Number.isFinite(f.depEst)&&f.depEst>0&&Number.isFinite(new Date(f.depEst).getTime())?new Date(f.depEst).toISOString().slice(0,16).replace('T',' ')+' UTC':'';
+  const detail=assigned?[f.number||'Vol enregistré',reg?'Appareil '+reg:'Appareil non confirmé',Number.isInteger(nx.i)&&Number.isInteger(nx.n)&&nx.i>=0&&nx.n>1&&nx.i<nx.n?'Rotation '+(nx.i+1)+'/'+nx.n:'',when?'Départ estimé '+when:''].filter(Boolean).join(' · ')
+    :known?'Aucun prochain vol enregistré. Choisis une destination dans ton planning.':'Le planning n’est pas encore confirmé.';
+  const planOk=!!(assigned&&plan&&!plan.demo&&matches);
+  return {title,detail,steps:[
+    {label:'01 Affectation',state:assigned?'ok':'wait',value:assigned?'Vol enregistré':'À choisir / vérifier'},
+    {label:'02 Dossier SimBrief',state:planOk?'ok':'wait',value:planOk?'Route concordante':plan&&!plan.demo?'À vérifier':'À charger'},
+    {label:'03 Simulateur',state:simConnected===true?'ok':'wait',value:simConnected===true?'Connecté':'Non connecté'}
+  ]};
+}
+function renderPilotPrep(nx) {
+  if(!$('pilotPrepTitle'))return;
+  const m=pilotPrepModel(nx,!!(S.gen?.known||S.plan2?.data),S.plan,!!(nx?.f&&samePlan(S.plan,nx.f)),S.simOk===true);
+  $('pilotPrepTitle').textContent=m.title;
+  $('pilotPrepDetail').textContent=m.detail;
+  $('pilotPrepRail').innerHTML=m.steps.map(step=>'<span class="pilot-prep-chip '+step.state+'"><span>'+esc(step.label)+'</span><b>'+esc(step.value)+'</b></span>').join('');
+}
 async function renderDayNext(load) {
   refreshRotation();
   const box = $('dayNext'); if (!box) return;
   if (load && !S.plan2.data) { try { S.plan2.data = await afv.getPlanning(false); } catch (e) { /* hors ligne */ } }
   dropPlanIfNotPlanned();
   const nx = nextDayLeg();
+  renderPilotPrep(nx);
   if (!nx || S.flight) { box.hidden = true; return; }
   const f = nx.f, own = companyPlane(S.plan2.myReg);
   const num = own ? esc(f.number || f.callsign).replace(/^AF\s?/, 'LAT') : esc(f.number || f.callsign);
   const ok = S.plan && S.plan.origin && S.plan.origin.icao === f.from && S.plan.destination && S.plan.destination.icao === f.to;
   box.hidden = false;
   box.className = 'day-next ' + (ok ? 'ok' : 'todo');
-  box.innerHTML = '<div><b>▶ ' + (nx.n > 1 ? 'Vol ' + (nx.i + 1) + '/' + nx.n + ' de ta journée : ' : 'Ton vol : ') + num + ' ' + esc(f.from) + ' → ' + esc(f.to) + '</b>' + (own ? ' avec ' + esc(own.reg) : '') + (f.depEst ? ' · départ ' + hhZ(f.depEst) : '') +
-    '<div class="small">' + (ok ? '✓ Le plan SimBrief chargé correspond à ce vol : tu peux démarrer.'
+  box.innerHTML = '<div><b>▶ ' + (nx.n > 1 ? 'Vol ' + (nx.i + 1) + '/' + nx.n + ' de ta journée : ' : 'Ton vol : ') + num + ' ' + esc(f.from) + ' → ' + esc(f.to) + '</b>' + (f.reg ? ' · appareil ' + esc(f.reg) : ' · appareil non confirmé') + (f.depEst ? ' · départ estimé ' + hhZ(f.depEst) + ' UTC' : '') +
+    '<div class="small">' + (ok ? '✓ La route SimBrief concorde. Vérifie ton appareil, le briefing et la connexion MSFS avant le suivi.'
       : S.plan && S.plan.origin ? '⚠ Le plan chargé est ' + esc(S.plan.origin.icao) + ' → ' + esc(S.plan.destination.icao) + '. Prépare ' + esc(f.from) + ' → ' + esc(f.to) + ' dans SimBrief, puis « Charger mon plan SimBrief ».'
       : 'Prépare-le dans SimBrief (« Generate Flight »), puis clique sur « Charger mon plan SimBrief ».') + '</div></div>' +
     (ok ? '' : '<a class="btn small red" href="' + esc(planSimbrief(f)) + '" target="_blank" rel="noopener">Ouvrir SimBrief</a>');
@@ -2435,6 +2472,7 @@ function renderPlanning() {
   $('genMine').hidden = !g;
   if (g) {
     const done = !!g.doneAt;
+    if(!done)$('planSub').textContent='Affectation enregistrée · '+(g.number||'Vol')+' · '+g.from+' → '+g.to;
     const planOk = S.plan && samePlan(S.plan, g);
     const launched = !!(planOk && S.flight && S.flight.mode !== 'demo'); // étape 3 en vert dès que le tracker suit ce vol
     // plan du vol du jour chargé : le suivi démarre tout seul dès que l'avion est posé au départ dans MSFS (une fois par plan)
@@ -2444,10 +2482,10 @@ function renderPlanning() {
       $('startMsg').innerHTML = 'Le suivi démarrera tout seul dès que ton avion sera posé à ' + esc(S.plan.origin.icao) + ' dans MSFS. <button class="linkbtn" data-waitcancel>Annuler</button>';
     }
     const di = S.gen.day ? S.gen.day.findIndex((l) => l.key === g.key) : -1;
-    $('genMine').innerHTML = '<div class="row between"><h3 class="caps" style="margin:0">' + (done ? (S.gen.day ? '✓ Journée terminée' : '✓ Vol terminé') : S.gen.day ? 'Ta journée · vol ' + (di + 1) + ' sur ' + S.gen.day.length : 'Ton vol') + '</h3><button class="linkbtn" data-gencancel>' + (done ? 'Effacer' : S.gen.day ? 'Annuler la journée' : 'Annuler ce vol') + '</button></div>' +
+    $('genMine').innerHTML = '<div class="row between"><h3 class="caps" style="margin:0">' + (done ? (S.gen.day ? '✓ Journée terminée' : '✓ Vol terminé') : S.gen.day ? 'Rotation affectée · vol ' + (di >= 0 ? di + 1 : '—') + ' sur ' + S.gen.day.length : 'Vol affecté') + '</h3><button class="linkbtn" data-gencancel>' + (done ? 'Effacer' : S.gen.day ? 'Annuler la journée' : 'Annuler ce vol') + '</button></div>' +
       '<div class="gen-big"><b>' + esc(g.number) + '</b> ' + esc(g.from) + ' → ' + esc(g.to) + ' <span class="muted">' + esc((g.fromName || '') + ' – ' + (g.toName || '')) + '</span></div>' +
-      '<div class="muted small">' + esc(g.reg || '') + ' · ' + esc(g.model || g.type) + ' · ' + fmt(g.distKm) + ' km · ' + hm(g.blockMin) + ' · départ prévu ' + hhZ(g.depEst) + ', arrivée ' + hhZ(g.arrEst) + '</div>' +
-      (S.gen.day ? '<div class="gen-legs-list">' + S.gen.day.map((l, i) => { const st = l.doneAt ? 'done' : l.key === g.key && !done ? 'next' : ''; return '<div class="gl ' + st + '"><span class="i">' + (l.doneAt ? '✓' : i + 1) + '</span><b>' + esc(l.number) + '</b> ' + esc(l.from) + ' → ' + esc(l.to) + '<span class="muted small">' + hhZ(l.depEst) + ' – ' + hhZ(l.arrEst) + ' · ' + hm(l.blockMin) + '</span><span class="pst ' + (st === 'done' ? 'arrive' : st === 'next' ? 'en-vol' : '') + '">' + (st === 'done' ? 'Fait' : st === 'next' ? 'En cours' : 'À faire') + '</span></div>'; }).join('') + '</div>' : '') +
+      '<div class="muted small">' + esc(g.reg || '') + ' · ' + esc(g.model || g.type) + ' · ' + fmt(g.distKm) + ' km · ' + hm(g.blockMin) + ' · horaires estimés UTC : départ ' + hhZ(g.depEst) + ', arrivée ' + hhZ(g.arrEst) + '</div>' +
+      (S.gen.day ? '<div class="gen-legs-list">' + S.gen.day.map((l, i) => { const st = l.doneAt ? 'done' : l.key === g.key && !done ? 'next' : ''; return '<div class="gl ' + st + '"><span class="i">' + (l.doneAt ? '✓' : i + 1) + '</span><b>' + esc(l.number) + '</b> ' + esc(l.from) + ' → ' + esc(l.to) + '<span class="muted small">' + hhZ(l.depEst) + ' – ' + hhZ(l.arrEst) + ' · ' + hm(l.blockMin) + '</span><span class="pst ' + (st === 'done' ? 'arrive' : st === 'next' && launched ? 'en-vol' : '') + '">' + (st === 'done' ? 'Fait' : st === 'next' ? (launched?'Suivi en cours':'Prochain vol') : 'À faire') + '</span></div>'; }).join('') + '</div>' : '') +
       (done ? '<div class="day-guide"><b>Bravo commandant !</b> ' + esc(g.reg || 'L’avion') + ' est maintenant à ' + esc(g.to) + '. Choisis ton prochain vol ci-dessous, au départ de ' + esc(g.to) + '.</div>'
         : '<ol class="dg-steps">' +
         '<li class="ok-' + (planOk ? 1 : 0) + '"><span class="n">1</span><div><b>Prépare le vol dans SimBrief</b><div class="muted small">Le formulaire s’ouvre déjà rempli (LAT, ' + esc(g.reg || '') + ') : clique sur « Generate Flight ».</div></div><a class="btn small red" data-daysb href="' + esc(planSimbrief(g)) + '" target="_blank" rel="noopener">Ouvrir SimBrief</a></li>' +
@@ -2572,7 +2610,8 @@ function filterGenAircraft(){
     if(match)visible++;
     if(item.getAttribute('aria-pressed')==='true')selected=item.dataset.genreg;
   }
-  $('genAircraftCount').textContent=items.length?visible+'/'+items.length+' avions affichés'+(selected?' · Sélection actuelle : '+selected:''):'Flotte en cours de chargement…';
+  const available=items.filter(item=>item.classList?.contains('planning-available')).length;
+  $('genAircraftCount').textContent=items.length?visible+'/'+items.length+' avions affichés · '+available+' disponibles confirmés'+(selected?' · Sélection actuelle : '+selected:''):'Flotte en cours de chargement…';
 }
 $('genAircraftSearch').addEventListener('input',filterGenAircraft);
 $('genDuration').addEventListener('change',renderPlanning);
@@ -3448,7 +3487,7 @@ function hgStatus(a) {
   const b = (S.hg.bookings || []).find((x) => x.reg === a.reg && x.until > Date.now());
   if (!a.active) return { k: 'off', t: 'Retiré de la flotte' };
   if (b && b.maint) return { k: 'mt', t: '🔧 En maintenance', b };
-  if (b) return { k: 'fly', t: b.mine ? '✈ Piloté par toi' : '✈ Piloté par ' + b.pseudo, b };
+  if (b) return { k: 'fly', t: b.mine ? 'Réservé par toi' : 'Réservation · ' + (b.pseudo || 'Pilote non renseigné'), b };
   if (+a.condition < 60) return { k: 'mt', t: '⛔ Cloué au sol' };
   return { k: 'ok', t: '● Disponible' };
 }
@@ -3471,29 +3510,29 @@ function renderHangar() {
   $('hgSub').textContent = 'La flotte des Ailes Tricolores · ' + F.filter((a) => a.active).length + ' avion' + (F.length > 1 ? 's' : '') + (S.hg.error?' · Dernière lecture non actualisée':S.hg.bookingsKnown?' · Réservations vérifiées':' · Réservations non vérifiées');
   const uncertain=cnt('unknown')>0||!!S.hg.error||!S.hg.bookingsKnown;
   const nstat=k=>uncertain?(cnt(k)?cnt(k)+' + ?':'—'):cnt(k);
-  $('hgKpis').innerHTML = [['Disponibles', nstat('ok'), uncertain?'État partiel ou inconnu':'Selon les réservations'], ['Pris par un pilote', nstat('fly'), uncertain?'État partiel ou inconnu':'En préparation ou en vol'],
-    ['En maintenance', nstat('mt'), uncertain?'État partiel ou inconnu':mts.length ? 'Premier retour à ' + hLocal(mts[0]) : 'Aucune'], ['Heures de flotte', S.hg.error||!F.length||F.some(a=>a.minutes==null)?'—':Math.round(F.reduce((t, a) => t + (+a.minutes || 0), 0) / 60) + ' h', S.hg.error||!F.length||F.some(a=>a.cycles==null)?'Données indisponibles':F.reduce((t, a) => t + (+a.cycles || 0), 0) + ' vols au total']]
+  $('hgKpis').innerHTML = [['Disponibles', nstat('ok'), uncertain?'État partiel ou inconnu':'Selon les réservations'], ['Réservés', nstat('fly'), uncertain?'État partiel ou inconnu':'Réservations actives'],
+    ['En maintenance', nstat('mt'), uncertain?'État partiel ou inconnu':mts.length ? 'Première fin prévue à ' + hLocal(mts[0]) : 'Aucune'], ['Heures de flotte', S.hg.error||!F.length||F.some(a=>a.minutes==null)?'—':Math.round(F.reduce((t, a) => t + (+a.minutes || 0), 0) / 60) + ' h', S.hg.error||!F.length||F.some(a=>a.cycles==null)?'Données indisponibles':F.reduce((t, a) => t + (+a.cycles || 0), 0) + ' vols au total']]
     .map(([k, v, s2]) => '<div class="hg-kpi"><div class="k">' + k + '</div><b>' + v + '</b><span>' + esc(s2) + '</span></div>').join('');
   if (!S.hg.sel || !hangarState(S.hg.sel)) S.hg.sel = F.length ? F[0].reg : null;
   const query=$('hgSearch').value.trim().toUpperCase();
-  const shown = st.filter(([a, x]) => (S.hg.filter === 'tous' || (S.hg.filter === 'dispo' ? x.k === 'ok' : x.k === 'mt')) && (!query || [a.reg,a.type,a.label,a.location,TYPE_LABEL[a.type],liveryOf(a.reg)?.name].filter(Boolean).join(' ').toUpperCase().includes(query)));
+  const shown = st.filter(([a, x]) => (S.hg.filter === 'tous' || ({dispo:'ok',reserved:'fly',maint:'mt',unknown:'unknown',off:'off'}[S.hg.filter] === x.k)) && (!query || [a.reg,a.type,a.label,a.location,TYPE_LABEL[a.type],liveryOf(a.reg)?.name].filter(Boolean).join(' ').toUpperCase().includes(query)));
   $('hgResult').textContent=shown.length+' avion'+(shown.length===1?'':'s')+' sur '+F.length+(uncertain?' · données partielles':'');
   const img = (reg) => { const c = (S.plan2.company || []).find((x) => x.reg === reg); return c && c.image ? c.image : ''; };
   $('hgFleet').innerHTML = shown.length ? shown.map(([a, x]) => {
     const c = a.condition==null||a.condition===''||!Number.isFinite(+a.condition)?null:Math.max(0,Math.min(100,Math.round(+a.condition))), col = c == null ? '#8291a7' : c >= 80 ? '#3DBA6A' : c >= 60 ? '#E0A800' : '#C8102E';
     const lf = a.last_flight;
     const lastMaint = (S.hg.log || []).find((l) => l.reg === a.reg && l.kind === 'maintenance');
-    const box = x.k === 'mt' && x.b ? '<div class="hg-box mt">🔧 <div><b>' + esc(lastMaint ? lastMaint.note : 'Maintenance') + '</b><br><span class="small">Disponible à ' + hLocal(x.b.until) + '</span></div><div class="hg-cd" data-cd="' + x.b.until + '"></div></div>'
+    const box = x.k === 'mt' && x.b ? '<div class="hg-box mt">🔧 <div><b>' + esc(lastMaint ? lastMaint.note : 'Maintenance') + '</b><br><span class="small">Fin prévue à ' + hLocal(x.b.until) + '</span></div><div class="hg-cd" data-cd="' + x.b.until + '"></div></div>'
       : x.k === 'mt' ? '<div class="hg-box mt">⛔ <div><b>Cloué au sol</b> : état ' + c + ' %. La direction doit terminer sa remise en état.</div></div>'
-      : x.k === 'fly' ? '<div class="hg-box fly"><div><b>' + esc(x.t.replace('✈ ', '')) + '</b> jusqu’à ' + hLocal(x.b.until) + ' au plus tard.</div></div>'
+      : x.k === 'fly' ? '<div class="hg-box fly"><div><b>' + esc(x.t) + '</b><br><span class="small">Réservation jusqu’à ' + hLocal(x.b.until) + ' · vol non confirmé</span></div></div>'
       : x.k === 'ok' ? '<div class="hg-box ok"><div><b>Prêt à voler</b> depuis ' + esc(a.location) + '. Le prochain vol doit partir de là.</div></div>' : '';
-    return '<div class="hg-ac' + (a.reg === S.hg.sel ? ' sel' : '') + (a.active ? '' : ' off') + '" data-hgsel="' + esc(a.reg) + '" role="button" tabindex="0" aria-pressed="' + (a.reg === S.hg.sel) + '">' +
+    return '<div class="hg-ac' + (a.reg === S.hg.sel ? ' sel' : '') + (a.active ? '' : ' off') + ' hg-state-'+esc(x.k)+'" data-hgsel="' + esc(a.reg) + '" role="button" tabindex="0" aria-pressed="' + (a.reg === S.hg.sel) + '">' +
       '<div class="img">'+(img(a.reg)?'<img src="'+esc(img(a.reg))+'" alt="Livrée actuelle de '+esc(a.reg)+'" loading="lazy">':'<div class="hg-no-preview">Aperçu indisponible</div>')+'<span class="st hg-st ' + x.k + '">' + esc(x.t) + '</span></div><div class="bd">' +
-      '<div class="row between"><div><div class="reg">' + esc(a.reg) + '</div><div class="ty">' + esc([a.label || a.type, a.engine, a.sim].filter(Boolean).join(' · ')) + '</div></div><div class="hg-loc">📍 <b>' + esc(a.location||'Position inconnue') + '</b></div></div>' + box +
+      '<div class="row between"><div><div class="reg">' + esc(a.reg) + '</div><div class="ty">' + esc([a.label || a.type, a.engine, a.sim].filter(Boolean).join(' · ')) + '</div></div><div class="hg-loc"><span>Position hangar</span> <b>' + esc(a.location||'Position inconnue') + '</b></div></div>' + box +
       '<div><div class="hg-cond">État de l’avion <span>' + (c==null?'Non renseigné':c+' %') + '</span></div><div class="hg-bar" aria-hidden="true"><i style="width:' + (c??0) + '%;background:' + col + '"></i></div></div>' +
       '<div class="hg-g3"><div><div class="k">Heures</div><b>' + (a.minutes==null?'—':hDur(a.minutes)) + '</b></div><div><div class="k">Vols</div><b>' + (a.cycles??'—') + '</b></div><div><div class="k">Grande visite</div><b>' + (a.since_check==null?'—':'dans '+Math.max(0,Math.round((150*60-a.since_check)/60))+' h') + '</b></div></div>' +
-      '<div class="muted small">' + (lf ? 'Dernier vol : ' + esc(lf.callsign || '—') + ' ' + esc(lf.dep || '') + ' → ' + esc(lf.arr || '') + ' par ' + esc(lf.pilot || '?') + ', ' + hWhen(lf.at) : 'Aucun vol pour le moment') + '</div>' +
-      '<div class="row">' + (x.k === 'ok' ? '<button class="btn small red" data-hgtake="' + esc(a.reg) + '">Préparer un vol avec ' + esc(a.reg) + '</button>' : x.k === 'mt' && x.b ? '<button class="btn small ghost" disabled>Disponible à ' + hLocal(x.b.until) + '</button>' : '') + '</div>' +
+      '<div class="hg-last-flight muted small">' + (lf ? 'Dernier vol enregistré : ' + esc(lf.callsign || '—') + ' ' + esc(lf.dep || '') + ' → ' + esc(lf.arr || '') + ' par ' + esc(lf.pilot || '?') + ', ' + (Number.isFinite(Date.parse(lf.at))||Number.isFinite(lf.at)?hWhen(lf.at):'date inconnue') : 'Dernier vol non renseigné') + '</div>' +
+      '<div class="row">' + (x.k === 'ok' ? '<button class="btn small red" data-hgtake="' + esc(a.reg) + '">Préparer un vol avec ' + esc(a.reg) + '</button>' : x.k === 'mt' && x.b ? '<button class="btn small ghost" disabled>Fin prévue à ' + hLocal(x.b.until) + '</button>' : '') + '</div>' +
       '</div></div>';
   }).join('') : '<div class="empty">Aucun avion dans cette catégorie.</div>';
   // historique de l'avion choisi

@@ -1,0 +1,59 @@
+/* Tracker Test.17 · présentation exploitation. Navigation statique, sans nouveau menu repliable. */
+#side:not(.mini) .nscroll{padding-bottom:4px;scrollbar-width:thin}
+#side:not(.mini) .nsec{padding:5px 10px 2px;color:#a6badb;font-size:9.5px;line-height:1.2;letter-spacing:.11em}
+#side:not(.mini) .nav{min-height:30px;font-size:12.5px;gap:8px;padding-inline:9px}
+#side:not(.mini) .nav .ic{width:17px;height:17px}
+#side:not(.mini) .nav.on{background:#23496e;color:#fff}
+#side:not(.mini) .nav.on::before{background:#e76576}
+#side:not(.mini) .nav:disabled{opacity:.55}
+@media(max-height:740px){#side:not(.mini) .nsec{padding-top:4px}#side:not(.mini) .nav{min-height:28px}}
+@media(max-width:740px){#side:not(.mini) .nav{padding-inline:6px;gap:6px;font-size:12px}#side:not(.mini) .nsec{padding-inline:6px}}
+/* Brief du jour : information prioritaire, aucune bannière promotionnelle. */
+#tab-infos .ops-brief-banner{background:linear-gradient(112deg,#18334f,#10243a);border:1px solid #3a5773;border-left:4px solid #4d9ac8;color:#f4f8ff;border-radius:12px;padding:13px 17px;min-width:0}
+#tab-infos .ops-brief-brand{display:flex;align-items:center;gap:8px;font-size:10px;font-weight:750;letter-spacing:.095em;color:#a9c5df;margin-bottom:8px}
+#tab-infos .ops-brief-banner h2{margin:0;color:#f5f8ff;font-size:clamp(22px,2.4vw,30px);letter-spacing:-.02em;line-height:1.15}
+#tab-infos .ops-brief-banner p{margin:5px 0 0;color:#becfe2;font-size:13px;line-height:1.4}
+#tab-infos .ops-brief-time{padding:7px 10px;border:1px solid #3c5976;border-radius:8px;background:#10253d;color:#d4e4f6;display:grid;gap:3px;min-width:0}
+#tab-infos .ops-brief-time span,#tab-infos .ops-brief-time small{font-size:10px;color:#b1c7df}
+#tab-infos .ops-brief-time strong{font-size:15px;letter-spacing:.02em;font-variant-numeric:tabular-nums}
+#tab-infos .home-daily{grid-template-columns:minmax(0,1fr)}
+#tab-infos .home-shortcuts{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#tab-infos .home-shortcut{min-height:54px}
+#tab-infos .home-secondary>.home-headline{background:#10263e;color:#dcecff;border:1px solid #35536b;border-radius:10px;padding:12px 14px;min-width:0}
+#tab-infos .home-secondary .home-eyebrow{font-size:10px;color:#a7c7df}
+#tab-infos .home-secondary .home-headline h2{font-size:15px;color:#f2f7ff;margin:3px 0}
+#tab-infos .home-secondary .home-headline p{font-size:12px;color:#a9c4df;margin:4px 0}
+#tab-infos .home-secondary .home-headline .linkbtn{color:#8edbff;font-size:11px;background:none;text-decoration:underline}
+#tab-infos .home-secondary .home-headline .linkbtn:hover{color:white}
+@container(max-width:850px){#tab-infos .home-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container(max-width:450px){#tab-infos .ops-brief-banner{padding:10px 12px}#tab-infos .ops-brief-time{width:100%}#tab-infos .home-shortcuts{grid-template-columns:minmax(0,1fr)}#tab-infos .home-shortcut{min-height:40px}}
+/* Centre opérations : tableau de service, sources et horodatages conservés. */
+#tab-operations>.top{background:linear-gradient(100deg,#132b49,#0c2040);color:#f5f8ff;border-bottom:1px solid #36567a;box-shadow:none}
+#tab-operations>.top h1{color:#fff}
+#tab-operations>.top .sub{color:#c3d7ec;font-size:12px}
+#tab-operations .ops-kicker{font-size:10px;font-weight:700;color:#9fcbe8;letter-spacing:.10em;margin-bottom:4px}
+#tab-operations>.top #opsRefresh{background:#1d3654;color:#edf6ff;border-color:#587ea1}
+#tab-operations>.body{gap:13px}
+#tab-operations .ops-kpi{padding:13px 14px;background:linear-gradient(145deg,#142c48,#0d2138);border-top-color:#6ab7dc;min-height:90px}
+#tab-operations .ops-kpi small{font-size:11.5px;letter-spacing:.01em;font-weight:600}
+#tab-operations .ops-kpi b{font-size:26px}
+#tab-operations .ops-kpi span{font-size:11.5px;color:#b8d0e7}
+#tab-operations .ops-desk{border-top:3px solid #386a95;min-width:0}
+#tab-operations .ops-desk h2{font-size:17px;color:#183558;line-height:1.3}
+#tab-operations .ops-desk>.row{margin-bottom:8px;align-items:flex-start}
+#tab-operations .ops-table-wrap{overflow-x:auto;min-width:0;max-width:100%;margin:8px 0;border:1px solid #d5e0ed;border-radius:8px;scrollbar-width:thin}
+#tab-operations .ops-board{border:0;border-collapse:collapse;width:100%;min-width:440px;font-size:12px}
+#tab-operations #opsFleet .ops-board{min-width:680px}
+#tab-operations .ops-board th{background:#193651;color:#f3f8ff;font-size:11px;text-align:left;white-space:nowrap;font-weight:650;padding:9px 10px;border-bottom:1px solid #4a6781}
+#tab-operations .ops-board td{padding:10px;border-bottom:1px solid #dce5ef;overflow-wrap:anywhere;vertical-align:middle}
+#tab-operations .ops-board tbody tr:nth-child(even){background:#f3f7fc}
+#tab-operations .ops-board tbody tr:hover{background:#e8f1fa}
+#tab-operations .ops-board tbody tr:last-child td{border-bottom:0}
+#tab-operations .ops-board td>b{color:#173758;font-weight:700}
+#tab-operations .ops-badge{font-weight:650;line-height:1.25}
+#tab-operations .ops-rotation,#tab-operations .ops-maint{background:#f4f8fc;border-color:#d3dfee;padding:11px 13px;border-radius:9px}
+#tab-operations .ops-leg{display:grid;grid-template-columns:minmax(60px,.7fr) minmax(100px,1fr) minmax(150px,1.8fr);gap:10px;padding:8px 1px}
+#tab-operations .ops-leg:last-child{border-bottom:0}
+#tab-operations .ops-maint-grid span{background:#fff;border:1px solid #d9e3ef;border-radius:6px;padding:7px}
+@media(max-width:1000px){#tab-operations .ops-center-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:730px){#tab-operations .ops-kpi{padding:10px 11px;min-height:76px}#tab-operations .ops-kpi b{font-size:22px}#tab-operations .ops-leg{grid-template-columns:minmax(60px,.7fr) minmax(95px,1fr)}#tab-operations .ops-leg small{grid-column:1/-1}}

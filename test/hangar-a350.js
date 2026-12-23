@@ -43,5 +43,25 @@ vm.runInContext(src.slice(hs,he),ctx);
  $('hgAddReg').value='F-WRNG';$('hgAddType').value='UNKNOWN';await handlers[0](hit);
  assert.equal(calls.length,6);
  S.hg.admin=false;ctx.renderHangar();assert.equal($('hgDir').hidden,true);
+ // Test.17 : filtres opérationnels et vérité des réservations, aucune mutation supplémentaire.
+ const future=Date.now()+3600000;
+ S.hg.error='';S.hg.bookingsKnown=true;S.hg.fleet=[
+  {reg:'F-READY',active:true,condition:88,location:'LFPG',type:'A320'},
+  {reg:'F-TAKE',active:true,condition:92,location:'LFMN',type:'A320'},
+  {reg:'F-MAINT',active:true,condition:55,location:'LFMN',type:'A320'},
+  {reg:'F-UNK',active:true,condition:null,location:'',type:'A320'},
+  {reg:'F-OFF',active:false,condition:88,location:'LFPG',type:'A320'}];
+ S.hg.bookings=[{reg:'F-TAKE',pseudo:'Pilote',until:future},{reg:'F-MAINT',maint:true,until:future}];S.hg.sel='F-READY';S.hg.filter='tous';ctx.renderHangar();
+ const cards=()=>$('hgFleet').innerHTML;
+ assert.match(cards(),/Réservation · Pilote/);assert.match(cards(),/vol non confirmé/);assert.match(cards(),/Fin prévue à/);assert.match(cards(),/Position hangar/);assert.match(cards(),/Données incomplètes/);
+ assert.doesNotMatch(cards(),/Piloté par|Disponible à/);
+ for(const [filter,reg] of [['dispo','F-READY'],['reserved','F-TAKE'],['maint','F-MAINT'],['unknown','F-UNK'],['off','F-OFF']]){
+   S.hg.filter=filter;ctx.renderHangar();
+   assert.match(cards(),new RegExp('data-hgsel="'+reg+'"'));
+   assert.equal((cards().match(/data-hgsel=/g)||[]).length,1);
+ }
+ S.hg.error='Serveur injoignable';S.hg.filter='tous';ctx.renderHangar();assert.doesNotMatch(cards(),/Préparer un vol avec/);
+ assert.match(cards(),/État non actualisé/);
+ assert.equal(calls.length,6);
  console.log('Hangar : A350, A319, A321, 737-800, MAX 8, administration, catalogue et planning OK (IPC simulé)');
 })().catch(err=>{console.error(err);process.exitCode=1;});

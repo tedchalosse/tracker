@@ -10,7 +10,7 @@ async function open(file,baseline=false){
  const errors=[];win.webContents.on('console-message',(_event,level,message,line,source)=>{if(level===3&&!/ERR_BLOCKED_BY_CLIENT|Failed to load resource|Content Security Policy/.test(message))errors.push(source+':'+line+' '+message);});
  await win.loadFile(file);await win.webContents.executeJavaScript(`(async()=>{
   const f=afv.modernFixture();S.store={settings:f.settings,fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.infos=f.info;S.career=f.c;
-  document.getElementById('ver').textContent='${baseline?'1.2.2-test.13':'1.2.2-test.15'}';
+  document.getElementById('ver').textContent='${baseline?'1.2.2-test.15':'1.2.2-test.17'}';
   setSim(false);renderSettings();renderFb();renderPhases(null);
   S.voice=await afv.voiceStatus();S.localVoice=await afv.voiceLocalStatus();renderVoice();renderLocalVoice();renderMaxVoiceHint();
   await refreshCareer(f.c);await loadLive();await loadAchievements();await chatLoad();await loadCompanyFleet();await loadHangar(true);await loadLiveries(false);await loadUa();UPD=await afv.getUpdate();renderUpdate();await renderChangelog();
@@ -51,6 +51,15 @@ app.whenReady().then(async()=>{
    else{await win.webContents.executeJavaScript(`document.getElementById('btnReportFb').click()`);assert.equal(await win.webContents.executeJavaScript(`document.getElementById('tab-avis').classList.contains('on')&&document.getElementById('reportModal').hidden`),true);}
    await go(win,'vols');
   }
+  await go(win,'operations');
+  const op=await win.webContents.executeJavaScript(`(()=>{const id=x=>document.getElementById(x),summary=id('opsSummary');const card=id('tab-operations');return {source:id('opsMeta').textContent.includes('Z'),summary:summary.textContent.includes('Avions disponibles'),fleet:!!card.querySelector('#opsFleet table.ops-board'),live:!!card.querySelector('#opsLive table.ops-board'),rotations:!!id('opsRotations').textContent,scoped:card.querySelector('.body').scrollWidth<=card.querySelector('.body').clientWidth+2,nav:[...document.querySelectorAll('.nscroll .nsec')].map(e=>e.textContent).join('|')}})()`);assert.ok(op.source&&op.summary&&op.fleet&&op.live&&op.rotations&&op.scoped,JSON.stringify(op));assert.equal(op.nav,'Opérations|Espace pilote|Flotte|Rapports|Communauté|Paramètres');await screenshot(win,'apres-'+w+'-exploitation');
+  await go(win,'infos');await win.webContents.executeJavaScript(`document.getElementById('tab-infos').querySelector('.home-body').scrollTop=0`);await screenshot(win,'apres-'+w+'-brief-exploitation');
+  await go(win,'vol');
+  const prep=await win.webContents.executeJavaScript(`(()=>{const rail=document.getElementById('pilotPrepRail'),btn=document.querySelector('#prep .pilot-prep [data-gotab="planning"]');if(!rail||!btn||!rail.textContent.includes('Non connecté'))throw Error('Préparation dispatch non confirmée');btn.click();return document.getElementById('tab-planning').classList.contains('on')})()`);assert.equal(prep,true);await go(win,'vol');await screenshot(win,'apres-'+w+'-espace-pilote');
+  await go(win,'hgc');
+  const fleet=await win.webContents.executeJavaScript(`(()=>{const q=s=>document.querySelector(s),f=document.getElementById('hgFleet');q('[data-hgf="unknown"]').click();if(!f.textContent.includes('F-TEST')||f.querySelector('[data-hgtake]'))throw Error('Filtre état inconnu');q('[data-hgf="tous"]').click();return f.textContent.includes('F-HLAT')&&f.textContent.includes('F-MNT')})()`);assert.equal(fleet,true);await screenshot(win,'apres-'+w+'-flotte');
+  await go(win,'vols');
+  const book=await win.webContents.executeJavaScript(`(()=>{const c=document.querySelector('.personal-carnet');if(!c||!c.textContent.includes('F-HLAT')||!c.textContent.includes('F-ATRI'))throw Error('Carnet avion');const h=[...c.querySelectorAll('details')].find(x=>x.querySelector('summary')?.textContent.includes('F-HLAT'));if(!h)throw Error('Historique avion absent');h.querySelector('summary').click();if(!h.open||!h.textContent.includes('LAT5486'))throw Error('Historique inaccessible');c.scrollIntoView({block:'start'});return !document.querySelector('.personal-discovery')})()`);assert.equal(book,true);await screenshot(win,'apres-'+w+'-carnet-flotte');
   const interaction=await win.webContents.executeJavaScript(`(async()=>{
    const q=s=>document.querySelector(s),id=s=>document.getElementById(s),tick=()=>new Promise(r=>setTimeout(r,150)),input=(el,v,kind='input')=>{el.value=v;el.dispatchEvent(new Event(kind,{bubbles:true}));};
    q('[data-tab="infos"]').click();await tick();

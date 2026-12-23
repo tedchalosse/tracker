@@ -56,3 +56,18 @@
 #tab-vol #live .map-card .tag:focus-visible,#tab-vol #live .max-card .btn:focus-visible{outline:3px solid #bde8ff;outline-offset:2px}
 @media(max-width:900px){#tab-vol .cockpit-brief{padding:18px}#tab-vol #prep>.cards2>.card{padding:14px}#tab-vol .phases{justify-content:flex-start}}
 @media(max-width:730px){#tab-vol .cockpit-brief-mark{display:none}#tab-vol #prep .row>*{max-width:100%}#tab-vol .strip>div{border:0}#tab-vol .ph{flex:1 1 70px}#tab-vol .flight-telem-card .tl{padding:8px}}
+/* Preparation only; no live cockpit, map or report styles changed. */
+#tab-vol #prep .pilot-prep{gap:16px;padding:18px 22px;align-items:center}
+#tab-vol #prep .pilot-prep-main{min-width:0;flex:1}
+#tab-vol #prep .pilot-prep-main h2{overflow-wrap:anywhere;letter-spacing:.01em}
+#tab-vol #prep .pilot-prep-main p{overflow-wrap:anywhere;font-size:13px}
+#tab-vol #prep .pilot-prep-main .btn{margin-top:10px;color:#e3efff;border:1px solid #6c8eb5;background:#183c62}
+#tab-vol #prep .pilot-prep-main .btn:hover{background:#285c91}
+#tab-vol #prep .pilot-prep-rail{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;flex:0 1 415px;min-width:0}
+#tab-vol #prep .pilot-prep-chip{padding:9px 10px;background:#1a3b5f;border:1px solid #486886;border-radius:8px;display:grid;gap:4px;color:#c6d9ee;overflow-wrap:anywhere;min-width:0;font-size:11px}
+#tab-vol #prep .pilot-prep-chip b{color:#fff;font-size:12px}
+#tab-vol #prep .pilot-prep-chip.ok{border-color:#67a8c0;background:#173d53}
+#tab-vol #prep .pilot-prep-chip.ok b{color:#89e1f6}
+@media(max-width:1050px){#tab-vol #prep .pilot-prep{flex-wrap:wrap}#tab-vol #prep .pilot-prep-main,#tab-vol #prep .pilot-prep-rail{flex:1 1 100%}}
+@media(max-width:480px){#tab-vol #prep .pilot-prep-rail{grid-template-columns:1fr}}
+
