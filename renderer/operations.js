@@ -13,7 +13,7 @@
   const badge=(s,k='')=>'<span class="ops-badge '+esc(k)+'">'+esc(s)+'</span>';
   const kpi=(title,value,sub)=>'<div class="ops-kpi"><small>'+esc(title)+'</small><b>'+esc(value)+'</b><span>'+esc(sub)+'</span></div>';
   const arr=x=>Array.isArray(x)?x:[];
-  let controller=null;
+  let controller=null, directionAccess=false;
   function summary(data){
     const l=data?.live,f=data?.fleet,d=data?.delays;
     const active=arr(l?.list), fleet=arr(f?.list), available=fleet.filter(x=>x.status==='available').length;
@@ -70,13 +70,89 @@
       fallback('Derniers '+data.limit+' événements au maximum, consultés en lecture seule '+(data.at?'à '+date(data.at):'')+'.')+
       (data.more&&data.limit<200?'<button type="button" class="btn small ghost" data-ops-more>Afficher plus</button>':data.more?fallback('D’autres événements anciens existent ; limite de consultation 200.'):'');
   }
+  // Bilan du jour (UTC), données partagées déjà exposées par les statistiques et les opérations.
+  // Les rapports locaux ne complètent jamais le journal partagé. Aucun déroutement
+  // n'est déduit des champs départ/arrivée qui décrivent le vol déclaré.
+  function directionDaily(data,stats,now=Date.now()){
+    const validNow=Number.isFinite(now)&&now>0,day=validNow?new Date(now).toISOString().slice(0,10):'';
+    const generated=typeof stats?.generated_at==='number'?stats.generated_at:
+      typeof stats?.generated_at==='string'&&/^\d{4}-\d\d-\d\dT/.test(stats.generated_at)?Date.parse(stats.generated_at):NaN;
+    const validStats=validNow&&Number.isFinite(generated)&&generated>0&&generated<=now+15000&&new Date(generated).toISOString().slice(0,10)===day;
+    const dayRows=validStats?arr(stats.days).filter(x=>x?.d===day):[];
+    const total=dayRows.length===1&&Number.isSafeInteger(dayRows[0].flights)&&dayRows[0].flights>=0?dayRows[0].flights:null;
+    const unique=new Map(),conflicts=new Set();
+    if(validStats)for(const x of arr(stats.recent)){
+      const at=typeof x?.flown_at==='string'&&/^\d{4}-\d\d-\d\dT/.test(x.flown_at)?Date.parse(x.flown_at):NaN;
+      const code=typeof x?.flight_number==='string'?x.flight_number.trim().toUpperCase():'';
+      const dep=typeof x?.dep==='string'?x.dep.trim().toUpperCase():'',to=typeof x?.arr==='string'?x.arr.trim().toUpperCase():'';
+      const pilot=typeof x?.pseudo==='string'?x.pseudo.trim():'';
+      if(!Number.isFinite(at)||at<0||at>now+15000||new Date(at).toISOString().slice(0,10)!==day||!code||!pilot||!/^[A-Z0-9]{4}$/.test(dep)||!/^[A-Z0-9]{4}$/.test(to))continue;
+      // Sans identifiant dans les statistiques publiques, écarter les copies ou les contradictions.
+      const key=JSON.stringify([pilot,code,dep,to,at]),validRate=typeof x.on_time==='boolean'&&Number.isFinite(x.delay_min)&&x.delay_min>=-720&&x.delay_min<=1440&&x.on_time===(x.delay_min<=15);
+      const rate=validRate?{onTime:x.on_time,delay:x.delay_min}:null;
+      if(unique.has(key)&&JSON.stringify(unique.get(key))!==JSON.stringify(rate))conflicts.add(key);
+      else unique.set(key,rate);
+    }
+    const sample=[...unique.entries()].filter(([k])=>!conflicts.has(k)).map(([,v])=>v);
+    const incoherent=total!==null&&sample.length>total;
+    const rated=validStats&&!incoherent?sample.filter(x=>x!==null):[];
+    const onTime=rated.filter(x=>x.onTime===true).length;
+    const pctText=rated.length?Math.round(onTime/rated.length*100)+' %':'—';
+    const sampleLabel=!validStats?'Statistiques du jour indisponibles.':incoherent?'Échantillon incohérent avec le total : ponctualité non exploitable.':
+      sample.length?(rated.length?onTime+'/'+rated.length+' à l’heure · ':'')+rated.length+' rapport(s) coté(s) sur '+sample.length+' rapport(s) récent(s) identifiables'+(total===null?' ; total quotidien inconnu.': ' · '+sample.length+'/'+total+' du journal du jour.'): 'Aucun rapport récent exploitable pour la ponctualité.';
+    const f=data?.fleet, fleetAt=data?.at;
+    const current=f?.ok===true&&Number.isFinite(fleetAt)&&fleetAt>0&&fleetAt<=now+15000&&now-fleetAt<=180000;
+    const known=current?arr(f.list):[],ground=known.filter(x=>x.status==='maintenance'||x.status==='grounded');
+    const uncertain=known.filter(x=>x.status==='unknown'||x.status==='conflict').length;
+    const partial=!current||f.bookingsOk!==true||uncertain>0;
+    const imm=current?(partial?(ground.length?'≥ '+ground.length:'—'):String(ground.length)):'—';
+    const immLabel=current?(partial?'État partiel · immobilisations confirmées uniquement.':'État partagé à '+date(fleetAt)+'.'):'État flotte indisponible ou ancien.';
+    return '<div class="ops-kpis ops-direction-grid">'+
+      kpi('Vols terminés inscrits',total===null?'—':total,'Journal partagé · '+(validStats?date(generated):'date inconnue'))+
+      kpi('Ponctualité',pctText,sampleLabel)+
+      kpi('Appareils immobilisés',imm,immLabel)+
+      kpi('Déroutements','—','Aéroport réellement atteint non vérifié')+'</div>'+
+      (ground.length?'<p class="muted small">Immobilisations enregistrées : '+ground.map(x=>esc(x.reg)+' ('+esc(status[x.status])+')').join(' · ')+'</p>':'')+
+      '<p class="muted small">Bilan UTC du '+esc(day||'jour inconnu')+' : comptage des rapports terminés inscrits au journal commun, pas des vols programmés ni des présences en cours. Les rapports locaux et en attente de partage ne sont pas ajoutés. Le taux de ponctualité porte uniquement sur les rapports récents cotés ; aucun aéroport réel de déroutement n’est déduit. Les immobilisations indiquent le dernier état partagé actuel, pas un cumul journalier.</p>';
+  }
   function mount(win){
     const doc=win.document;if(!doc?.getElementById('opsSummary'))return;
     const $=id=>doc.getElementById(id);
     let active=false,busy=false,epoch=0,historyEpoch=0,selected='',limit=50;
+    let directionStats=null,directionAt=null,directionEpoch=0,directionBusy=false,lastOps=null;
     function visible(){return $('tab-operations')?.classList.contains('on')===true;}
     function set(id,html){const e=$(id);if(e)e.innerHTML=html;}
+    function directionDraw(){
+      const p=$('opsDirection'), output=$('opsDirectionReport'), b=$('opsDirectionRefresh');if(!p||!output||!b)return;
+      p.hidden=!directionAccess;if(!directionAccess){output.innerHTML='';return;}
+      b.disabled=directionBusy;
+      const msg=directionBusy?'Actualisation du journal partagé…':directionAt?'Consultation du journal à '+date(directionAt):'Clique sur Actualiser le bilan pour consulter les statistiques du jour.';
+      const caption=$('opsDirectionSource');if(caption)caption.textContent=msg;
+      output.innerHTML=directionDaily(lastOps,directionStats);
+    }
+    function setDirectionAccess(allowed){
+      directionAccess=allowed===true;if(!directionAccess){directionEpoch++;directionStats=null;directionAt=null;directionBusy=false;}
+      directionDraw();
+    }
+    async function refreshDirection(){
+      if(!directionAccess||directionBusy||!visible())return;
+      const token=++directionEpoch;let roleVerified=false;directionBusy=true;directionStats=null;directionAt=null;directionDraw();
+      try{
+        const allowed=await win.afv?.isAdmin?.();
+        if(token!==directionEpoch||!visible())return;
+        if(allowed!==true){setDirectionAccess(false);return;}
+        roleVerified=true;
+        const r=await win.afv?.getStats?.();
+        if(token!==directionEpoch||!visible()||!directionAccess)return;
+        roleVerified=false;
+        if(await win.afv?.isAdmin?.()!==true){if(token===directionEpoch)setDirectionAccess(false);return;}
+        if(token!==directionEpoch||!visible()||!directionAccess)return;
+        roleVerified=true;directionAt=Date.now();directionStats=r?.ok?r.stats:null;
+      }catch(e){if(token===directionEpoch&&visible()){if(!roleVerified)setDirectionAccess(false);else directionAt=Date.now();}}
+      finally{if(token===directionEpoch){directionBusy=false;directionDraw();win.trackerViewport?.schedule?.();}}
+    }
     function draw(d,statusText){
+      lastOps=d;directionDraw();
       $('opsMeta').textContent=statusText;
       set('opsSummary',summary(d));set('opsLive',live(d?.live));set('opsDelays',delays(d?.delays));
       set('opsFleet',fleet(d?.fleet));set('opsRotations',rotations(d?.rotations));set('opsMaintenance',maintenance(d?.fleet));
@@ -106,14 +182,15 @@
       }catch(err){if(e===historyEpoch&&visible())set('opsHistory',fallback('Historique indisponible.'));}
       win.trackerViewport?.schedule?.();
     }
-    function activate(){historyEpoch++;selected='';limit=50;set('opsHistory',fallback('Choisis un avion pour consulter ses événements.'));refresh();}
-    function deactivate(){epoch++;historyEpoch++;active=false;busy=false;selected='';$('opsRefresh').disabled=false;}
+    function activate(){historyEpoch++;selected='';limit=50;set('opsHistory',fallback('Choisis un avion pour consulter ses événements.'));directionDraw();refresh();}
+    function deactivate(){epoch++;historyEpoch++;directionEpoch++;directionBusy=false;directionStats=null;directionAt=null;lastOps=null;directionDraw();active=false;busy=false;selected='';$('opsRefresh').disabled=false;}
     $('opsRefresh').addEventListener('click',()=>refresh());
+    $('opsDirectionRefresh')?.addEventListener('click',()=>refreshDirection());
     $('opsHistoryClose').addEventListener('click',()=>{historyEpoch++;selected='';set('opsHistory',fallback('Choisis un avion pour consulter ses événements.'));});
     $('opsGoPlanning').addEventListener('click',()=>doc.querySelector('.nav[data-tab="planning"]')?.click());
     doc.addEventListener('click',e=>{const b=e.target.closest?.('[data-ops-history]');if(b&&visible()){getHistory(b.dataset.opsHistory,50);return;}if(e.target.closest?.('[data-ops-more]')&&selected&&visible())getHistory(selected,Math.min(200,limit*2));});
     const timer=win.setInterval(()=>{if(active&&visible())refresh();},60000);
-    controller={activate,deactivate,refresh,timer};
+    controller={activate,deactivate,refresh,timer,setDirectionAccess};directionDraw();
   }
-  return {mount,activate:()=>controller?.activate(),deactivate:()=>controller?.deactivate(),summary,live,delays,fleet,rotations,maintenance,history};
+  return {mount,activate:()=>controller?.activate(),deactivate:()=>controller?.deactivate(),setDirectionAccess:a=>{directionAccess=a===true;controller?.setDirectionAccess(a);},summary,live,delays,fleet,rotations,maintenance,history,directionDaily};
 });

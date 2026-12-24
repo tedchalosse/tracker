@@ -449,7 +449,7 @@ function finishFlight() {
     const dayDone = Array.isArray(store.genDay) && store.genDay.length && store.genDay.every((x) => x.doneAt);
     if (dayDone) { store.genFlight = null; store.genDay = null; store.genDayDate = null; }
     if (dayDone || (!store.genDay && store.genFlight && store.genFlight.doneAt)) setTimeout(scenesRelease, 2000); // scènes de la journée (ou du vol) retirées
-    saveStore(); send('gen:changed', { flight: store.genFlight, day: store.genDay || null, dayDone: !!dayDone });
+    saveStore(); send('gen:changed', { flight: store.genFlight, day: store.genDay || null, dayDone: !!dayDone, ownConfirmed: !!(pilotAccess.allowed&&store.genPilotMatricule&&store.genPilotMatricule===pilotAccess.state.matricule) });
     onDayChanged(); // vol fait : retiré de la liste Discord
   }
   if (rep.mode!=='demo') { store.flightCompleted=[...(store.flightCompleted||[]).filter(x=>x!==flight.id),flight.id].slice(-1000); saveStore(); }
@@ -1149,7 +1149,7 @@ app.whenReady().then(() => {
     if(!flight&&(rotationCache.who!==who||now-rotationCache.at>=30000)){rotationCache={at:now,who,reports:allReports()};}
     return rotation.snapshot({store,reports:rotationCache.reports,flight,who,paused:flightPaused,now});
   });
-  handlePilot('gen:get', () => ({ flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports, hub: myHub(), hubName: (hubs.byIcao(myHub()) || {}).short || myHub(),
+  handlePilot('gen:get', () => ({ ownConfirmed: !!(pilotAccess.allowed&&store.genPilotMatricule&&store.genPilotMatricule===pilotAccess.state.matricule), ownMatricule: pilotAccess.allowed&&store.genPilotMatricule===pilotAccess.state.matricule?pilotAccess.state.matricule:'', flight: store.genFlight || null, day: store.genDay || null, airports: lat.BUNDLED.airports, hub: myHub(), hubName: (hubs.byIcao(myHub()) || {}).short || myHub(),
     dayDate: store.genDayDate || (store.genDay && store.genFlight && store.genFlight.pickedAt ? localDate(store.genFlight.pickedAt) : null), today: localDate() }));
   // « Ma journée » sur Discord (#planning-du-jour) : les vols qui restent à faire, envoyés quand la journée change
   // ce qui s'affiche : les rotations du jour de chaque avion, une par catégorie (la journée choisie remplace celle de sa catégorie)

@@ -105,3 +105,10 @@
 :is(#tab-operations .ops-kpi,#tab-hgc .hg-kpi,#tab-stats .st-kpi) :is(b,.v){color:#fff;font-variant-numeric:tabular-nums}
 #tab-stats .st-days i{background:linear-gradient(180deg,#2c8bc3,#193751)}
 #tab-chat .chat-conversation-head{border-bottom:2px solid #49799d}
+
+/* Test.18 : bilan quotidien, Direction uniquement. */
+#tab-operations .ops-direction-card{border:1px solid #c1d3e2;border-top:3px solid #347ba4;min-width:0}
+#tab-operations .ops-direction-card[hidden]{display:none!important}
+#tab-operations .ops-direction-grid{grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));margin:12px 0}
+#tab-operations .ops-direction-grid .ops-kpi{padding:10px 12px;border-color:#385871}
+#tab-operations .ops-direction-grid .ops-kpi b{font-size:clamp(16px,2vw,24px);overflow-wrap:anywhere}

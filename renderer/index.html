@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="modern-home.css">
 <link rel="stylesheet" href="modern-flights.css">
 <link rel="stylesheet" href="planning-board.css">
+<link rel="stylesheet" href="planning-operations.css">
 <link rel="stylesheet" href="modern-company.css">
 <link rel="stylesheet" href="flight-cockpit.css">
 <link rel="stylesheet" href="home-live-map.css">
@@ -146,6 +147,7 @@
       </header>
       <div class="body">
         <div id="opsSummary" class="ops-kpis" aria-label="Indicateurs des opérations"></div>
+        <section class="card ops-direction-card" id="opsDirection" hidden><div class="row between wrap"><div><h2>Bilan quotidien · Direction</h2><p class="muted small" id="opsDirectionSource">Journal partagé, rapport UTC.</p></div><button class="btn small ghost" type="button" id="opsDirectionRefresh">Actualiser le bilan</button></div><div id="opsDirectionReport" aria-live="polite"></div></section>
         <div class="ops-center-grid">
           <section class="card"><h2>Pilotes actifs</h2><div id="opsLive"></div></section>
           <section class="card"><h2>Retards à l'arrivée enregistrés</h2><div id="opsDelays"></div></section>
@@ -283,6 +285,13 @@
         <button class="btn ghost" id="btnPlanRefresh">Autres vols</button>
       </header>
       <div class="body">
+        <div class="planning-view-choice" role="group" aria-label="Vue du planning"><button id="planningOpsTab" type="button" class="btn red" aria-pressed="true">Exploitation du jour</button><button id="planningPrepareTab" type="button" class="btn ghost" aria-pressed="false">Préparer / réserver un vol</button></div>
+        <div id="planningOperationsView">
+          <div class="card plan-ops"><div class="row between wrap"><div><h2>Rotations par immatriculation</h2><p id="planOpsMeta" class="muted small" role="status">Lecture du programme et du hangar…</p></div><button id="planOpsRefresh" class="btn small ghost">Actualiser les sources</button></div>
+          <label class="field plan-ops-filter">Filtrer les rotations<input id="planOpsFilter" type="search" placeholder="Immatriculation, avion, pilote, destination…" autocomplete="off"></label>
+          <div id="planOpsFleet" aria-live="polite"></div><details class="plan-ops-program"><summary>Programme compagnie · vols sans affectation confirmée</summary><div id="planOpsProgram"></div></details><div id="planOpsCoverage" class="muted small"></div></div>
+        </div>
+        <div id="planningPrepareView" hidden>
         <div class="card gen-mine" id="genMine" hidden></div>
         <div class="card flight-filter-card">
           <div class="flight-filter-heading">
@@ -309,6 +318,7 @@
           </details>
         </div>
         <div id="genList"></div>
+        </div>
         <div class="card" id="flightAdmin" hidden></div>
         <p class="muted small">Suggestions de simulation uniquement, horaires estimés (UTC), pas un programme de vols réels. Les réservations sont vérifiées par le serveur. Court-courrier : moins de 1 500 km · moyen-courrier : 1 500 à 4 000 km · long-courrier : plus de 4 000 km. L’A320 fait du court et du moyen-courrier, le 777-300ER du moyen et du long-courrier.</p>
       </div>
@@ -647,6 +657,7 @@
 <script src="hangar-wear.js"></script>
 <script src="debrief.js"></script>
 <script src="operations.js"></script>
+<script src="planning-operations.js"></script>
 <script src="app.js"></script>
 <script src="pilot-access-admin.js"></script>
 <script src="modern-shell.js"></script>

@@ -71,12 +71,46 @@ const ui=require('../renderer/operations');
 assert.match(ui.summary(result),/Pilotes en vol/);assert.match(ui.live({ok:true,list:[{pilot:'<img onerror=x>',at:now}]}),/&lt;img/);
 assert.match(ui.maintenance(result.fleet),/Grande visite/);assert.match(ui.delays(result.delays),/\+52 min/);
 assert.match(ui.rotations(failed.rotations),/indisponible/);
-const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8'),preload=fs.readFileSync(path.join(__dirname,'../src/preload.js'),'utf8');
+
+ // Bilan quotidien Direction : uniquement le journal partagé et la flotte à l'instant de consultation.
+ const shared={generated_at:new Date(now).toISOString(),days:[{d:'2026-12-22',flights:5}],recent:stats.stats.recent};
+ const daily=ui.directionDaily(result,shared,now);
+ assert.match(daily,/Vols terminés inscrits<\/small><b>5<\/b>/);
+ assert.match(daily,/Ponctualité<\/small><b>50 %<\/b>/);
+ assert.match(daily,/1\/2 à l’heure/);assert.match(daily,/3\/5 du journal du jour/);
+ assert.match(daily,/Appareils immobilisés<\/small><b>≥ 2<\/b>/);
+ assert.match(daily,/F-MAINT/);assert.match(daily,/F-GRND/);assert.doesNotMatch(daily,/Immobilisations enregistrées[^<]*F-HARD/);
+ assert.match(daily,/Déroutements<\/small><b>—<\/b>/);assert.match(daily,/Les rapports locaux et en attente de partage ne sont pas ajoutés/);
+ assert.doesNotMatch(daily,/Pilote d|LAT900|LFBD/);
+ const stale=ui.directionDaily({...result,at:now-181000},{...shared,generated_at:'2026-12-21T23:59:00Z'},now);
+ assert.match(stale,/Vols terminés inscrits<\/small><b>—<\/b>/);assert.match(stale,/Appareils immobilisés<\/small><b>—<\/b>/);
+ const unknownCount=ui.directionDaily(result,{...shared,days:[]},now);assert.match(unknownCount,/total quotidien inconnu/);
+ const inconsistent=ui.directionDaily(result,{...shared,days:[{d:'2026-12-22',flights:1}]},now);assert.match(inconsistent,/Échantillon incohérent/);assert.match(inconsistent,/Ponctualité<\/small><b>—<\/b>/);
+ const duplicate=ui.directionDaily(result,{...shared,recent:[...shared.recent,shared.recent[0],{...shared.recent[0],on_time:true}]},now);
+ assert.match(duplicate,/1\/1 à l’heure/);assert.match(duplicate,/2\/5 du journal du jour/);
+ const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8'),preload=fs.readFileSync(path.join(__dirname,'../src/preload.js'),'utf8');
 assert.match(main,/handlePilot\('operations:get'/);assert.match(main,/handlePilot\('operations:history'/);
 assert.match(preload,/operationsGet: \(\) => ipcRenderer.invoke\('operations:get'\)/);
 assert.match(preload,/operationsHistory: \(reg, limit\) => ipcRenderer.invoke\('operations:history', reg, limit\)/);
 (async()=>{
- const calls=[];const rows=[{id:2,reg:'F-HLAT',kind:'maintenance',at:'2026-12-22T08:00:00Z',note:'Grande visite',cond_before:80,cond_after:100,minutes:180},
+
+ // Le bouton du bilan ne fait aucun appel sans rôle Direction vérifié ; pas de
+ // nouvelle interrogation périodique ni publication (le seul timer est celui des opérations).
+ const nodes={},handlers={},roleCalls=[];
+ const $=id=>nodes[id]??={innerHTML:'',hidden:false,disabled:false,textContent:'',classList:{contains:()=>true},addEventListener:(ev,cb)=>{handlers[id]=cb;}};
+ let granted=false,roleError=false;
+ const mock={document:{getElementById:$,addEventListener:()=>{}},setInterval:()=>{roleCalls.push('timer');return 1},afv:{
+   isAdmin:async()=>{roleCalls.push('admin');if(roleError)throw Error('offline');return granted;},
+   getStats:async()=>{roleCalls.push('stats');return {ok:true,stats:shared};},
+   operationsGet:async()=>result}};
+ ui.mount(mock);ui.setDirectionAccess(false);
+ assert.equal($('opsDirection').hidden,true);await handlers.opsDirectionRefresh();assert.deepEqual(roleCalls,['timer']);
+ ui.setDirectionAccess(true);assert.equal($('opsDirection').hidden,false);await handlers.opsDirectionRefresh();assert.equal($('opsDirection').hidden,true);
+ assert.deepEqual(roleCalls,['timer','admin']);
+ granted=true;ui.setDirectionAccess(true);await handlers.opsDirectionRefresh();assert.deepEqual(roleCalls,['timer','admin','admin','stats','admin']);assert.equal($('opsDirection').hidden,false);
+ ui.setDirectionAccess(false);assert.equal($('opsDirection').hidden,true);assert.equal($('opsDirectionReport').innerHTML,'');
+ roleError=true;ui.setDirectionAccess(true);await handlers.opsDirectionRefresh();assert.equal($('opsDirection').hidden,true);assert.equal(roleCalls.at(-1),'admin');
+  const calls=[];const rows=[{id:2,reg:'F-HLAT',kind:'maintenance',at:'2026-12-22T08:00:00Z',note:'Grande visite',cond_before:80,cond_after:100,minutes:180},
  {id:3,reg:'F-OTHER',kind:'vol',at:'2026-12-22T08:01:00Z'}, {id:4,reg:'F-HLAT',kind:'vol',at:'2026-12-22T08:05:00Z',callsign:'LAT321',dep:'LFPG',arr:'LFBD',note:'<script>evil</script>'}];
  const chat={session:async()=>({}),sb:{from(name){calls.push(['from',name]);return {
  select(x){calls.push(['select',x]);return this;},eq(col,val){calls.push(['eq',col,val]);return this;},

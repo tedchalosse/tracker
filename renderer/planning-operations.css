@@ -1,0 +1,31 @@
+/* Planning uniquement : même palette et contrôles que Test.15. */
+#tab-planning .planning-view-choice{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+#tab-planning [hidden]{display:none!important}
+#tab-planning .plan-ops h2{margin:0;font-size:19px}
+#tab-planning .plan-ops .muted{line-height:1.45}
+#tab-planning .plan-ops-filter{max-width:380px;margin:12px 0}
+#tab-planning .plan-ops-filter input{width:100%;min-width:0}
+#tab-planning .plan-ops-aircraft{border:1px solid var(--line);border-radius:11px;overflow:hidden;margin:10px 0;background:var(--card,#fff)}
+#tab-planning .plan-ops-aircraft-head{padding:10px 13px;background:#edf2fa;display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;color:#15315a}
+#tab-planning .plan-ops-aircraft-head b{font-size:17px}
+#tab-planning .plan-ops-aircraft-head small{display:block;color:#52617d}
+#tab-planning .plan-ops-scroll{overflow-x:auto;max-width:100%}
+#tab-planning .plan-ops-table{width:100%;min-width:660px;border-collapse:collapse;font-size:12px;line-height:1.4}
+#tab-planning .plan-ops-table th{text-align:left;padding:8px 10px;background:#f6f8fc;color:#52617d;font-size:11px;font-weight:700}
+#tab-planning .plan-ops-table td{padding:9px 10px;border-top:1px solid var(--line);vertical-align:top}
+#tab-planning .plan-ops-table strong{font-size:13px;font-weight:700}
+#tab-planning .plan-ops-table small{display:block;font-size:11px;color:#52617d}
+#tab-planning .plan-ops-tag{display:inline-block;padding:3px 7px;border-radius:5px;font-weight:700;background:#edf2fa;color:#345071;font-size:11px}
+#tab-planning .plan-ops-tag[data-status="arrived"],#tab-planning .plan-ops-tag[data-status="airborne"]{background:#e5f4ed;color:#176546}
+#tab-planning .plan-ops-tag[data-status="cancelled"],#tab-planning .plan-ops-tag[data-status="diverted"]{color:#97283b;background:#ffeff1}
+#tab-planning .plan-ops-note{padding:10px 12px;color:#52617d;font-size:12px}
+#tab-planning .plan-ops-program{margin:12px 0;border:1px solid var(--line);border-radius:10px}
+#tab-planning .plan-ops-program summary{padding:11px;cursor:pointer;font-weight:700;color:#15315a}
+#tab-planning .plan-ops-program>div{padding:0 10px 10px}
+#tab-planning .plan-ops-kpis{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+#tab-planning .plan-ops-kpis span{padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:#f6f8fc;color:#233c65;font-size:12px}
+@media(max-width:850px){#tab-planning .plan-ops-table{min-width:0;display:block}#tab-planning .plan-ops-table thead{display:none}#tab-planning .plan-ops-table tbody,#tab-planning .plan-ops-table tr{display:block}#tab-planning .plan-ops-table tr{padding:7px 10px;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}#tab-planning .plan-ops-table td{border:0;padding:4px;overflow-wrap:anywhere;min-width:0}#tab-planning .plan-ops-table td::before{content:attr(data-label);display:block;color:#52617d;font-size:10px;font-weight:700;text-transform:uppercase}#tab-planning .plan-ops-table td:first-child{grid-column:1/-1}#tab-planning .plan-ops-card{padding:10px}}
+
+#tab-planning #planningPrepareView{display:flex;flex-direction:column;gap:10px;min-width:0}
+#tab-planning #planningOperationsView{min-width:0}
+#tab-planning .plan-ops-table td:first-child{min-width:130px}
