@@ -7,7 +7,7 @@ app.whenReady().then(async()=>{
  const win=new BrowserWindow({show:true,useContentSize:true,width:1485,height:894,webPreferences:{preload:path.join(__dirname,'modern-ui-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:false,backgroundThrottling:false}});
  const errors=[];win.webContents.on('console-message',(_e,l,m)=>{if(l===3&&!/ERR_BLOCKED_BY_CLIENT|Failed to load resource|Content Security Policy/.test(m))errors.push(m);});
  await win.loadFile(path.join(__dirname,'../renderer/index.html'));
- await win.webContents.executeJavaScript(`(async()=>{const f=afv.modernFixture();S.store={settings:{...f.settings,maxVoice:false},fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.career=f.c;S.infos=f.info;setSim(false);await loadCompanyFleet();await loadHangar(true);await refreshDemoAccess();afv.fixtureServiceReset();afv.fixtureAutoOfficial();afv.fixtureHomeMode('confirmed');const day=new Date().toISOString().slice(0,10),tomorrow=new Date(Date.now()+86400000).toISOString().slice(0,10);afv.fixtureWithdrawalSetup([{id:'fixture-1',active:true,departure:'LFPG',starts_at:tomorrow+'T08:00:00Z',ends_at:tomorrow+'T20:00:00Z'}]);window.confirm=()=>true;})()`);
+ await win.webContents.executeJavaScript(`(async()=>{const f=afv.modernFixture();S.store={settings:{...f.settings,maxVoice:false},fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.career=f.c;S.infos=f.info;setSim(false);await loadCompanyFleet();await loadHangar(true);await refreshDemoAccess();afv.fixtureServiceReset();afv.fixtureAutoOfficial();afv.fixtureHangarPreview('missing');afv.fixtureHomeMode('confirmed');const day=new Date().toISOString().slice(0,10),tomorrow=new Date(Date.now()+86400000).toISOString().slice(0,10);afv.fixtureWithdrawalSetup([{id:'fixture-1',active:true,departure:'LFPG',starts_at:tomorrow+'T08:00:00Z',ends_at:tomorrow+'T20:00:00Z'}]);window.confirm=()=>true;})()`);
  for(const [w,h] of [[1485,894],[1000,700],[700,620]]){
   win.setContentSize(w,h);
   for(const [mode,tab,name] of [['infos','infos','01-Accueil'],['service','planning','02-Service'],['calendar','planning','03-Planning'],['dispatch','vol','04-Dispatch'],['acars','vol','05-ACARS'],['company','hgc','06-Compagnie']]){
@@ -37,13 +37,12 @@ app.whenReady().then(async()=>{
       for(const entry of ['hgc','livrees','carriere','vols','succes','missions','stats','chat','operations','company-info'])if(!q('#tab-hgc .identity-company-nav [data-lat-open="'+entry+'"]'))throw Error('Outil compagnie absent: '+entry);
       // Isolated fixture only: check exact F-HLAV/A319 fallback when there
       // is no cover and when a configured image fails. Never write hangar.
-      await loadHangar(true);
-      if(!S.hg.fleet.some(a=>a.reg==='F-HLAV'))S.hg.fleet.push({reg:'F-HLAV',type:'A319',active:true,condition:100,location:'LFPG',minutes:0,cycles:0,since_check:0,pending_maint:0,pending_hard:false});
-      buildCompany();const card=()=>q('[data-hgsel="F-HLAV"]'),preview=()=>card()?.querySelector('img[data-hg-preview]');
-      S.plan2.company.find(c=>c.reg==='F-HLAV').image='';renderHangar();preview().loading='eager';await wait(()=>preview()?.naturalWidth>0);
+      afv.fixtureHangarPreview('missing');await loadCompanyFleet();await loadHangar(true);
+      const card=()=>q('[data-hgsel="F-HLAV"]'),preview=()=>card()?.querySelector('img[data-hg-preview]');
+      await wait(()=>!!preview());preview().loading='eager';await wait(()=>preview()?.naturalWidth>0);
       if(!preview().src.endsWith('identity-envol-a319-f-hlav.webp')||card().querySelector('.hg-preview-source').hidden)throw Error('Aperçu local F-HLAV absent ou non identifié');
-      S.plan2.company.find(c=>c.reg==='F-HLAV').image='assets/fixture-image-inexistante.webp';
-      renderHangar();preview().loading='eager';await wait(()=>preview()?.dataset.previewLocal==='true'&&preview()?.naturalWidth>0);
+      afv.fixtureHangarPreview('broken');await loadCompanyFleet();await loadHangar(true);
+      await wait(()=>!!preview());preview().loading='eager';await wait(()=>preview()?.dataset.previewLocal==='true'&&preview()?.naturalWidth>0);
       if(!preview().src.endsWith('identity-envol-a319-f-hlav.webp'))throw Error('Aperçu de secours F-HLAV incorrect');
     }
     const pane=id('tab-'+tab),body=[...pane.children].find(x=>x.classList.contains('body')&&!x.hidden);if(body)body.scrollTop=0;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -55,7 +54,7 @@ app.whenReady().then(async()=>{
    const painted=await win.webContents.executeJavaScript(`document.querySelector('.tab.on')?.id`);assert.equal(painted,'tab-'+tab);
    if(w===1485||mode==='infos'||mode==='calendar') fs.writeFileSync(path.join(dir,name+'-'+w+'.png'),(await win.webContents.capturePage()).toPNG());
    if(w===1485&&mode==='company'){
-    await win.webContents.executeJavaScript(`document.querySelector('[data-hgsel="F-HLAV"]').scrollIntoView({block:'center'})`);
+    const scrolled=await win.webContents.executeJavaScript(`(()=>{const card=document.querySelector('[data-hgsel="F-HLAV"]');if(!card)return false;card.scrollIntoView({block:'center'});return true;})()`);assert.equal(scrolled,true,'F-HLAV must survive subsequent hangar reads');
     await new Promise(r=>setTimeout(r,450));
     fs.writeFileSync(path.join(dir,'07-Hangar-F-HLAV-1485.png'),(await win.webContents.capturePage()).toPNG());
    }
