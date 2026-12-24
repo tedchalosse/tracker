@@ -40,7 +40,7 @@ jobs:
           python - <<'PY'
           import json,subprocess
           for p in ['package.json','package-lock.json']:
-              old=json.loads(subprocess.check_output(['git','show','05bfce97ae06cf4da9eae6062a90602f07feb3dc:'+p])); new=json.load(open(p))
+              old=json.loads(subprocess.check_output(['git','show','05bfce97ae06cf4da9eae6062a90602f07feb3dc:'+p])); new=json.load(open(p,encoding='utf-8'))
               assert old['version']=='1.2.2-test.15' and new['version']=='1.2.2-test.21'
               new['version']=old['version']
               if p=='package-lock.json': new['packages']['']['version']=old['packages']['']['version']
