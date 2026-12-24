@@ -25,7 +25,7 @@ function showTab(name) {
   if (name === 'infos' || name === 'ligne') loadLive();
   if (name === 'infos') { renderHomeActivity(); refreshHomeActivity(false); renderHomeHeadline(); }
   if (name === 'planning') { loadPlanning(false); if(!$('planningOperationsView').hidden) refreshPlanningOperations(); }
-  else { planningOpsRead++; planningOpsBusy=false; S.plan2 && (S.plan2.board=null); window.AssignmentsUI?.deactivate?.(); }
+  else { planningOpsRead++; planningOpsBusy=false; S.plan2 && (S.plan2.board=null); window.AssignmentsUI?.deactivate?.();window.AutoProgrammeUI?.deactivate?.(); }
   if (name === 'hgc') loadHangar(true);
   if (name === 'sons') loadUa();
   if (name === 'carriere' || name === 'missions' || name === 'infos') refreshCareer();
@@ -970,7 +970,7 @@ $('btnDemo').addEventListener('click', () => { if (S.isAdmin) startFlight('demo'
 S.isAdmin = false;
 async function refreshDemoAccess() {
   let a = false; try { a = !!(await afv.isAdmin()); } catch (e) { a = false; }
-  S.isAdmin = a; window.OperationsUI?.setDirectionAccess?.(a); window.AssignmentsUI?.setDirectionAccess?.(a); const b = $('demoBox'); if (b) b.hidden = !a;
+  S.isAdmin = a; window.OperationsUI?.setDirectionAccess?.(a); window.AssignmentsUI?.setDirectionAccess?.(a); window.AutoProgrammeUI?.setDirectionAccess?.(a); const b = $('demoBox'); if (b) b.hidden = !a;
 }
 refreshDemoAccess();
 // simulateur fermé ou retour au menu : le tracker a annulé le vol
@@ -2447,7 +2447,7 @@ function planningView(mode){
   for(const [id,on] of [['planningOpsTab',board],['planningPrepareTab',!board]]){const el=$(id);el.setAttribute('aria-pressed',String(on));el.classList.toggle('red',on);el.classList.toggle('ghost',!on);}
   $('btnPlanRefresh').hidden=board;
   if(board){$('planSub').textContent='Programme, rotations et état enregistré de la flotte · UTC';renderPlanningOperations();refreshPlanningOperations();}
-  else{planningOpsRead++;planningOpsBusy=false;$('planOpsRefresh').disabled=false;window.AssignmentsUI?.deactivate?.();renderPlanning();}
+  else{planningOpsRead++;planningOpsBusy=false;$('planOpsRefresh').disabled=false;window.AssignmentsUI?.deactivate?.();window.AutoProgrammeUI?.deactivate?.();renderPlanning();}
 }
 $('planningOpsTab').addEventListener('click',()=>planningView('ops'));
 $('planningPrepareTab').addEventListener('click',()=>planningView('prepare'));

@@ -29,6 +29,7 @@ const ponct = require('./ponctualite');
 const carnet = require('./carnet');
 const logbook = require('./logbook-stats');
 const assignmentPortal = require('./assignment-portal');
+const autoProgrammePortal = require('./auto-programme-portal');
 const generateur = require('./generateur');
 // programme de la compagnie connu (serveur ou intégré) pour noter la ponctualité ; journal des vols de la compagnie
 let companyProgram = require('./lat').BUNDLED.flights;
@@ -1028,6 +1029,11 @@ app.whenReady().then(() => {
   handlePilot('assign:request', async (_e, action, payload) => {
     const who=pilotAccess.state.matricule;chatProfile();
     const result=await opWithin(()=>assignmentPortal.request(chat,action,payload),{ok:false,error:'Confirmation non obtenue. Consulte le portail avant de réessayer.'});
+    return opStill(who)?result:{ok:false,error:'Accès pilote non confirmé.'};
+  });
+  handlePilot('auto-programme:request', async (_e, action, payload) => {
+    const who=pilotAccess.state.matricule;chatProfile();
+    const result=await opWithin(()=>autoProgrammePortal.request(chat,action,payload),{ok:false,error:'Confirmation non obtenue. Consulte le portail Direction avant de réessayer.'});
     return opStill(who)?result:{ok:false,error:'Accès pilote non confirmé.'};
   });
   handlePilot('planning:get', (_e, refresh) => companyDay(!!refresh));

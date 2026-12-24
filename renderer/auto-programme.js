@@ -1,0 +1,89 @@
+'use strict';
+(function(root,factory){const api=factory();if(typeof module!=='undefined'&&module.exports)module.exports=api;else{root.AutoProgrammeUI=api;api.mount(root);}})(typeof globalThis!=='undefined'?globalThis:this,function(){
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const arr=v=>Array.isArray(v)?v:[];
+ const types=['A319','A320','A321','A359','B738','B38M','B77W'];
+ const icao=s=>typeof s==='string'&&/^[A-Z0-9]{4}$/.test(s);
+ const validDay=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
+ const stamp=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))?new Date(v).toISOString().slice(0,16).replace('T',' ')+'Z':'—';
+ const num=v=>typeof v==='number'&&Number.isFinite(v)?v:'';
+ const count=v=>Array.isArray(v)?v.length:Number.isSafeInteger(v)&&v>=0?v:'—';
+ const input=(id,value,min,max)=>'<input type="number" step="1" min="'+min+'" max="'+max+'" id="'+id+'" value="'+esc(num(value))+'">';
+ const btn=(action,label,extra='')=>'<button type="button" class="btn small ghost" data-auto-programme="'+action+'" '+extra+'>'+esc(label)+'</button>';
+ const table=(headers,rows)=>rows.length?'<div class="auto-programme-scroll" tabindex="0"><table><thead><tr>'+headers.map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(cols=>'<tr>'+cols.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="muted small">Aucune donnée enregistrée.</p>';
+ function routes(p){return arr(p?.routes).filter(x=>icao(x?.departure)&&icao(x?.arrival)&&x.departure!==x.arrival);}
+ function portal(p){
+  const r=routes(p),l=p?.limits||{};
+  return '<div class="auto-programme-mode"><strong>Mode automatique : '+(p?.enabled===true?'activé':'désactivé')+'</strong><p class="muted small">Programme officiel de simulation uniquement, issu du réseau autorisé et limité à la capacité de flotte vérifiée. Le catalogue de lignes reste intact. Aucun trafic ou vol réel observé, aucune réservation ni affectation pilote automatique.</p>'+
+    (p?.enabled===true?btn('disable','Désactiver le mode automatique'):'<p class="small muted">Le mode automatique ne s’active qu’après un aperçu exact et une confirmation explicite.</p>')+'</div>'+
+    '<h3>Règles de capacité</h3><div class="row wrap auto-programme-fields"><label class="field">Tronçons max / avion / jour'+input('apMaxLegs',l.max_legs,1,8)+'</label><label class="field">Temps de vol max / avion / jour (min)'+input('apMaxBlock',l.max_block,60,1320)+'</label><label class="field">Escale minimale (min)'+input('apMinTurn',l.min_turn,45,360)+'</label>'+btn('limits','Valider les limites')+'</div>'+
+    '<h3>Réseau et modèles autorisés</h3><p class="muted small">Valide une fois chaque couple route/modèle. Pour un modèle différent du catalogue d’origine (ex. A350 sur une ligne B777), renseigne explicitement une durée de programmation approuvée ; aucune conversion silencieuse. Les durées, escales et heures affichées sont planifiées et non observées.</p>'+
+    table(['Ligne du catalogue','Vols modèles','Modèles d’origine'],r.map(x=>[esc(x.departure+' → '+x.arrival),esc(count(x.templates)),esc(arr(x.types).join(', ')||'—')]))+
+    (r.length?'<div class="row wrap auto-programme-fields"><label class="field">Ligne du réseau<select id="apRoute">'+r.map(x=>'<option value="'+esc(x.departure+'|'+x.arrival)+'">'+esc(x.departure+' → '+x.arrival)+'</option>').join('')+'</select></label><label class="field">Modèle validé<select id="apType">'+types.map(x=>'<option>'+x+'</option>').join('')+'</select></label><label class="field">Durée de bloc approuvée (min, sinon origine)'+input('apBlock',null,20,1200)+'</label><label class="field">Escale minimale applicable (min)'+input('apTurn',l.min_turn,45,360)+'</label>'+btn('rule','Valider la règle')+'</div>':'<p class="muted small">Le réseau autorisé n’est pas disponible. Aucun itinéraire ne peut être inventé.</p>')+
+    table(['Ligne','Modèle','Bloc validé (min)','Escale (min)','État',''],arr(p?.rules).map(x=>[esc(x.departure+' → '+x.arrival),esc(x.type),esc(x.block_min===null?'Durée du modèle d’origine uniquement':x.block_min??'—'),esc(x.turn_min??'—'),x.active?'Validée':'Retirée',x.active?btn('retire','Retirer la règle','data-dep="'+esc(x.departure)+'" data-arr="'+esc(x.arrival)+'" data-type="'+esc(x.type)+'"'):'']))+
+    '<h3>Programme officiel quotidien</h3><div class="row wrap auto-programme-fields"><label class="field">Jour de départ UTC<input type="date" id="apDay" value="'+new Date().toISOString().slice(0,10)+'"></label>'+btn('preview','Calculer un aperçu')+(p?.enabled===true?btn('generate','Générer le jour si auto activé'):'')+'</div><p class="muted small">La génération quotidienne est idempotente et limitée au mode autorisé. Aucun cron de production ni écriture de fond ne s’exécute dans cette préversion.</p><div id="apPreview"></div>';
+ }
+ function preview(p,enabled=false){
+  if(!p||!Array.isArray(p.rows))return '';
+  const c=p.rows.filter(x=>x?.status==='candidate').length;
+  const consistent=(!Number.isSafeInteger(p.selected_count)||p.selected_count===c);
+  const allow=p.status==='preview'&&consistent&&c>0&&validDay(p.date);
+  const reason={CRENEAU_DEJA_COMMENCE:'Créneau déjà commencé',AVION_NON_CONFIRME:'Aucun avion admissible confirmé',REGLE_ABSENTE:'Règle réseau / modèle non approuvée',CAPACITE_INSUFFISANTE:'Capacité insuffisante',REGLE_NON_APPROUVEE:'Règle réseau / modèle non approuvée'};
+  return '<h3>'+esc(p.status==='official'?'Programme officiel déjà enregistré':p.status==='blocked'?'Programme bloqué':'Aperçu du programme')+' · '+esc(p.date||'Jour non confirmé')+' UTC</h3>'+
+   '<p><strong>'+esc(Number.isSafeInteger(p.selected_count)?p.selected_count:c)+' vol(s) retenu(s)</strong> · '+esc(count(p.ready_aircraft))+' avion(s) admissible(s) confirmé(s)</p>'+
+   '<p class="muted small">Les arrivées et les escales de ce programme sont prévisionnelles. La position du hangar n’est pas modifiée ; la disponibilité et les réservations réelles restent vérifiées séparément. Les vols non retenus restent dans le catalogue d’origine.</p>'+
+   (p.status==='blocked'&&p.reason?'<p role="status">'+esc(reason[p.reason]||p.reason)+'</p>':'')+
+   table(['Vol du catalogue','Trajet','Modèles origine / plan','Départ / arrivée UTC','Bloc / escale (min)','Avion planifié','État'],p.rows.map(x=>[esc(x.flight),esc(x.departure)+' → '+esc(x.arrival),esc((x.source_type||'—')+' / '+(x.type||'—')),esc(stamp(x.dep_at)+' → '+stamp(x.arr_at)),esc((x.block_min??'—')+' / '+(x.turn_min??'—')),esc(x.reg||'—'),esc(x.status==='candidate'?(p.status==='official'?'Planifié · non observé':'Retenu pour aperçu'):x.status==='official'||x.status==='planned'?'Planifié · non observé':reason[x.reason]||x.reason||'Non retenu')]))+
+   (allow?btn('confirm','Valider ce jour uniquement')+(!enabled?btn('enable','Valider ce jour et activer le mode auto'):''):'<p class="muted small">Aucune confirmation disponible pour cet aperçu.</p>')+
+   '<p class="muted small">La confirmation transmet cet aperçu exact au serveur pour revérification transactionnelle. Elle n’efface ni ne désactive aucun vol du catalogue.</p>';
+ }
+ let controller=null;
+ function mount(w){
+  const $=id=>w.document.getElementById(id);if(!$('autoProgrammePortal'))return;
+  let p=null,plan=null,busy=false,epoch=0,admin=false;
+  const msg=s=>$('autoProgrammeStatus').textContent=s;
+  const val=id=>$(id)?.value;
+  const numField=id=>typeof val(id)==='string'&&val(id).trim()!==''?Number(val(id)):NaN;
+  function paint(){ $('autoProgrammeBody').innerHTML=p?portal(p):''; if(plan&&$('apPreview')){ $('apDay').value=plan.date; $('apPreview').innerHTML=preview(plan,p?.enabled===true); } }
+  function invalidate(){plan=null;if($('apPreview'))$('apPreview').innerHTML='';}
+  async function rpc(action,payload={}){
+   if(busy||!admin)return null;
+   busy=true;const e=++epoch;$('autoProgrammeLoad').disabled=true;msg('Consultation du programme…');
+   try{const r=await w.afv?.autoProgrammeRequest?.(action,payload);if(e!==epoch||!admin)return null;if(!r?.ok){msg(r?.error||'Programme automatique indisponible.');return null;}return {data:r.data};}
+   catch(_){if(e===epoch)msg('Confirmation indisponible. Consulte le portail avant de réessayer.');return null;}
+   finally{if(e===epoch){busy=false;$('autoProgrammeLoad').disabled=false;}}
+  }
+  async function load(){if(busy||!admin)return;plan=null;p=null;paint();const r=await rpc('portal');if(!r?.data||typeof r.data!=='object'||Array.isArray(r.data))return;p=r.data;paint();msg('Lecture confirmée · aucun programme généré.');}
+  async function change(action,data,question){if(busy||!admin||!w.confirm(question))return;invalidate();const r=await rpc(action,data);if(r&&r.data!==false){await load();if(action==='generate'&&p)await inspectDay(data.day);}else if(r)msg('Action non confirmée.');}
+  async function inspectDay(day){if(!p||!validDay(day))return; $('apDay').value=day;const r=await rpc('preview',{day});if(r?.data?.date===day&&Array.isArray(r.data.rows)&&val('apDay')===day){plan=r.data;$('apPreview').innerHTML=preview(plan,p.enabled===true);msg(plan.status==='official'?'Programme officiel déjà enregistré.':plan.status==='blocked'?'Programme bloqué.':'Aperçu seulement · rien enregistré.');}else if(r)msg('Aperçu non confirmé.');}
+  $('autoProgrammeLoad').addEventListener('click',load);
+  $('autoProgrammePortal').addEventListener('change',ev=>{if(ev.target?.id==='apDay')invalidate();});
+  $('autoProgrammePortal').addEventListener('click',async ev=>{
+   const b=ev.target.closest?.('[data-auto-programme]');if(!b||busy||!p||!admin)return;const a=b.dataset.autoProgramme;
+   if(a==='limits'){return change('limits',{max_legs:numField('apMaxLegs'),max_block:numField('apMaxBlock'),min_turn:numField('apMinTurn')},'Confirmer ces limites de capacité pour les prochains programmes ?');}
+   if(a==='rule'){
+    const [departure,arrival]=String(val('apRoute')||'').split('|'),type=val('apType'),block=String(val('apBlock')||'').trim()===''?null:numField('apBlock'),turn=numField('apTurn');
+    const r=routes(p).find(x=>x.departure===departure&&x.arrival===arrival);
+    if(!r||!types.includes(type)||(!arr(r.types).includes(type)&&block===null)){msg('Pour ce modèle différent du catalogue, renseigne une durée de bloc approuvée.');return;}
+    return change('rule',{departure,arrival,type,block,turn,active:true},'Confirmer cette règle route / modèle et ses durées validées par la Direction ?');
+   }
+   if(a==='retire'){const r=arr(p.rules).find(x=>x.departure===b.dataset.dep&&x.arrival===b.dataset.arr&&x.type===b.dataset.type&&x.active);if(!r)return;return change('rule',{departure:r.departure,arrival:r.arrival,type:r.type,block:r.block_min??null,turn:r.turn_min,active:false},'Retirer la règle d’éligibilité pour les prochains programmes, sans effacer le catalogue ?');}
+   if(a==='preview'){
+    invalidate();const day=val('apDay');if(!validDay(day)){msg('Jour UTC invalide.');return;}
+    await inspectDay(day);return;
+   }
+   if(a==='confirm'||a==='enable'){
+    if(!plan||plan.status!=='preview'||plan.date!==val('apDay')||!Array.isArray(plan.rows)||!plan.rows.some(x=>x.status==='candidate')){msg('Recalcule l’aperçu du jour UTC.');return;}
+    if(a==='enable'&&p.enabled===true)return;
+    const c=plan.rows.filter(x=>x.status==='candidate').length;if(Number.isSafeInteger(plan.selected_count)&&plan.selected_count!==c){msg('Capacité de l’aperçu incohérente. Recalcule.');return;}
+    const enable=a==='enable';if(!w.confirm(enable?'Valider exactement ce programme officiel du jour ET autoriser les prochaines générations quotidiennes en mode automatique ? Aucun vol du catalogue supprimé, aucun pilote affecté.':'Valider exactement ce programme officiel pour ce jour UTC, sans activer une nouvelle autorisation automatique ? Aucun vol du catalogue supprimé.'))return;
+    const expected=plan;invalidate();const r=await rpc('confirm',{day:expected.date,expected,enable});if(r&&r.data!==false){await load();if(p)await inspectDay(expected.date);}else if(r)msg('Confirmation non obtenue.');return;
+   }
+   if(a==='generate'){if(p.enabled!==true)return;const day=val('apDay');if(!validDay(day)){msg('Jour UTC invalide.');return;}return change('generate',{day},'Générer le programme de ce jour selon le mode automatique déjà autorisé, sans effacer le catalogue ?');}
+   if(a==='disable'){if(p.enabled!==true)return;return change('disable',{},'Désactiver les prochaines générations automatiques ? Les programmes et le catalogue existants restent conservés.');}
+  });
+  function clear(){epoch++;busy=false;p=null;plan=null; $('autoProgrammeLoad').disabled=false;paint();msg('Consulte de nouveau le portail Direction.');}
+  controller={deactivate:clear,setDirectionAccess:a=>{admin=a===true;$('autoProgrammePortal').hidden=!admin;if(!admin)clear();}};
+ }
+ return {mount,portal,preview,validDay,setDirectionAccess:a=>controller?.setDirectionAccess(a),deactivate:()=>controller?.deactivate()};
+});

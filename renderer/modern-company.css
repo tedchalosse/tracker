@@ -123,3 +123,15 @@
 #tab-planning .assignment-scroll table{min-width:540px;width:100%}
 #tab-planning .assignment-scroll th{background:#11253d;color:#eef6ff;text-align:left;white-space:nowrap}
 #tab-planning #assignmentStatus{margin:10px 0}
+
+/* Test.20 : portail Direction du programme officiel planifié, aucune donnée inventée. */
+#tab-planning .auto-programme-portal{border-top:3px solid #347ba4;min-width:0}
+#tab-planning .auto-programme-portal[hidden]{display:none!important}
+#tab-planning .auto-programme-portal h3{margin:18px 0 8px}
+#tab-planning .auto-programme-mode{border:1px solid var(--line);border-radius:8px;padding:12px;margin:12px 0}
+#tab-planning .auto-programme-fields{align-items:flex-end;gap:12px;margin:10px 0}
+#tab-planning .auto-programme-fields :is(input,select){max-width:100%;min-width:0}
+#tab-planning .auto-programme-scroll{overflow:auto;max-width:100%;border:1px solid var(--line);border-radius:8px;margin:8px 0}
+#tab-planning .auto-programme-scroll table{min-width:620px;width:100%}
+#tab-planning .auto-programme-scroll th{background:#11253d;color:#eef6ff;text-align:left;white-space:nowrap}
+#tab-planning #autoProgrammeStatus{margin:10px 0}

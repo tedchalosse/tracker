@@ -99,6 +99,7 @@ contextBridge.exposeInMainWorld('afv', {
   mapTraffic: (p) => ipcRenderer.invoke('map:traffic', { lat:p?.lat, lon:p?.lon }),
   mapTaxi: (role) => ipcRenderer.invoke('map:taxi', role),
   assignmentRequest: (action,payload) => ipcRenderer.invoke('assign:request',action,payload),
+  autoProgrammeRequest: (action,payload) => ipcRenderer.invoke('auto-programme:request',action,payload),
   getPlanning: (refresh) => ipcRenderer.invoke('planning:get', !!refresh),
   togglePlanning: (key) => ipcRenderer.invoke('planning:toggle', key),
   flightRows: () => ipcRenderer.invoke('flights:rows'),
