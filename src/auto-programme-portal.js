@@ -8,6 +8,12 @@ function args(action,p={}){
  if(!p||typeof p!=='object'||Array.isArray(p))return null;
  switch(action){
  case 'portal':return ['lat_auto_portal',{}];
+ case 'replan-read':return ['lat_replan_read',{}];
+ case 'replan-cancel':{
+  if(p.attested!==true||!p.expected||typeof p.expected!=='object'||Array.isArray(p.expected)||!day(p.expected.date)||!/^LAT[0-9]{2,4}[A-Z]?$/.test(p.expected.flight||'')||!['FUTUR','NON_EFFECTUE_A_CONFIRMER','ANCIEN_PROGRAMME_INVALIDE'].includes(p.expected.status))return null;
+  try{const serial=JSON.stringify(p.expected);return Buffer.byteLength(serial)<=4000?['lat_replan_cancel',{p_expected:JSON.parse(serial),p_attested:true}]:null;}catch(_){return null;}
+ }
+
  case 'rule':return icao(p.departure)&&icao(p.arrival)&&p.departure!==p.arrival&&TYPES.includes(p.type)&&(p.block===null||int(p.block,20,1200))&&int(p.turn,45,360)&&typeof p.active==='boolean'?['lat_auto_set_rule',{p_dep:p.departure,p_arr:p.arrival,p_type:p.type,p_block:p.block,p_turn:p.turn,p_active:p.active}]:null;
  case 'limits':return int(p.max_legs,1,8)&&int(p.max_block,60,1320)&&int(p.min_turn,45,360)?['lat_auto_set_limits',{p_max_legs:p.max_legs,p_max_block:p.max_block,p_min_turn:p.min_turn}]:null;
  case 'preview':return day(p.day)?['lat_auto_preview',{p_day:p.day}]:null;

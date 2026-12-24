@@ -1127,9 +1127,10 @@ app.whenReady().then(() => {
   });
   handlePilot('auto-programme:request', async (_e, action, payload) => {
     const who=pilotAccess.state.matricule;chatProfile();
+    if(action==='replan-cancel'&&(flight||flightStarting||assignmentCancelBusy||recoveryBlocked))return {ok:false,error:'Vol actif ou sauvegardé : ne modifie pas le programme pendant le suivi.'};
     const result=await opWithin(()=>autoProgrammePortal.request(chat,action,payload),{ok:false,error:'Confirmation non obtenue. Consulte le portail Direction avant de réessayer.'});
     if(!opStill(who))return {ok:false,error:'Accès pilote non confirmé.'};
-    if(action!=='portal'&&action!=='preview'&&result.ok){serviceProgramme=null;serviceReadEpoch++;autoProgrammeEvidence=null;}
+    if(!['portal','preview','replan-read'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;autoProgrammeEvidence=null;}
     return result;
   });
   handlePilot('planning:get', (_e, refresh, openDirection) => companyDay(!!refresh,openDirection===true));

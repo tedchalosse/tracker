@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.2.2-test.32",
+    "date": "2026-12-24",
+    "added": [
+      "Direction : consulter les occurrences qui immobilisent la flotte, avec motif et historique. Retrait explicite d’un vol futur ou ancien non effectué, après contrôle de la position et archivage de l’occurrence.",
+      "Service : bouton Chercher un long-courrier, candidats A350/777 réellement admissibles, sans réservation automatique."
+    ],
+    "fixed": [
+      "Un vol officiel sans affectation peut encore bloquer un avion disponible au hangar. La Direction dispose désormais d’une clôture sécurisée, qui ne modifie ni la position, ni les réservations, ni les rapports, ni les autres vols (migration serveur nécessaire).",
+      "Classement équilibré des départs supplémentaires entre gros-porteurs et autres appareils, sans modifier les contrôles d’admissibilité."
+    ],
+    "removed": []
+  },
+  {
     "version": "1.2.2-test.31",
     "date": "2026-12-24",
     "added": [],

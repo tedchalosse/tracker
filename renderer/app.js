@@ -3774,7 +3774,7 @@ function renderHangar() {
   if (!S.hg.sel || !hangarState(S.hg.sel)) S.hg.sel = F.length ? F[0].reg : null;
   const query=$('hgSearch').value.trim().toUpperCase();
   const shown = st.filter(([a, x]) => (S.hg.filter === 'tous' || (S.hg.filter === 'dispo' ? x.k === 'ok' : x.k === 'mt')) && (!query || [a.reg,a.type,a.label,a.location,TYPE_LABEL[a.type],liveryOf(a.reg)?.name].filter(Boolean).join(' ').toUpperCase().includes(query)));
-  $('hgResult').textContent=shown.length+' avion'+(shown.length===1?'':'s')+' sur '+F.length+(uncertain?' · données partielles':'');
+  $('hgResult').textContent=shown.length+' avion'+(shown.length===1?'':'s')+' sur '+F.length+(uncertain?' · données partielles':'')+' · Un avion disponible au hangar peut être prévu au programme officiel.';
   const img = (a) => { const c = (S.plan2.company || []).find((x) => x.reg === a.reg && x.type === a.type); return typeof HangarPreview!=='undefined'?HangarPreview.choose(a.reg,a.type,c?.image):{src:c?.image||'',local:false,fallback:''}; };
   $('hgFleet').innerHTML = shown.length ? shown.map(([a, x]) => {
     const c = a.condition==null||a.condition===''||!Number.isFinite(+a.condition)?null:Math.max(0,Math.min(100,Math.round(+a.condition))), col = c == null ? '#8291a7' : c >= 80 ? '#3DBA6A' : c >= 60 ? '#E0A800' : '#C8102E';

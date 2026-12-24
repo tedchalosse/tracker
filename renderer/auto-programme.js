@@ -11,12 +11,21 @@
  const input=(id,value,min,max)=>'<input type="number" step="1" min="'+min+'" max="'+max+'" id="'+id+'" value="'+esc(num(value))+'">';
  const btn=(action,label,extra='')=>'<button type="button" class="btn small ghost" data-auto-programme="'+action+'" '+extra+'>'+esc(label)+'</button>';
  const table=(headers,rows)=>rows.length?'<div class="auto-programme-scroll" tabindex="0"><table><thead><tr>'+headers.map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(cols=>'<tr>'+cols.map((x,i)=>'<td data-label="'+esc(headers[i]||'')+'">'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="muted small">Aucune donnée enregistrée.</p>';
+ function replannable(x){return ['FUTUR','NON_EFFECTUE_A_CONFIRMER','ANCIEN_PROGRAMME_INVALIDE'].includes(x?.status);}
+ function replanView(data){
+  const reasons={FUTUR:'Départ futur sans affectation active',NON_EFFECTUE_A_CONFIRMER:'Horaire écoulé · non effectué à confirmer',ANCIEN_PROGRAMME_INVALIDE:'Ancien programme invalide · non effectué à confirmer',RESERVATION_ACTIVE:'Réservation active',AFFECTATION_ACTIVE:'Retire d’abord l’affectation',VOL_CONSIGNE:'Vol consigné · interdit',POSITION_NON_CONFIRME:'Position ou état à vérifier',HORAIRE_EN_COURS:'Horaire en cours · attendre',ROTATION_SUIVANTE:'Retire d’abord les secteurs suivants de la rotation'};
+  const rows=arr(data?.rows);
+  return '<p class="muted small">Réservations et programme sont distincts : un avion peut être libre au hangar mais prévu sur un vol officiel. Ne retire jamais un vol commencé ou effectué. Aucun déplacement, aucune réservation ou qualification modifiés.</p>'+
+    table(['Vol officiel','Trajet / horaires UTC','Avion / position','État',''],rows.map((x,i)=>[esc(x.flight),esc(x.departure+' → '+x.arrival+' · '+stamp(x.dep_at)+' / '+stamp(x.arr_at)),esc(x.reg+' · '+x.type+' · '+x.location),esc(reasons[x.status]||'À vérifier'),replannable(x)?btn('replan-cancel',x.status==='FUTUR'?'Retirer du programme':'Clôturer non effectué','data-case="'+i+'"'):'']))+
+    '<h4>Historique des retraits du programme</h4>'+table(['Vol','Trajet','Avion','Retiré UTC'],arr(data?.history).map(x=>[esc(x.flight),esc(x.departure+' → '+x.arrival),esc(x.reg),esc(stamp(x.cancelled_at))]));
+ }
  function routes(p){return arr(p?.routes).filter(x=>icao(x?.departure)&&icao(x?.arrival)&&x.departure!==x.arrival);}
  function portal(p){
   const r=routes(p),l=p?.limits||{};
   return '<div class="auto-programme-mode"><strong>Mode automatique : '+(p?.enabled===true?'activé':'désactivé')+'</strong><p class="muted small">Programme officiel de simulation uniquement, issu du réseau autorisé et limité à la capacité de flotte vérifiée. Le catalogue de lignes reste intact. Aucun trafic ou vol réel observé, aucune réservation automatique.</p>'+
     (p?.enabled===true?btn('disable','Désactiver le mode automatique'):'<p class="small muted">Le mode automatique ne s’active qu’après un aperçu exact et une confirmation explicite.</p>')+'</div>'+
     '<div class="auto-programme-mode"><strong>Affectation automatique des pilotes volontaires qualifiés : '+(p?.auto_assign_enabled===true?'activée':'désactivée')+'</strong><p class="muted small">Après activation, à l’ouverture du Planning par la Direction, le Tracker génère automatiquement le programme officiel du jour si absent ; puis affecte uniquement les équipages et avions admissibles. Disponibilité volontaire déclarée, qualification validée et position fraîche de l’avion requises. Aucun cron ni réservation automatique.</p>'+(p?.auto_assign_enabled===true?btn('assign-disable','Désactiver les affectations automatiques'):p?.enabled===true?btn('assign-enable','Activer les affectations automatiques'):'<p class="small muted">Active d’abord le programme automatique.</p>')+'</div>'+
+    '<h3>Vols officiels à reprogrammer</h3><p class="muted small">Identifie les vols planifiés qui immobilisent la flotte, même sans réservation. Retrait Direction uniquement après vérification.</p>'+btn('replan-read','Consulter le programme bloquant')+'<div id="apReplan"></div>'+
     '<h3>Règles de capacité</h3><div class="row wrap auto-programme-fields"><label class="field">Tronçons max / avion / jour'+input('apMaxLegs',l.max_legs,1,8)+'</label><label class="field">Temps de vol max / avion / jour (min)'+input('apMaxBlock',l.max_block,60,1320)+'</label><label class="field">Escale minimale (min)'+input('apMinTurn',l.min_turn,45,360)+'</label>'+btn('limits','Valider les limites')+'</div>'+
     '<h3>Réseau et modèles autorisés</h3><p class="muted small">Valide une fois chaque couple route/modèle. Pour un modèle différent du catalogue d’origine (ex. A350 sur une ligne B777), renseigne explicitement une durée de programmation approuvée ; aucune conversion silencieuse. Les durées, escales et heures affichées sont planifiées et non observées.</p>'+
     table(['Ligne du catalogue','Vols modèles','Modèles d’origine'],r.map(x=>[esc(x.departure+' → '+x.arrival),esc(count(x.templates)),esc(arr(x.types).join(', ')||'—')]))+
@@ -42,11 +51,11 @@
  let controller=null;
  function mount(w){
   const $=id=>w.document.getElementById(id);if(!$('autoProgrammePortal'))return;
-  let p=null,plan=null,busy=false,epoch=0,admin=false;
+  let p=null,plan=null,replan=null,busy=false,epoch=0,admin=false;
   const msg=s=>$('autoProgrammeStatus').textContent=s;
   const val=id=>$(id)?.value;
   const numField=id=>typeof val(id)==='string'&&val(id).trim()!==''?Number(val(id)):NaN;
-  function paint(){ $('autoProgrammeBody').innerHTML=p?portal(p):''; if(plan&&$('apPreview')){ $('apDay').value=plan.date; $('apPreview').innerHTML=preview(plan,p?.enabled===true); } }
+  function paint(){ $('autoProgrammeBody').innerHTML=p?portal(p):'';if(replan&&$('apReplan'))$('apReplan').innerHTML=replanView(replan); if(plan&&$('apPreview')){ $('apDay').value=plan.date; $('apPreview').innerHTML=preview(plan,p?.enabled===true); } }
   function invalidate(){plan=null;if($('apPreview'))$('apPreview').innerHTML='';}
   async function rpc(action,payload={}){
    if(busy||!admin)return null;
@@ -55,7 +64,7 @@
    catch(_){if(e===epoch)msg('Confirmation indisponible. Consulte le portail avant de réessayer.');return null;}
    finally{if(e===epoch){busy=false;$('autoProgrammeLoad').disabled=false;}}
   }
-  async function load(){if(busy||!admin)return;plan=null;p=null;paint();const r=await rpc('portal');if(!r?.data||typeof r.data!=='object'||Array.isArray(r.data))return;p=r.data;paint();msg('Lecture confirmée · aucun programme généré.');}
+  async function load(){if(busy||!admin)return;plan=null;replan=null;p=null;paint();const r=await rpc('portal');if(!r?.data||typeof r.data!=='object'||Array.isArray(r.data))return;p=r.data;paint();msg('Lecture confirmée · aucun programme généré.');}
   const changed=()=>{if(typeof w.CustomEvent==='function'&&w.dispatchEvent)w.dispatchEvent(new w.CustomEvent('lat:service-changed'));};
   async function change(action,data,question){if(busy||!admin||!w.confirm(question))return;invalidate();const r=await rpc(action,data);if(r&&r.data!==false){await load();if((action==='generate'||action==='assign-day')&&p){await inspectDay(data.day);if(action==='assign-day'&&Number.isSafeInteger(r.data?.assigned))msg(r.data.assigned+' affectation(s) confirmée(s) par le serveur.');}changed();}else if(r)msg('Action non confirmée.');}
   async function inspectDay(day){if(!p||!validDay(day))return; $('apDay').value=day;const r=await rpc('preview',{day});if(r?.data?.date===day&&Array.isArray(r.data.rows)&&val('apDay')===day){plan=r.data;$('apPreview').innerHTML=preview(plan,p.enabled===true);msg(plan.status==='official'?'Programme officiel déjà enregistré.':plan.status==='blocked'?'Programme bloqué.':'Aperçu seulement · rien enregistré.');}else if(r)msg('Aperçu non confirmé.');}
@@ -63,6 +72,15 @@
   $('autoProgrammePortal').addEventListener('change',ev=>{if(ev.target?.id==='apDay')invalidate();});
   $('autoProgrammePortal').addEventListener('click',async ev=>{
    const b=ev.target.closest?.('[data-auto-programme]');if(!b||busy||!p||!admin)return;const a=b.dataset.autoProgramme;
+   if(a==='replan-read'){replan=null;if($('apReplan'))$('apReplan').innerHTML='';const r=await rpc(a);if(r?.data&&Array.isArray(r.data.rows)&&Array.isArray(r.data.history)){replan=r.data;$('apReplan').innerHTML=replanView(replan);msg('Programme bloquant consulté · aucune modification.');}return;}
+   if(a==='replan-cancel'){
+    const x=arr(replan?.rows)[Number(b.dataset.case)];
+    if(!replannable(x)||!w.confirm('Retirer '+x.flight+' '+x.departure+' → '+x.arrival+' prévu '+stamp(x.dep_at)+' avec '+x.reg+' ? Confirme que ce vol n’a pas débuté, n’a pas été effectué, et que l’avion est réellement à '+x.location+'. L’historique sera conservé ; aucune autre affectation, réservation ou position ne sera modifiée.'))return;
+    const r=await rpc(a,{expected:x,attested:true});
+    if(r?.data?.status!=='cancelled'){if(r)msg('Retrait non confirmé : le programme ou l’état de l’avion a changé. Consulte à nouveau le programme bloquant.');return;}
+    replan=null;invalidate();const fresh=await rpc('replan-read');if(fresh?.data&&Array.isArray(fresh.data.rows)){replan=fresh.data;$('apReplan').innerHTML=replanView(replan);}
+    msg(x.flight+' retiré du programme et archivé. Recalcule le service sans modifier les autres vols.');changed();return;
+   }
    if(a==='limits'){return change('limits',{max_legs:numField('apMaxLegs'),max_block:numField('apMaxBlock'),min_turn:numField('apMinTurn')},'Confirmer ces limites de capacité pour les prochains programmes ?');}
    if(a==='rule'){
     const [departure,arrival]=String(val('apRoute')||'').split('|'),type=val('apType'),block=String(val('apBlock')||'').trim()===''?null:numField('apBlock'),turn=numField('apTurn');
@@ -90,8 +108,8 @@
    if(a==='assign-day'){if(p.enabled!==true||p.auto_assign_enabled!==true)return;const day=val('apDay');if(!validDay(day)){msg('Jour UTC invalide.');return;}return change('assign-day',{day},'Relancer les affectations admissibles sur le programme officiel existant de ce jour UTC, sans réservation automatique ?');}
    if(a==='disable'){if(p.enabled!==true)return;return change('disable',{},'Désactiver les prochaines générations et affectations automatiques ? Les programmes, affectations et catalogue existants restent conservés.');}
   });
-  function clear(){epoch++;busy=false;p=null;plan=null; $('autoProgrammeLoad').disabled=false;paint();msg('Consulte de nouveau le portail Direction.');}
+  function clear(){epoch++;busy=false;p=null;plan=null;replan=null; $('autoProgrammeLoad').disabled=false;paint();msg('Consulte de nouveau le portail Direction.');}
   controller={deactivate:clear,setDirectionAccess:a=>{admin=a===true;$('autoProgrammePortal').hidden=!admin;if(!admin)clear();}};
  }
- return {mount,portal,preview,validDay,setDirectionAccess:a=>controller?.setDirectionAccess(a),deactivate:()=>controller?.deactivate()};
+ return {mount,portal,preview,replanView,validDay,setDirectionAccess:a=>controller?.setDirectionAccess(a),deactivate:()=>controller?.deactivate()};
 });

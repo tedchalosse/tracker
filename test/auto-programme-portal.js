@@ -13,6 +13,14 @@ assert.deepEqual(api.args('assign-day',{day:'2026-12-24'}),['lat_auto_assign_day
 assert.doesNotMatch(ui.portal({enabled:false}),/data-auto-programme="assign-enable"/);
 assert.match(ui.portal({enabled:true,auto_assign_enabled:false}),/data-auto-programme="assign-enable"/);
 assert.match(ui.portal({enabled:true,auto_assign_enabled:true}),/data-auto-programme="assign-day"/);
+const rr={flight:'LAT3208',date:'2026-12-24',reg:'F-ATRI',status:'FUTUR'};
+assert.deepEqual(api.args('replan-read'),['lat_replan_read',{}]);
+assert.deepEqual(api.args('replan-cancel',{expected:rr,attested:true}),['lat_replan_cancel',{p_expected:rr,p_attested:true}]);
+assert.equal(api.args('replan-cancel',{expected:rr,attested:false}),null);
+assert.equal(api.args('replan-cancel',{expected:{...rr,status:'RESERVATION_ACTIVE'},attested:true}),null);
+assert.match(ui.portal({enabled:true}),/Consulter le programme bloquant/);
+assert.match(ui.replanView({rows:[rr]}),/Retirer du programme/);
+assert.doesNotMatch(ui.replanView({rows:[{...rr,status:'VOL_CONSIGNE'}]}),/data-auto-programme="replan-cancel"/);
 assert.equal(api.args('sql',{}),null);assert.equal(api.args('preview',{day:'2026-02-31'}),null);
 assert.equal(api.args('rule',{departure:'LFPG',arrival:'LFMN',type:'A359',block:100,turn:75,active:true})[0],'lat_auto_set_rule');
 assert.equal(api.args('rule',{departure:'LFPG',arrival:'LFPG',type:'A359',block:100,turn:75,active:true}),null);
