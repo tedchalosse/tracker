@@ -60,7 +60,50 @@ app.whenReady().then(async()=>{
    }
    if(mode==='calendar') await win.webContents.executeJavaScript(`(()=>{document.querySelector('.identity-planning-switch [data-lat-open="service"]').click();if(document.getElementById('tab-planning').dataset.identityMode!=='service'||document.getElementById('crewRoster').open||document.querySelector('.lat-primary-nav [aria-current="page"]').textContent.trim()!=='Planning')throw Error('Retour vers Ma journée non fonctionnel');})()`);
   }
-  await win.webContents.executeJavaScript(`(async()=>{const m=document.getElementById('identityMenu');m.click();if(m.getAttribute('aria-expanded')!=='true'||getComputedStyle(document.getElementById('side')).display==='none')throw Error('Menu complet inaccessible');const b=document.querySelector('#side [data-tab="maj"]');b.click();if(!document.getElementById('tab-maj').classList.contains('on')||m.getAttribute('aria-expanded')!=='false')throw Error('Menu ne navigate pas');const s=afv.fixtureServiceStatus(),a=afv.fixtureAutoStatus();if(s.calls.some(x=>x==='fleetTake'||x==='genPick'||x?.pdf)||a.generated||a.assigned||afv.fixtureAssignmentCalls().some(x=>['calendar','late-confirm','roster-publish','withdraw'].includes(x?.action)))throw Error('Une navigation a modifié un dossier');})()`);
+  // Actual visible routes only: the former side menu can never reopen.
+  await win.webContents.executeJavaScript(`(async()=>{
+    const q=s=>document.querySelector(s),id=s=>document.getElementById(s);
+    const wait=async(f,label)=>{for(let i=0;i<100;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('Route inaccessible: '+label);};
+    const visible=x=>!!x&&x.getClientRects().length>0&&getComputedStyle(x).visibility!=='hidden';
+    const click=async(el,tab)=>{if(!visible(el))throw Error('Contrôle invisible: '+tab);el.click();await wait(()=>id('tab-'+tab).classList.contains('on'),tab);};
+    const company=q('.lat-primary-nav [data-lat-open="company"]'),settings=q('.lat-primary-nav [data-lat-open="reglages"]');
+    if(q('nav.side')||id('identityMenu')||id('identityDrawerShade')||visible(id('side'))||!id('side').inert)throw Error('Ancien menu toujours accessible');
+    for(const entry of ['hgc','livrees','carriere','vols','succes','missions','stats','chat','operations','company-info']){
+      await click(company,'hgc');
+      await click(q('#tab-hgc .identity-company-nav [data-lat-open="'+entry+'"]'),entry==='company-info'?'infos':entry);
+    }
+    await click(settings,'reglages');
+    if(!visible(id('pName'))||!id('pName').textContent.includes('Pilote test local')||!visible(id('btnWall'))||!visible(id('btnGoFly')))throw Error('Profil, fond ou démarrage perdu');
+    id('btnWall').click();if(id('wallModal').hidden)throw Error('Fond écran inaccessible');id('btnWallOk').click();if(!id('wallModal').hidden)throw Error('Fond écran ne ferme pas');
+    for(const tab of ['sons','maj','avis','reglages']){
+      const current=q('.tab.on');
+      await click(current.querySelector('.identity-settings-nav [data-lat-open="'+tab+'"]'),tab);
+      if(q('.lat-primary-nav [data-lat-open="reglages"]').getAttribute('aria-current')!=='page')throw Error('Réglages non sélectionnés');
+    }
+    id('identitySearchOpen').click();
+    if(!id('identitySearch').open||document.activeElement!==id('navSearch'))throw Error('Recherche inaccessible');
+    id('navSearch').value='hangar';id('navSearch').dispatchEvent(new Event('input',{bubbles:true}));
+    if(!q('#identitySearchResults [data-lat-open="hgc"]'))throw Error('Hangar absent de recherche');
+    id('navSearch').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+    await wait(()=>id('tab-hgc').classList.contains('on')&&!id('identitySearch').open,'Recherche Entrée');
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',ctrlKey:true,bubbles:true,cancelable:true}));
+    if(!id('identitySearch').open||visible(id('side')))throw Error('Ctrl K rouvre menu hérité');
+    id('navSearch').value='sans résultat zz';id('navSearch').dispatchEvent(new Event('input',{bubbles:true}));
+    if(id('identitySearchEmpty').hidden||id('identitySearchResults').children.length)throw Error('Recherche vide trompeuse');
+    id('identitySearchClose').click();if(id('identitySearch').open)throw Error('Recherche ne ferme pas');
+    await click(q('.lat-primary-nav [data-lat-open="dispatch"]'),'vol');
+    if(!visible(id('btnStart'))||!visible(id('btnGoFly'))||!id('btnBriefing'))throw Error('Suivi et briefing perdus');
+    // Offline fixture: the same existing flight action sets an explicit wait, cancellable without tracking.
+    id('btnGoFly').click();await wait(()=>!!S.waitStart,'Démarrage hors ligne');
+    const cancel=q('[data-waitcancel]');if(!visible(cancel))throw Error('Annulation du démarrage inaccessible');cancel.click();
+    if(S.waitStart||S.flight)throw Error('Démarrage hors ligne non annulé');
+    const calls=afv.fixtureServiceStatus(),a=afv.fixtureAutoStatus();
+    if(calls.calls.some(x=>x==='fleetTake'||x==='genPick'||x?.pdf)||a.generated||a.assigned||afv.fixtureAssignmentCalls().some(x=>['calendar','late-confirm','roster-publish','withdraw'].includes(x?.action)))throw Error('Une navigation a modifié un dossier');
+    const main=q('.app .content').getBoundingClientRect(),top=q('.lat-topbar').getBoundingClientRect();
+    if(main.left<-1||main.right>innerWidth+2||top.right>innerWidth+2||top.bottom>=innerHeight)throw Error('Rubriques débordent');
+  })()`);
+  if(w===1485||w===700){await win.webContents.executeJavaScript("document.querySelector('.lat-primary-nav [data-lat-open=reglages]').click()");await new Promise(r=>setTimeout(r,250));fs.writeFileSync(path.join(dir,'08-Reglages-'+w+'.png'),(await win.webContents.capturePage()).toPNG());}
+
  }
- assert.deepEqual(errors,[],'Renderer errors '+errors.join(' | '));console.log('PASS new home and five operational views, legacy menu and calendar, no actions or fictitious ACARS data; screenshots at three sizes');clearTimeout(timer);app.exit(0);
+ assert.deepEqual(errors,[],'Renderer errors '+errors.join(' | '));console.log('PASS new home and five operational views, single top navigation, settings, direct company routes, contextual search and calendar, no actions or fictitious ACARS data; screenshots at three sizes');clearTimeout(timer);app.exit(0);
 }).catch(e=>{console.error(e);clearTimeout(timer);app.exit(1);});

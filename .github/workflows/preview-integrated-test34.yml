@@ -1,0 +1,157 @@
+name: Vérifier Tracker Test.34 intégré
+on:
+  push:
+    branches: ['preview-integrated-1.2.2-test.34']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_rotation
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester migration et calcul sur PostgreSQL 16 isolé
+        env:
+          PGPASSWORD: postgres
+          PGHOST: localhost
+          PGUSER: postgres
+          PGDATABASE: mock_rotation
+        run: psql -v ON_ERROR_STOP=1 -f test/programme-restore-postgres.sql
+  test:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-integrated-1.2.2-test.34'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer NSIS
+        shell: pwsh
+        run: |
+          # NSIS déjà présent sur la machine GitHub ? Sinon, le paquet d'electron-builder hébergé sur GitHub
+          # (le même que pour les essais locaux), sans dépendre du site Chocolatey.
+          if ((Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe') -or (Test-Path 'C:\Program Files\NSIS\makensis.exe')) { Write-Host 'NSIS déjà installé'; exit 0 }
+          $url = 'https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z'
+          for ($i = 1; $i -le 3; $i++) {
+            curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\nsis.7z" $url
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 20
+          }
+          7z x "$env:RUNNER_TEMP\nsis.7z" "-o$env:RUNNER_TEMP\nsis" -y | Out-Null
+          $exe = "$env:RUNNER_TEMP\nsis\Bin\makensis.exe"
+          if (-not (Test-Path $exe)) { $exe = "$env:RUNNER_TEMP\nsis\makensis.exe" }
+          if (-not (Test-Path $exe)) { Write-Error 'makensis introuvable'; exit 1 }
+          "MAKENSIS=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $exe -VERSION
+      - name: Installer les dépendances
+        run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Tests du moteur de vol
+        run: npm test
+      - name: Vérifier catalogue réel dans Electron
+        timeout-minutes: 3
+        run: npx --no-install electron test/catalogue-models-electron.cjs
+      - name: Vérifier Accueil et prochaine affectation personnelle dans Electron
+        timeout-minutes: 3
+        run: npx --no-install electron test/home-assignment-electron.cjs
+      - name: Garder les captures d'Accueil
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Accueil-1.2.2-test.34
+          path: ui-validation/home-assignment/*.png
+          retention-days: 7
+      - name: Vérifier les nouvelles rubriques et commandes sur trois tailles
+        timeout-minutes: 3
+        run: npx --no-install electron test/identity-electron.cjs
+      - name: Vérifier annulation réelle de l’affectation personnelle dans Electron
+        timeout-minutes: 3
+        run: npx --no-install electron test/own-assignment-cancel-electron.cjs
+      - name: Vérifier reprogrammation et filtre long-courrier dans Electron
+        timeout-minutes: 3
+        run: npx --no-install electron test/programme-replan-electron.cjs
+      - name: Garder les captures d'interface LAT
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Identite-1.2.2-test.34
+          path: ui-validation/identity/*.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Vérifier calendrier et continuité de service dans Electron
+        timeout-minutes: 3
+        run: npx --no-install electron test/crew-roster-electron.cjs
+      - name: Vérifier retrait groupé des disponibilités dans Electron
+        timeout-minutes: 3
+        run: npx --no-install electron test/bulk-availability-electron.cjs
+      - name: Vérifier suites de service et invitation nuit dans Electron
+        timeout-minutes: 3
+        run: npx --no-install electron test/crew-service-electron.cjs
+      - name: Vérifier sélection de portes et lecture SimConnect simulée
+        run: node test/gate-planner.js
+      - name: Vérifier le PDF réel et les pages A4
+        shell: bash
+        run: |
+          npx --no-install electron test/pilot-service-pdf-electron.cjs
+          python -m pip install pypdf==5.4.0
+          python test/pilot-service-pdf-check.py
+      - name: Vérifier l’aperçu PDF intégré après le choix réel du vol et enregistrement facultatif
+        timeout-minutes: 3
+        run: npx --no-install electron test/pilot-service-preview-electron.cjs
+      - name: Vérifier les choix manuel et automatique dans Electron
+        timeout-minutes: 5
+        run: |
+          npx --no-install electron test/pilot-service-electron.cjs
+          npx --no-install electron test/pilot-service-auto-electron.cjs
+      - name: Garder les captures du PDF intégré
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Feuille-PDF-Integree
+          path: ui-validation/service-preview/*.png
+          retention-days: 7
+          if-no-files-found: error
+      - name: Vérifier LAT Dispatch dans Electron
+        timeout-minutes: 3
+        run: npx --no-install electron test/lat-dispatch-electron.cjs
+      - name: Fabriquer l'appli et l'installateur
+        run: npm run dist
+      - name: Vérifier installateur et manifeste Test
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'), crypto=require('node:crypto'), assert=require('node:assert/strict');
+          const file='LesAilesTricolores-Tracker-Setup-1.2.2-test.34.exe';
+          const exe=fs.readFileSync('dist/'+file);
+          assert.equal(exe.subarray(0,2).toString(),'MZ');
+          const manifest=fs.readFileSync('dist/test.yml','utf8').replace(/\r/g,'').split('\n').map(l=>l.trim());
+          assert.deepEqual(fs.readFileSync('dist/test.yml'),fs.readFileSync('dist/latest.yml'));
+          assert.equal(require('./package.json').build.publish[0].repo,'tracker-test');
+          assert.equal(require('./package.json').build.publish[0].releaseType,'prerelease');
+          const hash=crypto.createHash('sha512').update(exe).digest('base64');
+          for(const line of ['version: 1.2.2-test.34','path: '+file,'- url: '+file,'sha512: '+hash,'size: '+exe.length])
+            assert.ok(manifest.includes(line),'Entrée manquante : '+line);
+          NODE
+      - name: Vérifier mise à jour réelle Test.33 vers Test.34 et conservation des données
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./test/rollback-install-test34.ps1
+      - name: Garder l'installateur (pas de publication)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Feuille-Service-1.2.2-test.34
+          path: |
+            dist/LesAilesTricolores-Tracker-Setup-*.exe
+            dist/test.yml
+          if-no-files-found: error
+          retention-days: 7
+
+

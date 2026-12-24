@@ -11,6 +11,14 @@ const nav=html.slice(html.indexOf('<div class="nscroll">'),html.indexOf('<button
 assert.deepEqual([...nav.matchAll(/<div class="nsec">([^<]+)<\/div>/g)].map(x=>x[1]),['Accueil','Vols','Compagnie','Paramètres']);
 for(const tab of ['infos','operations','planning','vol','vols','carriere','succes','missions','hgc','livrees','stats','chat','sons','avis','maj','reglages'])assert.match(nav,new RegExp('data-tab="'+tab+'"'));
 assert.match(nav,/id="navBrief"/);
+// The legacy state/route hooks are never a visible sidebar; the actual
+// controls are in the new primary navigation and contextual settings.
+assert.match(html,/<div id="side" class="lat-legacy-hooks" hidden inert aria-hidden="true">/);
+assert.doesNotMatch(html,/<nav class="side"|id="identityMenu"|id="identityDrawerShade"|id="btnSide"/);
+assert.match(html,/data-lat-open="reglages">Réglages/);
+assert.match(html,/class="lat-top-status"[^\n]*id="btnGoFly"/);
+assert.match(html,/id="identitySearchOpen"/);
+assert.match(html,/<dialog id="identitySearch"/);
 assert.equal((html.match(/id="liveCard"/g)||[]).length,1);
 assert.equal((html.match(/id="sideLiveCard"/g)||[]).length,1);
 assert.match(app,/\$\('sideLiveCard'\)\.addEventListener\('click'/);
@@ -33,7 +41,9 @@ assert.match(css,/\.home-bottom-grid\{display:grid;grid-template-columns:minmax\
 assert.match(html,/data-gotab="hgc"/);
 assert.match(html,/id="liveMapToggle" aria-expanded="false"/);
 assert.match(css,/@container\(max-width:680px\)/);
-assert.match(css,/\.side\.mini:has\(#updDot:not\(\[hidden\]\)\)/);
+const identityCss=fs.readFileSync(path.join(root,'renderer/identity.css'),'utf8');
+assert.match(identityCss,/\.lat-legacy-hooks\[hidden\]\{display:none!important\}/);
+assert.doesNotMatch(identityCss,/lat-menu-open/);
 assert.match(app,/setAttribute\('aria-current', 'page'\)/);
 const start=app.indexOf('function renderInfos() {');
 const end=app.indexOf('\nasync function loadMetar()',start);

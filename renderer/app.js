@@ -30,6 +30,8 @@ function showTab(name) {
   else {window.AssignmentsUI?.deactivate();window.AutoProgrammeUI?.deactivate();window.CrewRosterUI?.deactivate();const d=$('serviceDirection');if(d)d.open=false;const v=$('serviceAvailability');if(v)v.open=false;}
   if (name === 'hgc') loadHangar(true);
   if (name === 'sons') loadUa();
+  if (name === 'chat') openChatTab();
+  if (name === 'succes') loadAchievements();
   if (name === 'carriere' || name === 'missions' || name === 'infos') refreshCareer();
   if (name === 'infos' && !S.metarAt) loadMetar();
   trackerViewport.schedule();
@@ -3142,47 +3144,7 @@ afv.on('brief:listen', briefListen);
 $('btnBriefListen').addEventListener('click', briefListen);
 $('btnBriefing').addEventListener('click', () => showBriefing(S.plan, false));
 
-// ---------------- menu latéral ----------------
-const sideStore = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* rien */ } } };
-function setMini(on) {
-  $('side').classList.toggle('mini', on);
-  $('btnSide').title = on ? 'Agrandir le menu' : 'Réduire le menu';
-  $('btnSide').setAttribute('aria-label', $('btnSide').title);
-  $('btnSide').setAttribute('aria-expanded', String(!on));
-  sideStore.set('afv.sideMini', on ? '1' : '0');
-}
-setMini(sideStore.get('afv.sideMini') === '1');
-$('btnSide').addEventListener('click', () => setMini(!$('side').classList.contains('mini')));
-const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const searchable = () => [...document.querySelectorAll('.nscroll .nav')];
-function navMatch(b, q) {
-  let n = b.previousElementSibling;
-  while (n && !n.classList.contains('nsec')) n = n.previousElementSibling;
-  return norm([b.title, b.textContent, n?.textContent].join(' ')).includes(q);
-}
-function navFilter() {
-  const q = norm($('navSearch').value.trim());
-  $('side').classList.toggle('searching', !!q);
-  for (const b of document.querySelectorAll('.nscroll .nav')) b.classList.toggle('hide', !!q && !navMatch(b, q));
-  for (const h of document.querySelectorAll('.nscroll .nsec')) {
-    let n = h.nextElementSibling, any = false;
-    while (n && !n.classList.contains('nsec')) { if (!n.classList.contains('hide') && (q || !n.classList.contains('searchonly'))) any = true; n = n.nextElementSibling; }
-    h.hidden = !!q && !any;
-  }
-}
-$('navSearch').addEventListener('input', navFilter);
-$('navSearch').addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { $('navSearch').value = ''; navFilter(); $('navSearch').blur(); }
-  if (e.key === 'Enter') {
-    const q = norm($('navSearch').value.trim()); if (!q) return;
-    const b = searchable().find((x) => !x.disabled && navMatch(x, q));
-    if (b) { b.click(); $('navSearch').value = ''; navFilter(); $('navSearch').blur(); }
-  }
-});
-document.querySelector('.nsearch').addEventListener('click', () => { if ($('side').classList.contains('mini')) { setMini(false); $('navSearch').focus(); } });
-document.addEventListener('keydown', (e) => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if ($('side').classList.contains('mini')) setMini(false); $('navSearch').focus(); $('navSearch').select(); }
-});
+// Navigation principale et recherche gérées par identity-shell.js, sans menu latéral.
 // « Démarrer un vol » : un seul clic charge le dernier plan SimBrief puis démarre le suivi.
 let goFlyBusy = false;
 async function goFly() {
@@ -3383,7 +3345,7 @@ afv.on('chat:message', (m) => {
   if (!(me && m.user_id === me.id) && !(chatOpen() && document.hasFocus())) { CH.unread++; chatBadge(); }
 });
 afv.on('chat:removed', (id) => { CH.msgs = CH.msgs.filter((m) => m.id !== id); renderChatList(true); });
-document.querySelector('[data-tab=chat]').addEventListener('click', () => { CH.unread = 0; chatBadge(); if (CH.status && CH.status.state !== 'ready') afv.chatStart(); setTimeout(() => { trackerViewport.position('chatList', -1); $('chatInput').focus(); }, 50); });
+function openChatTab() { CH.unread = 0; chatBadge(); if (CH.status && CH.status.state !== 'ready') afv.chatStart(); setTimeout(() => { if($('tab-chat').classList.contains('on')) {trackerViewport.position('chatList', -1); $('chatInput').focus();} }, 50); }
 window.addEventListener('focus', () => { if (chatOpen()) { CH.unread = 0; chatBadge(); } });
 $('chatInput').addEventListener('input', () => { $('chatCount').textContent = $('chatInput').value.length + ' / 500'; });
 $('chatInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('chatForm').requestSubmit(); } });
@@ -3998,7 +3960,7 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('[data-achclose]')) { $('achToast').hidden = true; return; }
   if (e.target.closest('[data-achgo]')) { $('achToast').hidden = true; showTab('succes'); }
 });
-document.querySelector('[data-tab=succes]').addEventListener('click', loadAchievements);
+
 // nouveau succès après un vol : petite annonce + Max
 const achQueue = [];
 function achShowNext() {
