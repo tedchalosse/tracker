@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const api=require('../src/auto-programme-portal'),ui=require('../renderer/auto-programme');
 const fs=require('node:fs'),path=require('node:path'),read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8');
 const html=read('renderer/index.html'),app=read('renderer/app.js'),main=read('src/main.js'),preload=read('src/preload.js');
-assert.ok(html.indexOf('id="autoProgrammePortal"')>html.indexOf('id="planningOperationsView"')&&html.indexOf('id="autoProgrammePortal"')<html.indexOf('id="assignmentPortal"'));
+assert.ok(html.indexOf('id="autoProgrammePortal"')>html.indexOf('id="serviceDirection"')&&html.indexOf('id="autoProgrammePortal"')<html.indexOf('id="assignmentDirectionPortal"'));
 assert.match(html,/id="autoProgrammePortal" hidden/);assert.match(html,/<script src="auto-programme.js"><\/script>/);
 assert.match(app,/AutoProgrammeUI\?\.setDirectionAccess/);assert.match(app,/AutoProgrammeUI\?\.deactivate/);
 assert.match(main,/handlePilot\('auto-programme:request'/);assert.match(preload,/autoProgrammeRequest: \(action,payload\)/);
