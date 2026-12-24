@@ -149,3 +149,48 @@ do $$begin
  if not exists(select 1 from public.lat_assignments where flight_number='LAT201' and public.lat_assign_review(lat_assignments)) then raise exception 'assignment source review missing';end if;
 end$$;
 select 'PASS isolated .20 programme, capacity, programme source, .19 assignment and privacy' as result;
+-- Scale fixture only: 208 approved-network catalogue rows at a simultaneous
+-- departure, five actually admissible aircraft; no production data.
+-- Roll back so the prior concurrency fixture's two official dates survive.
+begin;
+delete from public.lat_assignments;
+delete from public.lat_auto_occurrences;
+delete from public.lat_auto_days;
+delete from public.lat_auto_route_rules;
+update public.company_flights set active=false;
+update public.aircraft_state set active=false;
+insert into public.aircraft_state(reg,type,location,condition,updated_at,active)
+ values ('T-A319','A319','LFPG',95,now(),true),('T-A320','A320','LFPG',95,now(),true),
+ ('T-A321','A321','LFPG',95,now(),false),('T-A359','A359','LFPG',95,now(),true),
+ ('T-B738','B738','LFPG',95,now(),true),('T-B38M','B38M','LFPG',95,now(),true),('T-B77W','B77W','LFPG',95,now(),false);
+insert into public.company_flights(number,dep_airport,arr_airport,dep_utc,block_min,aircraft_type,active,days)
+ select 'LAT'||(3000+g),'LFPG','LFBO','09:00',80,
+ (array['A319','A320','A321','A359','B738','B38M','B77W'])[(g%7)+1],true,array[1,2,3,4,5,6,7]::smallint[]
+ from generate_series(0,207) g;
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+select public.lat_auto_set_limits(4,720,45);
+select public.lat_auto_set_rule('LFPG','LFBO',t,null,45,true) from unnest(array['A319','A320','A321','A359','B738','B38M','B77W']) t;
+do $$declare p jsonb:=public.lat_auto_preview((now() at time zone 'UTC')::date+1);begin
+ if (p->>'source_count')::int<>208 or (p->>'ready_aircraft')::int<>5 or (p->>'selected_count')::int<>5 then raise exception '208 catalogue / five aircraft capacity failure: %',p;end if;
+ if (select count(distinct x->>'reg') from jsonb_array_elements(p->'rows') x where x->>'status'='candidate')<>5 then raise exception 'overlapping aircraft reused';end if;
+ if not exists(select 1 from jsonb_array_elements(p->'rows') x where x->>'status'='candidate' and x->>'type'='A359' and x->>'reg'='T-A359') then raise exception 'A350 excluded incorrectly';end if;
+end$$;
+reset role;
+update public.aircraft_state set active=true where reg in ('T-A321','T-B77W');
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+do $$declare p jsonb:=public.lat_auto_preview((now() at time zone 'UTC')::date+1);begin
+ if (p->>'selected_count')::int<>7 or (select count(distinct x->>'type') from jsonb_array_elements(p->'rows') x where x->>'status'='candidate')<>7 then raise exception 'all seven models must be supported: %',p;end if;
+end$$;
+reset role;
+update public.aircraft_state set active=false where reg like 'T-%';
+set local role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',true);
+do $$declare p jsonb:=public.lat_auto_preview((now() at time zone 'UTC')::date+1);begin
+ if (p->>'selected_count')::int<>0 then raise exception 'no eligible aircraft generated flight';end if;
+ begin perform public.lat_auto_confirm((now() at time zone 'UTC')::date+1,p,true);raise exception 'empty first activation accepted';exception when invalid_parameter_value then null;end;
+end$$;
+reset role;
+rollback;
+select 'PASS synthetic 208 catalogue rows / five eligible aircraft, all seven types, empty activation rejected' as result;

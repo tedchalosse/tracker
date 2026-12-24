@@ -10,7 +10,7 @@
  const count=v=>Array.isArray(v)?v.length:Number.isSafeInteger(v)&&v>=0?v:'—';
  const input=(id,value,min,max)=>'<input type="number" step="1" min="'+min+'" max="'+max+'" id="'+id+'" value="'+esc(num(value))+'">';
  const btn=(action,label,extra='')=>'<button type="button" class="btn small ghost" data-auto-programme="'+action+'" '+extra+'>'+esc(label)+'</button>';
- const table=(headers,rows)=>rows.length?'<div class="auto-programme-scroll" tabindex="0"><table><thead><tr>'+headers.map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(cols=>'<tr>'+cols.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="muted small">Aucune donnée enregistrée.</p>';
+ const table=(headers,rows)=>rows.length?'<div class="auto-programme-scroll" tabindex="0"><table><thead><tr>'+headers.map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(cols=>'<tr>'+cols.map((x,i)=>'<td data-label="'+esc(headers[i]||'')+'">'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="muted small">Aucune donnée enregistrée.</p>';
  function routes(p){return arr(p?.routes).filter(x=>icao(x?.departure)&&icao(x?.arrival)&&x.departure!==x.arrival);}
  function portal(p){
   const r=routes(p),l=p?.limits||{};
@@ -29,7 +29,7 @@
   const c=p.rows.filter(x=>x?.status==='candidate').length;
   const consistent=(!Number.isSafeInteger(p.selected_count)||p.selected_count===c);
   const allow=p.status==='preview'&&consistent&&c>0&&validDay(p.date);
-  const reason={CRENEAU_DEJA_COMMENCE:'Créneau déjà commencé',AVION_NON_CONFIRME:'Aucun avion admissible confirmé',REGLE_ABSENTE:'Règle réseau / modèle non approuvée',CAPACITE_INSUFFISANTE:'Capacité insuffisante',REGLE_NON_APPROUVEE:'Règle réseau / modèle non approuvée'};
+  const reason={CRENEAU_DEJA_COMMENCE:'Créneau déjà commencé',AVION_NON_CONFIRME:'Aucun avion admissible confirmé',REGLE_ABSENTE:'Règle réseau / modèle non approuvée',CAPACITE_INSUFFISANTE:'Capacité insuffisante',REGLE_NON_APPROUVEE:'Règle réseau / modèle non approuvée',REGLE_MODELE_NON_VALIDEE:'Règle réseau / modèle non approuvée',CAPACITE_NON_CONFIRMEE:'Aucune capacité d’avion confirmée pour ce créneau',PROGRAMME_AMBIGU:'Numéro de vol ambigu dans le catalogue',AFFECTATIONS_EXISTANTES_A_REVOIR:'Affectations existantes à revoir avant génération'};
   return '<h3>'+esc(p.status==='official'?'Programme officiel déjà enregistré':p.status==='blocked'?'Programme bloqué':'Aperçu du programme')+' · '+esc(p.date||'Jour non confirmé')+' UTC</h3>'+
    '<p><strong>'+esc(Number.isSafeInteger(p.selected_count)?p.selected_count:c)+' vol(s) retenu(s)</strong> · '+esc(count(p.source_count))+' ligne(s) du catalogue étudiée(s) · '+esc(count(p.ready_aircraft))+' avion(s) admissible(s) confirmé(s)</p>'+
    '<p class="muted small">Les arrivées et les escales de ce programme sont prévisionnelles. La position du hangar n’est pas modifiée ; la disponibilité et les réservations réelles restent vérifiées séparément. Les vols non retenus restent dans le catalogue d’origine.</p>'+

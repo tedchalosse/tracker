@@ -135,3 +135,17 @@
 #tab-planning .auto-programme-scroll table{min-width:620px;width:100%}
 #tab-planning .auto-programme-scroll th{background:#11253d;color:#eef6ff;text-align:left;white-space:nowrap}
 #tab-planning #autoProgrammeStatus{margin:10px 0}
+
+/* Contenir les grands catalogues et conserver toutes les colonnes sur petits écrans. */
+#tab-planning .auto-programme-scroll{max-height:320px;scrollbar-gutter:stable}
+#tab-planning .auto-programme-scroll thead{position:sticky;top:0;z-index:1}
+#tab-planning .auto-programme-scroll td{overflow-wrap:anywhere;vertical-align:top}
+@media(max-width:850px){
+ #tab-planning .auto-programme-scroll table{min-width:0;display:block}
+ #tab-planning .auto-programme-scroll thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #tab-planning .auto-programme-scroll tbody{display:block}
+ #tab-planning .auto-programme-scroll tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:8px;border-top:1px solid var(--line)}
+ #tab-planning .auto-programme-scroll td{border:0;min-width:0;padding:4px;font-size:12px}
+ #tab-planning .auto-programme-scroll td::before{content:attr(data-label);display:block;text-transform:uppercase;font-size:10px;font-weight:700;color:#52617d}
+ #tab-planning .auto-programme-scroll td:first-child{grid-column:1/-1}
+}

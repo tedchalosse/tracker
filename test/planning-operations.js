@@ -60,4 +60,11 @@ assert.equal(selectProgram(base.program,'a',now).number,'LAT123');assert.equal(s
 const selection=rows({...own,book:{confirmedAt:now,list:[]}});assert.equal(selection[0].status,'reservation-unknown');assert.equal(selection[0].number,'');assert.equal(selection[0].from,'');assert.equal(selection[0].estimatedDep,null);
 const prior=rows({...own,book:{confirmedAt:now,list:[]},gen:{day:[l]},reports:[report]});assert.equal(prior[0].kind,'completed');assert.equal(prior[0].reportAt,d+20*m);
 assert.ok(!build(base).fleet.flatMap(x=>x.rows).some(r=>r.kind==='suggestion'||r.number==='LAT124'));
+const official={...base.program,flights:[{...first,official:true,scheduled:true,plannedReg:'F-HLAT',rotationOrder:1,turnMin:60},{...back,official:true,scheduled:true,plannedReg:'F-HLAT',rotationOrder:2,turnMin:60}]};
+const dayBoard=build({...base,program:official});
+assert.equal(dayBoard.unassigned.length,0);assert.equal(dayBoard.fleet[0].rows.length,2);
+assert.ok(dayBoard.fleet[0].rows.every(x=>x.status==='scheduled'&&x.actualArr===null&&x.pilot===''));
+assert.equal(dayBoard.fleet[0].rows[1].rotationOrder,2);
+const noHangar=build({...base,snapshot:null,hg:{error:'hors ligne'},program:official});assert.equal(noHangar.fleet[0].status,'unknown');assert.equal(noHangar.fleet[0].location,'');assert.equal(noHangar.fleet[0].rows.length,2);
+assert.equal(build({...base,program:{...official,source:{name:'programme intégré au tracker',generatedAt:now}}}).fleet[0].rows.some(x=>x.kind==='program'),false);
 console.log('Planning operations: no suggestions, fresh server programme only, confirmed booked/observed and exact reports; stale and conflicting rows excluded.');

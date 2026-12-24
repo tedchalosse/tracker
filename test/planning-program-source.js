@@ -5,12 +5,16 @@ const range=src.slice(src.indexOf('let prog = { at: 0'),src.indexOf('  // Tablea
 const fallback=[{number:'LAT000'}],verified=[{number:'LAT999',active:true}];let reply={ok:true,list:verified,admin:true},calls=0;
 const access={state:{matricule:'LAT001'}};
 const lat={BUNDLED:{flights:fallback,airports:{}},dayKey:()=> '2026-12-24',dayFlights:rows=>rows,fromRows:rows=>rows.filter(x=>x.active!==false)};
-const api=new Function('lat','pilotAccess','chat','chatProfile','myDay','companyProgram',range+'return {companyDay,program};')(lat,access,{flightsProgram:async()=>{calls++;return reply;}},()=>{}, {get:()=>[]},fallback);
+let effective={legacy:true},reads=[];const auto={read:async(_chat,_now,opts)=>{reads.push(opts);return effective;}};
+const api=new Function('lat','pilotAccess','chat','chatProfile','myDay','companyProgram','autoProgrammeEffective','opWithin','opStill','autoProgrammeEvidence',range+'return {companyDay,program};')(lat,access,{flightsProgram:async()=>{calls++;return reply;}},()=>{}, {get:()=>[]},fallback,auto,async f=>f(),who=>who===access.state.matricule,null);
 (async()=>{
  const first=await api.companyDay(true);assert.deepEqual(first.flights,verified);assert.equal(first.source.name,'programme de la compagnie');assert.equal(first.admin,true);
  reply={ok:true,list:[],admin:true};const empty=await api.companyDay(true);assert.deepEqual(empty.flights,[]);assert.equal(empty.admin,true);assert.equal(empty.source.name,'programme de la compagnie');assert.equal(empty.error,'');
  reply={ok:false,error:'offline'};const missing=await api.companyDay(true);assert.deepEqual(missing.flights,[]);assert.equal(missing.admin,false);assert.equal(missing.source.generatedAt,null);
  access.state.matricule='LAT002';reply={ok:true,list:[{number:'LAT001'}],admin:false};const next=await api.companyDay(false);assert.equal(next.admin,false);assert.deepEqual(next.flights,reply.list);assert.equal(calls,4);
+ effective={ok:false,error:'source indisponible'};const uncertain=await api.companyDay(false,true);assert.deepEqual(uncertain.flights,[]);assert.equal(uncertain.source.autoMode,'inconnu');assert.equal(reads.at(-1).admin,false);
+ effective={ok:true,flights:[],evidence:[],mode:'auto_not_generated',enabled:true,dated:true,notice:'En attente du programme'};const emptyOfficial=await api.companyDay(false);assert.deepEqual(emptyOfficial.flights,[]);assert.equal(emptyOfficial.source.autoMode,'auto_not_generated');assert.equal(emptyOfficial.source.autoEnabled,true);
+ effective={ok:true,flights:[{number:'LAT999',plannedReg:'F-ATRI'}],evidence:[],mode:'auto_official',enabled:true,dated:true};reply={ok:true,list:verified,admin:true};const approved=await api.companyDay(true,true);assert.equal(approved.flights[0].plannedReg,'F-ATRI');assert.equal(reads.at(-1).admin,true);assert.equal(reads.at(-1).openDirection,true);
  const cut=(s,e)=>app.slice(app.indexOf(s),app.indexOf(e,app.indexOf(s)));
  const fn=new Function(cut('function programRotationSelection','async function confirmedSelection')+'return programRotationSelection')();
  const base={key:'a',type:'A320',scheduled:true,from:'LFPG',to:'LFQQ',depEst:1000,arrEst:3601000},nextLeg={...base,key:'b',from:'LFQQ',to:'LFPG',depEst:7201000,arrEst:10801000};

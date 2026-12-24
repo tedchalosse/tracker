@@ -1,5 +1,5 @@
 # Prototype Test.20 — programme officiel virtuel daté et affectation automatique
-Aucun déploiement, accès production, publication Discord ou mise à jour Stable. Base : .19 candidate intégrée. Migration indépendante `supabase/auto-programme-preview.sql`, après `assignment-preview.sql`. Les anciens 194 modèles `company_flights` ne sont ni supprimés ni désactivés et restent le catalogue autorisé.
+Aucun déploiement, accès production, publication Discord ou mise à jour Stable. Base : .19 candidate intégrée. Migration indépendante `supabase/auto-programme-preview.sql`, après `assignment-preview.sql`. Le catalogue historique `company_flights` n’est ni supprimé ni désactivé ; sa quantité est lue depuis le serveur et non supposée.
 
 ## Mode Direction
 1. Autoriser une seule fois les routes existantes et modèles, en indiquant le temps de bloc explicite si le modèle diffère du modèle du catalogue (B77W→A359 interdit sans règle et durée). L'horaire de départ reste celui du catalogue, le temps de bloc original reste celui du modèle original. Les alias ambigus sont écartés. Aucune destination nouvelle inventée.
@@ -20,3 +20,4 @@ Planning .20 affiche le programme officiel uniquement si généré ; mode non ac
 - Désactiver les modes auto n'efface aucun jour officialisé. Ne pas supprimer tables ni contraindre anciens types sans sauvegarde/accord, et ne jamais modifier anciens programmes par rollback destructif.
 
 Le mode auto construit un programme officiel de compagnie virtuelle, non un trafic réel ni des vols effectivement observés.
+La validation intégrée comporte également un cas synthétique de 208 occurrences et cinq avions admissibles en chevauchement, ainsi qu’un cas sept modèles, et un programme sans capacité. L’aperçu ne constitue jamais une écriture du programme. Une date officielle vide après activation reste enregistrée, et n'est pas réécrite automatiquement plus tard ; la Direction doit examiner les besoins de modification séparément.

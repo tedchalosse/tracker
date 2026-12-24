@@ -2358,7 +2358,8 @@ function refreshProgramDisplay(){
 }
 async function genLoad(force=false,openDirection=false) {
   const request=++scheduleRead;
-  try{const d=await afv.getPlanning(!!force,openDirection===true);if(request!==scheduleRead)return;S.plan2.data=d;}catch(e){if(request!==scheduleRead)return;S.plan2.data=null;}
+  if(openDirection===true)S.plan2.lastAutoOpen=null;
+  try{const d=await afv.getPlanning(!!force,openDirection===true);if(request!==scheduleRead)return;S.plan2.data=d;if(openDirection===true&&typeof d?.source?.autoNotice==='string'&&d.source.autoNotice)S.plan2.lastAutoOpen={day:d.day,notice:d.source.autoNotice};}catch(e){if(request!==scheduleRead)return;S.plan2.data=null;}
   refreshProgramDisplay();renderPlanning();
 }
 function programRotationSelection(legs,own){
@@ -2401,7 +2402,7 @@ function planOpsTable(rows){
   if(!rows.length)return '<p class="plan-ops-note">Aucun vol renvoyé par les sources consultées.</p>';
   const durations=(n)=>Number.isFinite(n)&&n>=0?Math.round(n)+' min':'—';
   return '<div class="plan-ops-scroll"><table class="plan-ops-table"><thead><tr><th>Vol / trajet</th><th>Pilote</th><th>Programme UTC</th><th>Estimé UTC</th><th>Réel UTC / rapport</th><th>État / irrégularités</th></tr></thead><tbody>'+rows.map((r,i)=>{
-    const prev=rows[i-1],turn=prev&&prev.to===r.from&&Number.isFinite(prev.estimatedArr)&&Number.isFinite(r.estimatedDep)?Math.round((r.estimatedDep-prev.estimatedArr)/60000):null;
+    const prev=rows[i-1],prevArr=prev?.estimatedArr??prev?.scheduledArr,nextDep=r.estimatedDep??r.scheduledDep,turn=prev&&prev.to===r.from&&Number.isFinite(prevArr)&&Number.isFinite(nextDep)?Math.round((nextDep-prevArr)/60000):null;
     const label=planOpsLabel(r),tag=r.status==='observed'&&r.phase>=2&&r.phase<=6?'airborne':r.status;
     const fmtPair=(d,a)=>'<strong>'+esc(planOpsDate(d))+'</strong><small>→ '+esc(planOpsDate(a))+'</small>';
     const actual=r.actualDep!=null||r.actualArr!=null?fmtPair(r.actualDep,r.actualArr):r.reportAt!=null||r.recordedAt!=null?'<strong>'+esc(planOpsDate(r.reportAt??r.recordedAt))+'</strong><small>Rapport enregistré, pas heure bloc</small>':'—';
@@ -2417,10 +2418,10 @@ function renderPlanningOperations(){
   const d=window.PlanningOperations.build({now:Date.now(),snapshot:b.snapshot,program:b.program,book:S.plan2.book,hg:S.hg,gen:S.gen,ownConfirmed:b.ownConfirmed===true&&S.gen.ownConfirmed===true,matricule:b.matricule,reports:S.reports});
   const q=flightSearchNormalize($('planOpsFilter').value).split(/\s+/).filter(Boolean);
   const visible=d.fleet.filter(a=>q.every(word=>flightSearchNormalize([a.reg,a.type,a.location,a.pilot,...a.rows.flatMap(r=>[r.number,r.from,r.to,r.pilot])].join(' ')).includes(word)));
-  const kpi='<div class="plan-ops-kpis"><span>'+d.fleet.length+' appareil(s) connu(s)</span><span>'+d.unassigned.length+' vol(s) du programme sans réservation ou vol associé vérifié</span><span>'+d.fleet.filter(a=>a.status==='reserved').length+' réservation(s) connues</span></div>';
+  const kpi='<div class="plan-ops-kpis"><span>'+d.fleet.length+' appareil(s) connus ou programmés</span><span>'+d.unassigned.length+' vol(s) du programme sans réservation ou vol associé vérifié</span><span>'+d.fleet.filter(a=>a.status==='reserved').length+' réservation(s) connues</span></div>';
   target.innerHTML=kpi+(visible.length?visible.map(a=>'<article class="plan-ops-aircraft"><div class="plan-ops-aircraft-head"><div><b>'+esc(a.reg)+'</b> · '+esc(a.type||'Modèle inconnu')+'<small>Position enregistrée : '+esc(a.location||'non renseignée')+'</small></div><div><span class="plan-ops-tag">'+esc(PLAN_OPS_STATUS[a.status]||'Non confirmé')+'</span>'+(a.until?'<small>Réservation jusqu’au '+esc(planOpsDate(a.until))+'</small>':'')+'</div><button type="button" class="btn small ghost" data-planops-prepare="'+esc(a.reg)+'">Préparer</button></div>'+planOpsTable(a.rows)+'</article>').join(''):'<p class="plan-ops-note">'+(d.fleet.length?'Aucun appareil correspondant au filtre.':'Aucune flotte récente confirmée. Actualise les sources.')+'</p>');
   const programmed=d.unassigned.filter(r=>q.every(word=>flightSearchNormalize([r.number,r.from,r.to,r.type].join(' ')).includes(word)));
-  $('planOpsProgram').innerHTML=d.coverage.program?planOpsTable(programmed):'<p class="plan-ops-note">Programme partagé indisponible. Aucun vol non confirmé affiché.</p>';
+  $('planOpsProgram').innerHTML=d.coverage.program?(b.program?.source?.autoMode==='auto_official'&&!programmed.length?'<p class="plan-ops-note">Les vols officiels datés sont associés à leur immatriculation ci-dessous.</p>':planOpsTable(programmed)):'<p class="plan-ops-note">Programme partagé indisponible. Aucun vol non confirmé affiché.</p>';
   $('planOpsManage').hidden=!(b.program?.admin===true&&d.coverage.program);
   $('planOpsCoverage').textContent='Couverture : flotte '+(d.coverage.fleet?'consultée':'non confirmée')+' · réservations '+(d.coverage.bookings?'consultées':'non confirmées')+' · présence volontaire '+(d.coverage.live?'consultée':'indisponible')+' · programme '+(d.coverage.program?'consulté':'non confirmé')+'. En simulation, un rapport ne prouve pas l’aéroport d’arrivée ni les heures bloc. Pas de statut « embarquement », annulation ou déroutement sans preuve ; les escales calculées à partir des horaires sont indicatives. Tous les horaires affichés sont UTC (jour et heure).';
 }
@@ -2438,7 +2439,7 @@ async function refreshPlanningOperations(){
     if(same){S.plan2.data=program;refreshProgramDisplay();}
     S.gen.ownConfirmed=!!(same&&g?.ownConfirmed===true&&g.ownMatricule===after.matricule);
     if(S.gen.ownConfirmed){S.gen.flight=g.flight;S.gen.day=g.day;}
-    $('planOpsMeta').textContent=same?'Consulté '+planOpsDate(snapshot?.at)+' · '+programmeModeLabel(program)+(program?.source?.autoNotice?' · '+program.source.autoNotice:''):'Accès pilote non confirmé.';if(same)$('planSub').textContent=programmeModeLabel(program);
+    $('planOpsMeta').textContent=same?'Consulté '+planOpsDate(snapshot?.at)+' · '+programmeModeLabel(program)+(S.plan2.lastAutoOpen?.day&&S.plan2.lastAutoOpen.day===program?.day&&program?.source?.autoMode!=='inconnu'?' · Dernière ouverture : '+S.plan2.lastAutoOpen.notice:program?.source?.autoNotice?' · '+program.source.autoNotice:''):'Accès pilote non confirmé.';if(same)$('planSub').textContent=programmeModeLabel(program);
   }catch(e){if(seq===planningOpsRead){S.plan2.board=null;$('planOpsMeta').textContent='Sources indisponibles. Aucun état présumé.';}}
   finally{if(seq===planningOpsRead){planningOpsBusy=false;$('planOpsRefresh').disabled=false;renderPlanningOperations();}}
 }

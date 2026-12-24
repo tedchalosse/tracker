@@ -9,7 +9,7 @@ app.whenReady().then(async()=>{
  const win=new BrowserWindow({show:false,useContentSize:true,width:1485,height:894,webPreferences:{preload:path.join(__dirname,'modern-ui-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:false,backgroundThrottling:false}});
  const errors=[];win.webContents.on('console-message',(_event,level,message,line,source)=>{if(level===3&&!/ERR_BLOCKED_BY_CLIENT|Failed to load resource|Content Security Policy/.test(message))errors.push(source+':'+line+' '+message);});
  await win.loadFile(path.join(__dirname,'../renderer/index.html'));
- await win.webContents.executeJavaScript(`(async()=>{const f=afv.modernFixture();S.store={settings:f.settings,fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.career=f.c;S.infos=f.info;document.getElementById('ver').textContent='1.2.2-test.19';setSim(false);await loadCompanyFleet();await loadHangar(true);await refreshDemoAccess();})()`);
+ await win.webContents.executeJavaScript(`(async()=>{const f=afv.modernFixture();S.store={settings:f.settings,fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.career=f.c;S.infos=f.info;document.getElementById('ver').textContent='1.2.2-test.20';setSim(false);await loadCompanyFleet();await loadHangar(true);await refreshDemoAccess();})()`);
  for(const [w,h] of [[1485,894],[1000,700],[700,620]]){
   win.setContentSize(w,h);await pause(120);
   const step=await win.webContents.executeJavaScript(`(async()=>{

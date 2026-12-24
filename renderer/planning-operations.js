@@ -109,7 +109,8 @@ function build({now=Date.now(),snapshot,program,book,hg,gen,ownConfirmed=false,r
   const hFresh=!hg?.error&&fresh(hg?.homeReadAt,now,180000)&&Array.isArray(hg?.fleet);
   const fleetMap=unique(fleetOk?snapshot.fleet.list:[],x=>reg(x?.reg));
   const hgMap=unique(hFresh?hg.fleet:[],x=>reg(x?.reg));
-  const all=[...new Set([...fleetMap.keys(),...hgMap.keys()])].sort();
+  const scheduled=confirmedProgram(program,now),official=scheduled.filter(f=>f.official&&f.plannedReg);
+  const all=[...new Set([...fleetMap.keys(),...hgMap.keys(),...official.map(f=>f.plannedReg)])].sort();
   const live=snapFresh&&snapshot?.live?.ok===true?array(snapshot.live.list).filter(x=>reg(x?.reg)&&fresh(x.at,now,90000)&&number(x.callsign)&&icao(x.from)&&icao(x.to)&&type(x.type)):[];
   const fleet=[],assignment=array(gen?.day).length?gen.day:gen?.flight?[gen.flight]:[];
   const start=Math.floor(now/DAY)*DAY,end=start+DAY;
@@ -126,7 +127,8 @@ function build({now=Date.now(),snapshot,program,book,hg,gen,ownConfirmed=false,r
   for(const k of all){
     const a=fleetMap.get(k),h=hgMap.get(k),bk=bookings.map.get(k),conflict=bookings.conflicts?.has(k);
     let status=fleetOk&&a?clean(a.status,20):'unknown';
-    const contacts=live.filter(x=>x.reg===k),location=icao(a?.location||h?.location),acType=type(a?.type||h?.type);
+    const planned=official.filter(f=>f.plannedReg===k),plannedTypes=[...new Set(planned.map(f=>f.type))];
+    const contacts=live.filter(x=>x.reg===k),location=icao(a?.location||h?.location),acType=type(a?.type||h?.type||(plannedTypes.length===1?plannedTypes[0]:''));
     // Never call a stale or contradictory booking available. An expired reservation is unknown until fresh server reads.
     if(conflict||a&&h&&(a.type!==h.type||a.location!==h.location))status='unknown';
     else if(bookings.ok&&bk?.maint)status='maintenance';
@@ -159,6 +161,15 @@ function build({now=Date.now(),snapshot,program,book,hg,gen,ownConfirmed=false,r
       if(matches.length===1){const r=matches[0];r.status='observed';r.observedAt=time(c.at);r.phase=Number.isInteger(c.phase)?c.phase:null;}
       else if(c.type===acType){const r=row({kind:'observed',status:'observed',number:c.callsign,from:c.from,to:c.to,type:c.type,observedAt:time(c.at),phase:Number.isInteger(c.phase)?c.phase:null,pilot:clean(c.pilot,32),pilotSource:'Présence partagée',source:'Présence partagée récente · route déclarée'});const sch=programMatch(program,r,false,time(c.at),now,k);if(sch)Object.assign(r,sch);rows.push(r);}
     }
+    // Server-confirmed official occurrences already identify a planned registration.
+    // They are schedule rows, not a reservation or observed aircraft movement.
+    for(const f of planned){
+      const same=rows.some(r=>nkey(r.number)===nkey(f.number)&&r.from===f.from&&r.to===f.to&&r.type===f.type&&r.scheduledDep===f.depEst&&r.scheduledArr===f.arrEst);
+      if(same)continue;
+      const issues=f.review?['Source du programme à revoir']:[];if(acType&&acType!==f.type)issues.push('Modèle du hangar différent · à vérifier');
+      rows.push(row({key:f.key,number:f.number,from:f.from,to:f.to,type:f.type,blockMin:f.blockMin,kind:'program',status:'scheduled',
+        scheduledDep:f.depEst,scheduledArr:f.arrEst,turnMin:f.turnMin,rotationOrder:f.rotationOrder,source:'Programme officiel auto · rotation planifiée'+(f.rotationOrder?' '+f.rotationOrder:''),irregularities:issues}));
+    }
     if(!rows.length&&status==='reserved')rows.push(row({kind:'reservation',status:'reserved',pilot,pilotSource:pilot?'Réservation serveur':'',source:'Avion réservé · trajet et horaires inconnus'}));
     // A non-verified local selection is not a displayed flight; it may only show a verification status.
     if(unverifiedSelection&&!rows.length)rows.push(row({status:'reservation-unknown',source:'Sélection locale · réservation à vérifier'}));
@@ -174,7 +185,7 @@ function build({now=Date.now(),snapshot,program,book,hg,gen,ownConfirmed=false,r
   // Catalogue schedule rows without a verified registration stay unassigned; ignore clock-derived f.status.
   const programFresh=programAvailable(program,now);
   const assigned=fleet.flatMap(a=>a.rows).filter(r=>r.scheduledDep!==null&&['booked','completed','observed'].includes(r.kind));
-  const unassigned=confirmedProgram(program,now).filter(x=>!assigned.some(r=>nkey(r.number)===nkey(x.number)&&r.from===x.from&&r.to===x.to&&r.type===x.type&&r.scheduledDep===x.depEst&&r.scheduledArr===x.arrEst)).map(x=>row({key:x.key,number:x.number,from:x.from,to:x.to,type:x.type,blockMin:x.blockMin,kind:'program',status:'scheduled',scheduledDep:x.depEst,scheduledArr:x.arrEst,source:x.official?'Programme officiel auto · avion planifié '+x.plannedReg:'Programme de la compagnie · serveur',irregularities:x.review?['Source du programme à revoir']:[]}));
+  const unassigned=scheduled.filter(x=>!x.official&&!assigned.some(r=>nkey(r.number)===nkey(x.number)&&r.from===x.from&&r.to===x.to&&r.type===x.type&&r.scheduledDep===x.depEst&&r.scheduledArr===x.arrEst)).map(x=>row({key:x.key,number:x.number,from:x.from,to:x.to,type:x.type,blockMin:x.blockMin,kind:'program',status:'scheduled',scheduledDep:x.depEst,scheduledArr:x.arrEst,source:x.official?'Programme officiel auto · avion planifié '+x.plannedReg:'Programme de la compagnie · serveur',irregularities:x.review?['Source du programme à revoir']:[]}));
   let summary=null;
   if(direction===true){
     const validLog=hFresh&&Array.isArray(hg.log);
