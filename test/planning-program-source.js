@@ -1,0 +1,21 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8'),app=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8');
+const range=src.slice(src.indexOf('let prog = { at: 0'),src.indexOf('  // Tableau opérations :'));
+const fallback=[{number:'LAT000'}],verified=[{number:'LAT999',active:true}];let reply={ok:true,list:verified,admin:true},calls=0;
+const access={state:{matricule:'LAT001'}};
+const lat={BUNDLED:{flights:fallback,airports:{}},dayKey:()=> '2026-12-24',dayFlights:rows=>rows,fromRows:rows=>rows.filter(x=>x.active!==false)};
+const api=new Function('lat','pilotAccess','chat','chatProfile','myDay','companyProgram',range+'return {companyDay,program};')(lat,access,{flightsProgram:async()=>{calls++;return reply;}},()=>{}, {get:()=>[]},fallback);
+(async()=>{
+ const first=await api.companyDay(true);assert.deepEqual(first.flights,verified);assert.equal(first.source.name,'programme de la compagnie');assert.equal(first.admin,true);
+ reply={ok:true,list:[],admin:true};const empty=await api.companyDay(true);assert.deepEqual(empty.flights,[]);assert.equal(empty.admin,true);assert.equal(empty.source.name,'programme de la compagnie');assert.equal(empty.error,'');
+ reply={ok:false,error:'offline'};const missing=await api.companyDay(true);assert.deepEqual(missing.flights,[]);assert.equal(missing.admin,false);assert.equal(missing.source.generatedAt,null);
+ access.state.matricule='LAT002';reply={ok:true,list:[{number:'LAT001'}],admin:false};const next=await api.companyDay(false);assert.equal(next.admin,false);assert.deepEqual(next.flights,reply.list);assert.equal(calls,4);
+ const cut=(s,e)=>app.slice(app.indexOf(s),app.indexOf(e,app.indexOf(s)));
+ const fn=new Function(cut('function programRotationSelection','async function confirmedSelection')+'return programRotationSelection')();
+ const base={key:'a',type:'A320',scheduled:true,from:'LFPG',to:'LFQQ',depEst:1000,arrEst:3601000},nextLeg={...base,key:'b',from:'LFQQ',to:'LFPG',depEst:7201000,arrEst:10801000};
+ assert.equal(fn([base,nextLeg],{type:'A320'}),'');assert.match(fn([base,{...nextLeg,from:'LFBO'}],{type:'A320'}),/incompatible/);assert.match(fn([base,{...nextLeg,scheduled:false}],{type:'A320'}),/incompatible/);
+ assert.doesNotMatch(cut('async function genLoad','const apName'),/afv\.(genDay|genFlights|genFleet|fleetTake|genPick)\(/);
+ assert.doesNotMatch(app,/async function dayRollover\(/);
+ console.log('Programme officiel : réponse vide distincte d’une erreur, rôle réactualisé, calendrier manuel sans génération ni renouvellement automatique.');
+})().catch(err=>{console.error(err);process.exitCode=1;});

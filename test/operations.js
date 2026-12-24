@@ -90,7 +90,7 @@ assert.match(ui.rotations(failed.rotations),/indisponible/);
  assert.match(duplicate,/1\/1 à l’heure/);assert.match(duplicate,/2\/5 du journal du jour/);
  const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8'),preload=fs.readFileSync(path.join(__dirname,'../src/preload.js'),'utf8');
 assert.match(main,/handlePilot\('operations:get'/);assert.match(main,/handlePilot\('operations:history'/);
-assert.match(preload,/operationsGet: \(\) => ipcRenderer.invoke\('operations:get'\)/);
+assert.match(preload,/operationsGet: \(factsOnly=false\) => ipcRenderer.invoke\('operations:get', factsOnly===true\)/);
 assert.match(preload,/operationsHistory: \(reg, limit\) => ipcRenderer.invoke\('operations:history', reg, limit\)/);
 (async()=>{
 

@@ -22,7 +22,7 @@ contextBridge.exposeInMainWorld('afv', {
   achievementDiscordRetry: () => ipcRenderer.invoke('ach:discord-retry'),
   logbookPdf: () => ipcRenderer.invoke('logbook:pdf'),
   getStats: () => ipcRenderer.invoke('stats:get'),
-  operationsGet: () => ipcRenderer.invoke('operations:get'),
+  operationsGet: (factsOnly=false) => ipcRenderer.invoke('operations:get', factsOnly===true),
   operationsHistory: (reg, limit) => ipcRenderer.invoke('operations:history', reg, limit),
   genFlights: (o) => ipcRenderer.invoke('gen:flights', o),
   genGet: () => ipcRenderer.invoke('gen:get'),

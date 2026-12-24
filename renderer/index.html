@@ -281,15 +281,15 @@
     <!-- ===================== PLANNING DU JOUR ===================== -->
     <section class="tab" id="tab-planning">
       <header class="top">
-        <div><h1>Planning du jour</h1><div class="sub" id="planSub">Choisis un avion et une destination pour ton prochain vol virtuel</div></div>
-        <button class="btn ghost" id="btnPlanRefresh">Autres vols</button>
+        <div><h1>Planning du jour</h1><div class="sub" id="planSub">Programme de Direction et suivi de la flotte</div></div>
+        <button class="btn ghost" id="btnPlanRefresh">Actualiser le programme</button>
       </header>
       <div class="body">
         <div class="planning-view-choice" role="group" aria-label="Vue du planning"><button id="planningOpsTab" type="button" class="btn red" aria-pressed="true">Exploitation du jour</button><button id="planningPrepareTab" type="button" class="btn ghost" aria-pressed="false">Préparer / réserver un vol</button></div>
         <div id="planningOperationsView">
-          <div class="card plan-ops"><div class="row between wrap"><div><h2>Rotations par immatriculation</h2><p id="planOpsMeta" class="muted small" role="status">Lecture du programme et du hangar…</p></div><button id="planOpsRefresh" class="btn small ghost">Actualiser les sources</button></div>
+          <div class="card plan-ops"><div class="row between wrap"><div><h2>Rotations par immatriculation</h2><p id="planOpsMeta" class="muted small" role="status">Lecture du programme et du hangar…</p></div><div class="row wrap"><button id="planOpsManage" class="btn small ghost" hidden>Gérer le programme</button><button id="planOpsRefresh" class="btn small ghost">Actualiser les sources</button></div></div>
           <label class="field plan-ops-filter">Filtrer les rotations<input id="planOpsFilter" type="search" placeholder="Immatriculation, avion, pilote, destination…" autocomplete="off"></label>
-          <div id="planOpsFleet" aria-live="polite"></div><details class="plan-ops-program"><summary>Programme compagnie · vols sans affectation confirmée</summary><div id="planOpsProgram"></div></details><div id="planOpsCoverage" class="muted small"></div></div>
+          <details class="plan-ops-program" open><summary>Programme de la Direction · vols sans affectation confirmée</summary><div id="planOpsProgram"></div></details><div id="planOpsFleet" aria-live="polite"></div><div id="planOpsCoverage" class="muted small"></div></div>
         </div>
         <div id="planningPrepareView" hidden>
         <div class="card gen-mine" id="genMine" hidden></div>
@@ -302,11 +302,11 @@
           <div class="gen-planes" id="genPlanes" aria-label="Avions de la compagnie"></div>
         </div>
         <div class="card flight-filter-card planning-controls">
-          <div class="planning-quick"><div class="planning-step-heading"><h2>02 · Prépare ton départ</h2><p class="muted small">Choisis un vol ou une rotation complète.</p></div>
+          <div class="planning-quick"><div class="planning-step-heading"><h2>02 · Prépare ton départ</h2><p class="muted small">Choisis un vol programmé ou compose ta journée.</p></div>
             <div class="planning-program"><h3 class="caps">Programme</h3><div class="row wrap" id="genMode" role="group" aria-label="Type de programme"></div></div>
             <label class="field" id="genDurationField">Combien de temps as-tu ?
               <select id="genDuration" aria-describedby="genDurationHint"><option value="0">Sans limite</option><option value="90">1 h 30</option><option value="180">3 h</option><option value="360">6 h</option><option value="600">10 h</option></select>
-              <span class="muted small" id="genDurationHint">Sur les propositions affichées</span>
+              <span class="muted small" id="genDurationHint">Sur les vols programmés affichés</span>
             </label>
           </div>
           <div class="gen-warn" id="genPositionHint" role="status" hidden></div>
@@ -320,7 +320,7 @@
         <div id="genList"></div>
         </div>
         <div class="card" id="flightAdmin" hidden></div>
-        <p class="muted small">Suggestions de simulation uniquement, horaires estimés (UTC), pas un programme de vols réels. Les réservations sont vérifiées par le serveur. Court-courrier : moins de 1 500 km · moyen-courrier : 1 500 à 4 000 km · long-courrier : plus de 4 000 km. L’A320 fait du court et du moyen-courrier, le 777-300ER du moyen et du long-courrier.</p>
+        <p class="muted small">Programme de la compagnie virtuelle établi par la Direction, horaires UTC. Réservations d’appareil vérifiées par le serveur ; aucune affectation automatique. Court-courrier : moins de 1 500 km · moyen-courrier : 1 500 à 4 000 km · long-courrier : plus de 4 000 km. L’A320 fait du court et du moyen-courrier, le 777-300ER du moyen et du long-courrier.</p>
       </div>
     </section>
 

@@ -18,11 +18,38 @@ function leg(x){
   return {key:clean(x.key,100),number:num,from,to,type:type(x.type),estimatedDep:dep,estimatedArr:arr,blockMin:(arr-dep)/MIN,doneAt:time(x.doneAt)};
 }
 const row=(fields)=>({kind:'unknown',status:'unknown',number:'',from:'',to:'',type:'',key:'',scheduledDep:null,scheduledArr:null,estimatedDep:null,estimatedArr:null,actualDep:null,actualArr:null,actualDestination:'',reportAt:null,recordedAt:null,delayMin:null,irregularities:[],pilot:'',pilotSource:'',source:'Données non confirmées',...fields});
+function programAvailable(program,now=Date.now()){
+  return !program?.error&&program?.source?.name==='programme de la compagnie'&&fresh(program?.source?.generatedAt,now,15*MIN)&&Array.isArray(program?.flights);
+}
+// Only rows carried by a fresh server catalogue. Never use integrated/stale data, clock status, or a proposed flight.
+// Identical repeated rows collapse; conflicting identities are excluded, never guessed.
+function confirmedProgram(program,now=Date.now()){
+  if(!programAvailable(program,now))return [];
+  const byKey=new Map(),byOccurrence=new Map(),conflicts=new Set();
+  for(const x of program.flights){
+    if(x?.scheduled!==true)continue;
+    const l=leg(x);
+    if(!l||!l.key||!l.type||!Number.isInteger(l.blockMin))continue;
+    const out={key:l.key,number:l.number,callsign:l.number,from:l.from,to:l.to,type:l.type,
+      depEst:l.estimatedDep,arrEst:l.estimatedArr,blockMin:l.blockMin,block:l.blockMin,dep:new Date(l.estimatedDep).toISOString().slice(11,16),scheduled:true,
+      fromName:clean(x.fromName,100),toName:clean(x.toName,100),model:clean(x.model,32),cat:clean(x.cat,20),distKm:Number.isFinite(x.distKm)&&x.distKm>=0?x.distKm:null};
+    const identity=[nkey(out.number),out.depEst].join('|');
+    const exact=[out.key,nkey(out.number),out.from,out.to,out.type,out.depEst,out.arrEst].join('|');
+    const previous=byKey.get(out.key),occ=byOccurrence.get(identity);
+    if(previous&&previous.exact!==exact){conflicts.add(previous.out.key);conflicts.add(out.key);}
+    if(occ&&occ.exact!==exact){conflicts.add(occ.out.key);conflicts.add(out.key);}
+    if(!previous)byKey.set(out.key,{exact,out});
+    if(!occ)byOccurrence.set(identity,{exact,out});
+  }
+  return [...byKey.values()].filter(x=>!conflicts.has(x.out.key)).map(x=>x.out).sort((a,b)=>a.depEst-b.depEst||a.number.localeCompare(b.number));
+}
+function selectProgram(program,key,now=Date.now()){
+  return typeof key==='string'?confirmedProgram(program,now).find(x=>x.key===key)||null:null;
+}
 function programMatch(program,l,exact,observedAt,now){
-  if(program?.error||program?.source?.name!=='programme de la compagnie'||!fresh(program?.source?.generatedAt,now,15*MIN)||!Array.isArray(program?.flights))return null;
-  const found=program.flights.filter(x=>x?.scheduled===true&&nkey(x.number||x.callsign)===nkey(l.number)&&x.from===l.from&&x.to===l.to&&x.type===l.type&&interval(time(x.depEst),time(x.arrEst))&&
-      (exact?time(x.depEst)===l.estimatedDep:observedAt!=null&&observedAt>=time(x.depEst)-3*3600000&&observedAt<=time(x.arrEst)+6*3600000));
-  return found.length===1?{scheduledDep:time(found[0].depEst),scheduledArr:time(found[0].arrEst)}:null;
+  const found=confirmedProgram(program,now).filter(x=>nkey(x.number)===nkey(l.number)&&x.from===l.from&&x.to===l.to&&x.type===l.type&&
+      (exact?x.depEst===l.estimatedDep&&x.arrEst===l.estimatedArr:observedAt!=null&&observedAt>=x.depEst-3*3600000&&observedAt<=x.arrEst+6*3600000));
+  return found.length===1?{scheduledDep:found[0].depEst,scheduledArr:found[0].arrEst}:null;
 }
 function bookingList(book,now){
   if(book?.error||!fresh(book?.confirmedAt,now,120000)||!Array.isArray(book?.list))return {ok:false,map:new Map()};
@@ -54,7 +81,7 @@ function evidenceFor(verifiedActuals,regn,r,now){
 }
 function applyProof(rows,regn,verifiedActuals,now){
   for(const r of rows){
-    if(!['booked','local-selection','completed'].includes(r.kind))continue;
+    if(!['booked','completed'].includes(r.kind))continue;
     const e=evidenceFor(verifiedActuals,regn,r,now);if(!e)continue;
     if(e.cancelled){r.status='cancelled';r.irregularities.push('Annulation confirmée');continue;}
     Object.assign(r,e);r.status='completed';r.actualSource='Télémétrie vérifiée';
@@ -83,7 +110,6 @@ function build({now=Date.now(),snapshot,program,book,hg,gen,ownConfirmed=false,r
   const hgMap=unique(hFresh?hg.fleet:[],x=>reg(x?.reg));
   const all=[...new Set([...fleetMap.keys(),...hgMap.keys()])].sort();
   const live=snapFresh&&snapshot?.live?.ok===true?array(snapshot.live.list).filter(x=>reg(x?.reg)&&fresh(x.at,now,90000)&&number(x.callsign)&&icao(x.from)&&icao(x.to)&&type(x.type)):[];
-  const suggestions=snapFresh&&snapshot?.rotations?.ok===true?unique(array(snapshot.rotations.list),x=>reg(x?.reg)):new Map();
   const fleet=[],assignment=array(gen?.day).length?gen.day:gen?.flight?[gen.flight]:[];
   const start=Math.floor(now/DAY)*DAY,end=start+DAY;
   // Shared completion entries are server-received reports: dep/arr are declared routes, not observed airports.
@@ -110,15 +136,17 @@ function build({now=Date.now(),snapshot,program,book,hg,gen,ownConfirmed=false,r
     else if(status==='available'&&(!bookings.ok||conflict||snapshot.fleet.bookingsOk!==true))status='unknown';
     const pilot=status==='reserved'&&bookings.ok&&!conflict&&bk&&!bk.maint?bk.pilot:'';
     const rows=[];
+    let unverifiedSelection=false;
     if(ownConfirmed===true){
       const own=array(assignment).filter(x=>x?.reg===k);
       const keys=unique(own,x=>clean(x?.key,100));
       for(const x of keys.values()){
         const l=leg(x);if(!l||l.type!==acType)continue;
         const rep=reportsFor(reports,matricule,k,l,now),confirmed=!!(bookings.ok&&!conflict&&bk?.mine===true&&!bk.maint&&status==='reserved');
-        const kind=rep?'completed':confirmed?'booked':'local-selection';
-        const r=row({...l,kind,status:rep?'completed':l.doneAt?'completion-unknown':confirmed?'booked':'reservation-unknown',
-          source:rep?'Rapport local exact (fin enregistrée)':confirmed?'Rotation locale + réservation serveur':'Sélection locale · réservation non confirmée',pilot:confirmed?pilot:'',pilotSource:confirmed?'Réservation serveur':''});
+        if(!rep&&!confirmed){unverifiedSelection=true;continue;}
+        const kind=rep?'completed':'booked';
+        const r=row({...l,kind,status:rep?'completed':l.doneAt?'completion-unknown':'booked',
+          source:rep?'Rapport local exact (fin enregistrée)':'Rotation locale + réservation serveur',pilot:confirmed?pilot:'',pilotSource:confirmed?'Réservation serveur':''});
         const sch=programMatch(program,l,true,null,now);if(sch)Object.assign(r,sch);
         if(rep){r.reportAt=time(rep.date);r.delayMin=reportDelay(rep,l);if(r.delayMin!==null){r.delaySource='Ponctualité du rapport';if(r.delayMin>15)r.irregularities.push('Retard enregistré au rapport');}}
         rows.push(r);
@@ -131,16 +159,10 @@ function build({now=Date.now(),snapshot,program,book,hg,gen,ownConfirmed=false,r
       else if(c.type===acType){const r=row({kind:'observed',status:'observed',number:c.callsign,from:c.from,to:c.to,type:c.type,observedAt:time(c.at),phase:Number.isInteger(c.phase)?c.phase:null,pilot:clean(c.pilot,32),pilotSource:'Présence partagée',source:'Présence partagée récente · route déclarée'});const sch=programMatch(program,r,false,time(c.at),now);if(sch)Object.assign(r,sch);rows.push(r);}
     }
     if(!rows.length&&status==='reserved')rows.push(row({kind:'reservation',status:'reserved',pilot,pilotSource:pilot?'Réservation serveur':'',source:'Avion réservé · trajet et horaires inconnus'}));
-    if(!rows.length&&status==='available'&&!contacts.length){
-      const proposal=suggestions.get(k);
-      if(proposal&&proposal.type===acType&&proposal.from===location){
-        let prior=null;const legs=array(proposal.legs).map(leg);
-        const coherent=legs.length>0&&legs.every(l=>{if(!l||l.type!==acType||l.estimatedDep<now||(!prior&&l.from!==location)||(prior&&(l.from!==prior.to||l.estimatedDep-prior.estimatedArr<45*MIN)))return false;prior=l;return true;});
-        if(coherent)for(const l of legs)rows.push(row({...l,kind:'suggestion',status:'suggestion',source:'Proposition non réservée · horaires estimés'}));
-      }
-    }
+    // A non-verified local selection is not a displayed flight; it may only show a verification status.
+    if(unverifiedSelection&&!rows.length)rows.push(row({status:'reservation-unknown',source:'Sélection locale · réservation à vérifier'}));
     if(!rows.length)rows.push(row({status,source:status==='maintenance'||status==='grounded'?'Immobilisation enregistrée':status==='retired'?'Avion retiré':status==='conflict'?'Présences contradictoires':'Rotation non confirmée'}));
-    // Historical records remain visible alongside current suggestions; they never occupy a future time slot.
+    // Historical records remain visible; they never occupy a future time slot.
     for(const x of recorded.values())if(reg(x.reg)===k)rows.push(row({kind:'recorded',status:'recorded',key:'hangar:'+String(x.id),number:number(x.callsign),from:icao(x.dep),to:icao(x.arr),recordedAt:time(x.at),
       pilot:clean(x.pilot,32),pilotSource:x.pilot?'Carnet commun':'',source:'Rapport hangar enregistré · trajet déclaré, heure de réception UTC'}));
     rows.sort((a,b)=>(a.estimatedDep??a.scheduledDep??a.recordedAt??Infinity)-(b.estimatedDep??b.scheduledDep??b.recordedAt??Infinity));
@@ -149,9 +171,9 @@ function build({now=Date.now(),snapshot,program,book,hg,gen,ownConfirmed=false,r
     fleet.push({reg:k,type:acType,location,status,pilot,until:bk&&!conflict?bk.until:null,rows});
   }
   // Catalogue schedule rows without a verified registration stay unassigned; ignore clock-derived f.status.
-  const programFresh=!program?.error&&fresh(program?.source?.generatedAt,now,15*MIN);
+  const programFresh=programAvailable(program,now);
   const assigned=fleet.flatMap(a=>a.rows).filter(r=>r.scheduledDep!==null&&['booked','completed','observed'].includes(r.kind));
-  const unassigned=array(program?.flights).filter(x=>x?.scheduled===true).map(x=>leg(x)).filter(Boolean).filter(x=>!assigned.some(r=>nkey(r.number)===nkey(x.number)&&r.from===x.from&&r.to===x.to&&r.type===x.type&&r.scheduledDep===x.estimatedDep&&r.scheduledArr===x.estimatedArr)).map(x=>row({...x,kind:'program',status:'scheduled',scheduledDep:x.estimatedDep,scheduledArr:x.estimatedArr,estimatedDep:null,estimatedArr:null,source:!programFresh?'Programme non actualisé':program?.source?.name||'Catalogue disponible'}));
+  const unassigned=confirmedProgram(program,now).filter(x=>!assigned.some(r=>nkey(r.number)===nkey(x.number)&&r.from===x.from&&r.to===x.to&&r.type===x.type&&r.scheduledDep===x.depEst&&r.scheduledArr===x.arrEst)).map(x=>row({key:x.key,number:x.number,from:x.from,to:x.to,type:x.type,blockMin:x.blockMin,kind:'program',status:'scheduled',scheduledDep:x.depEst,scheduledArr:x.arrEst,source:'Programme de la compagnie · serveur'}));
   let summary=null;
   if(direction===true){
     const validLog=hFresh&&Array.isArray(hg.log);
@@ -160,7 +182,7 @@ function build({now=Date.now(),snapshot,program,book,hg,gen,ownConfirmed=false,r
     const noted=punctual?punctual.filter(x=>typeof x.on_time==='boolean'&&Number.isInteger(x.delay_min)&&x.on_time===(x.delay_min<=15)):null;
     summary={day:new Date(start).toISOString().slice(0,10),completed:records?.length??null,completedSource:'Carnet commun · enregistrements UTC, couverture partielle (120 derniers)',punctualKnown:noted?.length??null,punctualOnTime:noted?noted.filter(x=>x.on_time).length:null,punctualUnknown:punctual?punctual.length-noted.length:null,punctualComplete:dailyStats?.complete===true,immobilized:fleetOk?fleet.filter(x=>['maintenance','grounded'].includes(x.status)).length:null,unknownFleet:fleet.filter(x=>['unknown','conflict'].includes(x.status)).length,partial:true};
   }
-  return {fleet,unassigned,summary,coverage:{fleet:fleetOk,bookings:bookings.ok,live:snapFresh&&snapshot?.live?.ok===true,suggestions:snapFresh&&snapshot?.rotations?.ok===true,program:programFresh,actualAirport:false,partial:true}};
+  return {fleet,unassigned,summary,coverage:{fleet:fleetOk,bookings:bookings.ok,live:snapFresh&&snapshot?.live?.ok===true,program:programFresh,actualAirport:false,partial:true}};
 }
-return {build};
+return {build,confirmedProgram,selectProgram,programAvailable};
 });

@@ -29,3 +29,11 @@
 #tab-planning #planningPrepareView{display:flex;flex-direction:column;gap:10px;min-width:0}
 #tab-planning #planningOperationsView{min-width:0}
 #tab-planning .plan-ops-table td:first-child{min-width:130px}
+
+#tab-planning .plan-ops-program>div{max-height:300px;overflow:auto;scrollbar-gutter:stable}
+#tab-planning .plan-ops-program .plan-ops-table thead{position:sticky;top:0;z-index:1}
+#tab-planning .planning-day-select{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:7px;max-height:340px;overflow:auto;margin:10px 0}
+#tab-planning .planning-day-option{display:flex;align-items:flex-start;gap:8px;padding:8px;border:1px solid var(--line);border-radius:8px;background:#f6f8fc}
+#tab-planning .planning-day-option small{display:block;color:#52617d}
+#tab-planning .planning-manual{justify-content:center;margin:10px 0}
+@media(max-width:850px){#tab-planning .plan-ops-program>div{max-height:240px}}

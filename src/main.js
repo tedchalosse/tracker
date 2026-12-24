@@ -973,18 +973,26 @@ app.whenReady().then(() => {
   const myDay = new lat.MyDay(path.join(dataDir(), 'planning'));
   let prog = { at: 0, list: lat.BUNDLED.flights, source: 'intégré', admin: false };
   async function program(force) {
-    if (!force && Date.now() - prog.at < 10 * 60 * 1000) return prog;
+    const who=pilotAccess?.state?.matricule||'';
+    if (!force && prog.owner===who && Date.now() - prog.at < 10 * 60 * 1000) return prog;
     chatProfile();
     const r = await chat.flightsProgram();
-    if (r.ok && r.list.length) { prog = { at: Date.now(), list: lat.fromRows(r.list), rows: r.list, source: 'serveur', admin: r.admin }; companyProgram = prog.list; }
-    else prog = Object.assign({}, prog, { at: Date.now() - 8 * 60 * 1000, error: r.ok ? '' : r.error }); // nouvel essai dans 2 min
+    if(who!==(pilotAccess?.state?.matricule||''))return {...prog,readOk:false,error:'Compte pilote modifié pendant la lecture.'};
+    // Le programme affiché aux pilotes doit distinguer une réponse vide d'une erreur.
+    // Garder le catalogue de secours pour les consommateurs historiques (hors Planning).
+    if (r.ok && Array.isArray(r.list)) {
+      const confirmedAt=Date.now();
+      if(r.list.length){prog={at:confirmedAt,list:lat.fromRows(r.list),rows:r.list,source:'serveur',admin:r.admin};companyProgram=prog.list;}
+      else prog=Object.assign({},prog,{at:confirmedAt-8*60*1000});
+      prog=Object.assign({},prog,{owner:who,confirmedAt,readOk:true,serverRows:r.list,admin:!!r.admin,error:''});
+    } else prog=Object.assign({},prog,{owner:who,at:Date.now()-8*60*1000,readOk:false,error:r.error||'Programme partagé indisponible.'});
     return prog;
   }
   async function companyDay(force) {
     const p = await program(force);
-    const now = Date.now();
-    return { day: lat.dayKey(now), flights: lat.dayFlights(p.list, now), mine: myDay.get(now), airports: lat.BUNDLED.airports,
-      source: { name: p.source === 'serveur' ? 'programme de la compagnie' : 'programme intégré au tracker', generatedAt: p.at || now }, admin: !!p.admin, error: p.error || '' };
+    const now = Date.now(),confirmed=p.readOk===true&&Array.isArray(p.serverRows);
+    return { day: lat.dayKey(now), flights: confirmed?lat.dayFlights(lat.fromRows(p.serverRows),now):[], mine: myDay.get(now), airports: lat.BUNDLED.airports,
+      source: { name: confirmed?'programme de la compagnie':'programme non confirmé', generatedAt: confirmed?p.confirmedAt:null }, admin: confirmed&&!!p.admin, error: confirmed?'':p.error||'Programme partagé indisponible.' };
   }
   // Tableau opérations : aucune action de réservation, de rapport ou de maintenance.
   const operations=require('./operations');
@@ -994,9 +1002,9 @@ app.whenReady().then(() => {
   });
   const opStill=who=>pilotAccess.allowed&&who&&pilotAccess.state.matricule===who;
   let opBusy=null;
-  handlePilot('operations:get', async ()=>{
+  handlePilot('operations:get', async (_e,factsOnly=false)=>{
     const who=pilotAccess.state.matricule;
-    if(opBusy&&opBusy.who===who)return opBusy.promise;
+    if(opBusy&&opBusy.who===who&&opBusy.factsOnly===(factsOnly===true))return opBusy.promise;
     liveStart();chatProfile();
     const promise=(async ()=>{
       const [hangar,bookings,stats,progNow]=await Promise.all([
@@ -1006,9 +1014,9 @@ app.whenReady().then(() => {
         opWithin(()=>program(false),null)
       ]);
       if(!opStill(who))return null;
-      return operations.snapshot({hangar,bookings,stats,program:progNow,live:live.status(),now:Date.now()});
+      return operations.snapshot({hangar,bookings,stats,program:progNow,live:live.status(),now:Date.now(),includeRotations:factsOnly!==true});
     })();
-    opBusy={who,promise};
+    opBusy={who,promise,factsOnly:factsOnly===true};
     try{return await promise;}finally{if(opBusy?.promise===promise)opBusy=null;}
   });
   handlePilot('operations:history', async (_e,reg,limit)=>{
@@ -1019,7 +1027,7 @@ app.whenReady().then(() => {
   handlePilot('planning:get', (_e, refresh) => companyDay(!!refresh));
   handlePilot('planning:toggle', async (_e, key) => { myDay.toggle(String(key || ''), Date.now()); return companyDay(false); });
   // direction : ajouter / modifier / retirer un vol du programme
-  handlePilot('flights:rows', async () => { const p = await program(true); return { admin: !!p.admin, rows: p.rows || [], source: p.source, error: p.error || '' }; });
+  handlePilot('flights:rows', async () => { const p = await program(true); return { admin: p.readOk===true&&!!p.admin, rows: p.readOk===true?p.serverRows:[], source: p.readOk===true?'serveur':'indisponible', error: p.error || '' }; });
   handlePilot('flights:save', async (_e, f) => { const r = await chat.flightSave(f || {}); if (r.ok) await program(true); return r; });
   // statistiques de la compagnie : chaque vol terminé part dans le journal commun (file d'attente si pas de réseau)
   let logBusy = false;
