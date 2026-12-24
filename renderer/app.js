@@ -2568,7 +2568,7 @@ window.addEventListener?.('lat:service-prepare',async ev=>{
   if(!$('tab-planning')?.classList?.contains('on')||S.serviceBusy)return;
   const expected=ev.detail,who=S.serviceAccess?.matricule;if(!who||!expected||expected.matricule!==who)return;
   let ready=false;S.serviceBusy=true;
-  try{await loadPlanning(true,false);const m=serviceModel(),f=m?.current;
+  try{await loadPlanning(true,false);await loadHangar(true);await loadBookings(true);const m=serviceModel(),f=m?.current;
     if(S.serviceAccess?.matricule!==who||f?.kind!=='assignment'||!m.assignmentKnown||!sameServiceExpected(f,expected)){S.serviceMessage='Affectation confirmée ; actualise Ma journée pour terminer la préparation.';return;}
     if(f.localPrepared&&f.booking==='confirmed'){S.serviceMessage='Départ déjà réservé et préparé.';return;}
     if(!m.canPrepare){S.serviceMessage='Affectation confirmée ; réservation non confirmée. Vérifie Ma journée.';return;}
