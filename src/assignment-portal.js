@@ -15,6 +15,7 @@ function args(action,p={}){
    return ['lat_roster_calendar',{p_slots:p.slots.map(({start,end,departure})=>({start,end,departure}))}];
  }
  case 'roster-preview':return day(p.first)&&day(p.last)&&p.last>=p.first&&Date.parse(p.last)-Date.parse(p.first)<=13*86400000?['lat_roster_preview',{p_first:p.first,p_last:p.last}]:null;
+ case 'late-service-preview':return matches(p.departure,/^[A-Z0-9]{4}$/)&&instant(p.after)?['lat_late_service_preview',{p_departure:p.departure,p_after:p.after}]:null;
  case 'late-preview':return matches(p.departure,/^[A-Z0-9]{4}$/)&&instant(p.after)?['lat_late_preview',{p_departure:p.departure,p_after:p.after}]:null;
  case 'late-confirm':{
    if(!matches(p.departure,/^[A-Z0-9]{4}$/)||!instant(p.after)||!p.expected||typeof p.expected!=='object'||Array.isArray(p.expected))return null;
@@ -47,7 +48,7 @@ function message(e){
 }
 async function request(chat,action,payload){
  const call=args(action,payload);if(!call)return {ok:false,error:'Données de l’affectation invalides.'};
- try{await chat.session();const r=await chat.sb.rpc(call[0],call[1]);return r.error?{ok:false,error:message(r.error)}:{ok:true,data:r.data};}
+ try{await chat.session();let r=await chat.sb.rpc(call[0],call[1]);if(action==='late-service-preview'&&['PGRST202','42883'].includes(r?.error?.code)){r=await chat.sb.rpc('lat_late_preview',call[1]);}return r.error?{ok:false,error:message(r.error)}:{ok:true,data:r.data};}
  catch(e){return {ok:false,error:message(e)};}
 }
 module.exports={TYPES,args,message,request};

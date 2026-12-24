@@ -1096,7 +1096,7 @@ app.whenReady().then(() => {
     const who=pilotAccess.state.matricule;chatProfile();
     const result=await opWithin(()=>assignmentPortal.request(chat,action,payload),{ok:false,error:'Confirmation non obtenue. Consulte le portail avant de réessayer.'});
     if(!opStill(who))return {ok:false,error:'Accès pilote non confirmé.'};
-    if(!['portal','roster','roster-preview','roster-all','late-preview'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;} // no stale personal assignment/PDF after a mutation
+    if(!['portal','roster','roster-preview','roster-all','late-preview','late-service-preview'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;} // no stale personal assignment/PDF after a mutation
     return result;
   });
   handlePilot('auto-programme:request', async (_e, action, payload) => {

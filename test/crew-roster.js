@@ -31,3 +31,28 @@ const h=ui.lateResults(continued);assert.match(h,/Continuation de service depuis
 assert.match(ui.lateResults({...continued,rows:[],reason:'SERVICE_ESCALE',ready_at:'2026-12-24T17:30:00Z'}),/17:30Z/);
 assert.match(ui.lateResults({...continued,rows:[],reason:'ARRIVEE_NON_CONFIRMEE'}),/carnet du hangar/);
 assert.doesNotMatch(ui.lateResults({...continued,departure:'<svg>'}),/<svg>/);
+
+const first={date:'2026-12-24',flight:'LAT3116',departure:'LFPG',arrival:'EGLL',type:'A320',reg:'F-HLAT',dep_at:'2026-12-24T13:00:00Z',arr_at:'2026-12-24T14:15:00Z',occupied_until:'2026-12-24T15:00:00Z'};
+const second={date:first.date,flight:'LAT3117',departure:'EGLL',arrival:'LFPG',type:first.type,reg:first.reg,dep_at:'2026-12-24T15:46:00Z',arr_at:'2026-12-24T17:01:00Z',occupied_until:'2026-12-24T17:46:00Z',status:'forecast',escale_min:91};
+const night={status:'invitation',flight:'LAT3208',departure:'LFPG',arrival:'OMDB',reg:'F-ATRI',type:'A359',dep_at:'2026-12-24T20:30:00Z',arr_at:'2026-12-25T03:10:00Z',start:'2026-12-24T19:45:00Z',end:'2026-12-25T05:10:00Z',rest_until:'2026-12-25T17:40:00Z',conflict:true};
+const service={rows:[first],rotation_previews:[{first_index:0,legs:[second],slot_end:'2026-12-24T20:00:00Z'}],night_offer:night};
+assert.deepEqual(ui.projectedLegs(service,first,0),[second]);
+assert.match(ui.lateResults(service),/Service prévisionnel · 2 secteurs/);
+assert.match(ui.lateResults(service),/LAT3117/);
+assert.match(ui.lateResults(service),/Escale 91 min/);
+assert.match(ui.lateResults(service),/ni affectés ni réservés/);
+assert.match(ui.lateResults(service),/Es-tu disponible pour un service long-courrier de nuit/);
+assert.match(ui.lateResults(service),/25 03:10Z|12-25 03:10Z/);
+assert.match(ui.lateResults(service),/Créneau existant en conflit/);
+assert.equal((ui.lateResults(service).match(/data-roster="late-confirm"/g)||[]).length,1);
+assert.deepEqual(ui.projectedLegs({...service,rotation_previews:[{first_index:0,legs:[{...second,reg:'F-OTHER'}],slot_end:'2026-12-24T20:00:00Z'}]},first,0),[]);
+assert.deepEqual(ui.projectedLegs({...service,rotation_previews:[{first_index:0,legs:[second],slot_end:'2026-12-24T17:00:00Z'}]},first,0),[]);
+assert.equal(ui.nightOffer({...service,night_offer:{...night,type:'A320'}}),null);
+assert.equal(ui.nightOffer({...service,night_offer:{...night,end:'2026-12-26T05:10:00Z'}}),null);
+assert.deepEqual(api.args('late-service-preview',{departure:'LFPG',after:'2026-12-24T13:30:00Z'}),['lat_late_service_preview',{p_departure:'LFPG',p_after:'2026-12-24T13:30:00Z'}]);
+(async()=>{
+ const calls=[];const chat={session:async()=>{},sb:{rpc:async(name,p)=>{calls.push([name,p]);return name==='lat_late_service_preview'?{error:{code:'PGRST202'}}:{data:{rows:[first]}};}}};
+ const out=await api.request(chat,'late-service-preview',{departure:'LFPG',after:'2026-12-24T13:30:00Z'});
+ assert.deepEqual(out,{ok:true,data:{rows:[first]}});assert.deepEqual(calls.map(x=>x[0]),['lat_late_service_preview','lat_late_preview']);
+ console.log('PASS new read-only service preview, first-only confirm, projected legs and explicit night invitation fallback');
+})().catch(err=>{console.error(err);process.exitCode=1;});
