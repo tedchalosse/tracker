@@ -24,3 +24,32 @@ jobs:
           PGUSER: postgres
           PGDATABASE: mock_turnaround
         run: psql -v ON_ERROR_STOP=1 -f test/crew-roster-turnaround-postgres.sql
+  regression:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_regression
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester les scénarios antérieurs avec le nouveau moteur
+        env:
+          PGPASSWORD: postgres
+          PGHOST: localhost
+          PGUSER: postgres
+          PGDATABASE: mock_regression
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('test/crew-roster-postgres.sql')
+          prefix=chr(92)+'ir '
+          late=prefix+'../supabase/late-service-continuation-preview.sql'
+          s=p.read_text().replace(late+'\n','')
+          s=s.replace('delete from public.aircraft_state;',late+'\n'+prefix+'../supabase/crew-roster-variety-preview.sql\n'+'update public.lat_auto_settings set enabled=true,auto_assign_enabled=true;\n'+prefix+'../supabase/crew-roster-turnaround-activation.sql\ndelete from public.aircraft_state;',1)
+          Path('test/crew-roster-turnaround-regression-generated.sql').write_text(s)
+          PY
+          psql -v ON_ERROR_STOP=1 -f test/crew-roster-turnaround-regression-generated.sql

@@ -41,8 +41,9 @@ BEGIN
  THEN RAISE EXCEPTION 'LAT_ESCALE_NON_CONFIRMEE' USING ERRCODE='23514'; END IF;
  r:=public.lat_roster_row(new.departure_date,new.flight_number);
  pr:=public.lat_roster_row(prev.departure_date,prev.flight_number);
- IF r IS NULL OR pr IS NULL OR r->>'reg'<>new.reg OR pr->>'reg'<>new.reg
-   OR r->>'pilot'<>pr->>'pilot' OR (r->>'leg')::int<>(pr->>'leg')::int+1
+ IF r IS NULL OR pr IS NULL OR r->>'reg' IS DISTINCT FROM new.reg OR pr->>'reg' IS DISTINCT FROM new.reg
+   OR r->>'pilot' IS NULL OR pr->>'pilot' IS NULL OR r->>'pilot' IS DISTINCT FROM pr->>'pilot'
+   OR r->>'leg' IS NULL OR pr->>'leg' IS NULL OR (r->>'leg')::int IS DISTINCT FROM (pr->>'leg')::int+1
  THEN RAISE EXCEPTION 'LAT_CONTINUATION_ROSTER_NON_CONFIRMEE' USING ERRCODE='23514'; END IF;
  RETURN new;
 END $$;
@@ -271,6 +272,11 @@ begin
  elsif new.occupied_from>new.dep_at-interval '45 minutes' then
    raise exception 'PREPARATION_INITIALE_INCOMPLETE' using errcode='23514';
  end if;
+ if new.occupied_from>new.dep_at-interval '45 minutes' and not exists(
+   select 1 from public.lat_assignments prev join public.aircraft_state s on s.reg=prev.reg
+   where prev.reg=new.reg and prev.pilot_id=new.pilot_id and prev.availability_id=new.availability_id
+     and public.lat_roster_completed_predecessor(prev,s,new.departure_date,new.flight_number)
+ ) then raise exception 'LAT_CONTINUATION_REELLE_NON_CONFIRMEE' using errcode='23514';end if;
  return new;
 end $$;
 drop trigger if exists lat_auto_assignment_guard on public.lat_assignments;

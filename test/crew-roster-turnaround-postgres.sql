@@ -26,8 +26,9 @@ update public.tracker_pilots set state='active';
 \ir ../supabase/late-dispatch-preview.sql
 \ir ../supabase/late-service-continuation-preview.sql
 \ir ../supabase/crew-roster-variety-preview.sql
-\ir ../supabase/crew-roster-turnaround-preview.sql
-\ir ../supabase/crew-roster-turnaround-preview.sql
+update public.lat_auto_settings set enabled=true,auto_assign_enabled=true;
+\ir ../supabase/crew-roster-turnaround-activation.sql
+\ir ../supabase/crew-roster-turnaround-activation.sql
 delete from public.aircraft_state;
 insert into public.aircraft_state(reg,type,location,condition,updated_at) values
  ('F-TURN','A320','LFPG',99,now());
