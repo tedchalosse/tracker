@@ -1,0 +1,29 @@
+name: Vérifier accueil réorganisé Test.28
+on:
+  push:
+    branches: ['preview-home-layout-test28']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-home-layout-test28'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - run: npm test
+      - name: Vérifier accueil, carte et mises à jour dans Electron
+        run: npx --no-install electron test/home-assignment-electron.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Tracker-Accueil-Test28-Fixture
+          path: ui-validation/home-assignment/*.png
+          retention-days: 7
+          if-no-files-found: warn

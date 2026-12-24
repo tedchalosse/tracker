@@ -84,6 +84,7 @@
           <button type="button" class="home-shortcut" data-gotab="hgc"><svg class="ic" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 21V9l9-5 9 5v12M7 21v-7h10v7M7 17h10"/></svg><span><b>Hangar</b><small>Consulter la flotte</small></span><span aria-hidden="true">›</span></button>
           <button type="button" class="home-shortcut" data-gotab="operations"><svg class="ic" aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M10 9v12M14 13h3M14 17h3M6 13h1M6 17h1"/></svg><span><b>Centre des opérations</b><small>Voir la situation compagnie</small></span><span aria-hidden="true">›</span></button>
         </div>
+        <div class="home-grid home-primary">
         <div class="home-daily">
           <section class="card home-activity" aria-label="Activité de la compagnie">
             <div class="row between wrap"><div class="home-eyebrow">ACTIVITÉ DU JOUR</div><button type="button" class="tag home-refresh" id="homeSummaryRefresh">Actualiser</button></div>
@@ -93,16 +94,7 @@
               <div><span>Avions disponibles</span><strong id="homeAvailable">—</strong><small id="homeAvailableNote">Selon hangar et réservations</small></div>
             </div>
           </section>
-          <section class="card home-headline" id="homeHeadline" aria-labelledby="homeHeadlineTitle"><div class="home-eyebrow">À LA UNE</div><h2 id="homeHeadlineTitle">Nouveautés du Tracker</h2><p id="homeHeadlineText" class="muted small">Informations de version en cours de chargement.</p><button type="button" class="linkbtn" data-gotab="maj">Voir les mises à jour ›</button></section>
         </div>
-        <div class="home-grid">
-          <section class="card home-welcome" aria-labelledby="infoTitle">
-            <div class="home-eyebrow">MESSAGE DE LA DIRECTION</div>
-            <h2 id="infoTitle">Bienvenue à bord</h2>
-            <p id="infoText" aria-live="polite"></p>
-            <p class="home-author" id="infoAuthor"></p>
-            <p class="home-source" id="homeInfoSource"></p>
-          </section>
           <section class="card home-feature" id="dayFlight" aria-label="Prochain vol affecté" aria-live="polite"><div class="home-eyebrow">PROCHAIN VOL · AUJOURD’HUI UTC</div><h2>Vérification des affectations…</h2><p class="muted">Lecture personnelle du programme officiel.</p></section>
         </div>
         <div class="home-bottom-grid">
@@ -121,6 +113,15 @@
           <p class="muted small home-map-privacy home-map-privacy-short" id="livePrivacyShort">Présences volontaires uniquement.</p>
         </div>
 
+        </div>
+        <div class="home-grid home-secondary">
+          <section class="card home-welcome" aria-labelledby="infoTitle">
+            <div class="home-eyebrow">MESSAGE DE LA DIRECTION</div>
+            <h2 id="infoTitle">Bienvenue à bord</h2>
+            <p id="infoText" aria-live="polite"></p>
+            <p class="home-author" id="infoAuthor"></p>
+            <p class="home-source" id="homeInfoSource"></p>
+          </section>
           <div class="home-notices" id="homeNotices">
             <section class="card home-events" id="homeEventsPanel" aria-labelledby="homeEventsTitle"><div class="home-eyebrow">VIE DE LA COMPAGNIE</div><h2 id="homeEventsTitle">Bonus et événements</h2><div id="infoEvents"></div></section>
             <section class="card home-alerts" id="homeAlertsPanel" aria-labelledby="homeAlertsTitle"><div class="home-eyebrow">À SURVEILLER</div><h2 id="homeAlertsTitle">Alertes</h2><div id="infoAlerts"></div></section>

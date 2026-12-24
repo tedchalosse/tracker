@@ -24,7 +24,7 @@ function showTab(name) {
   if (name === 'vol') { refreshRotation(); renderDayNext(true); if (S.layers) renderMap(null); }
   if (name === 'livrees') loadLiveries(false);
   if (name === 'infos' || name === 'ligne') loadLive();
-  if (name === 'infos') { renderHomeActivity(); refreshHomeActivity(false); renderHomeHeadline(); refreshHomeFlight(true); }
+  if (name === 'infos') { renderHomeActivity(); refreshHomeActivity(false); refreshHomeFlight(true); }
   else clearHomeFlight();
   if (name === 'planning') planningTask=loadPlanning(false,true);
   else {window.AssignmentsUI?.deactivate();window.AutoProgrammeUI?.deactivate();window.CrewRosterUI?.deactivate();const d=$('serviceDirection');if(d)d.open=false;const v=$('serviceAvailability');if(v)v.open=false;}
@@ -1688,7 +1688,6 @@ function renderUpdate() {
   $('updDot').hidden = u.state !== 'ready';
   $('updBanner').hidden = u.state !== 'ready';
   $('updBannerText').textContent = 'La version ' + (u.version || '') + ' du tracker est prête.' + (S.flight ? ' Installe-la après ton vol.' : '');
-  renderHomeHeadline();
 }
 afv.on('update:status', (u) => { const was = UPD && UPD.state; UPD = u; renderUpdate(); if (u.state === 'blocked' && was !== 'blocked') updFailPopup(); else updPopup(); });
 // Mise à jour bloquée (Windows Smart App Control, antivirus…) : explication et téléchargement à la main.
@@ -1736,7 +1735,6 @@ $('btnBannerInstall').addEventListener('click', () => {
 function confirmInstall() { return window.confirm('Un vol est en cours. Installer maintenant arrête le suivi. Continuer ?'); }
 async function renderChangelog() {
   const cl = await afv.getChangelog();
-  S.homeChanges=Array.isArray(cl)?cl:[];renderHomeHeadline();
   $('changelog').innerHTML = cl.map((v) => '<div class="chg"><h4>Version ' + esc(v.version) + ' <span class="muted small">· ' + esc(new Date(v.date).toLocaleDateString('fr-FR')) + '</span></h4>' + changeList(v) + '</div>').join('');
   return cl;
 }
@@ -1917,19 +1915,6 @@ async function refreshHomeActivity(force=false){
   if(!tasks.length){renderHomeActivity();return;}
   S.homeActivityBusy=true;$('homeSummaryRefresh').disabled=true;
   try{await Promise.allSettled(tasks);}finally{S.homeActivityBusy=false;$('homeSummaryRefresh').disabled=false;renderHomeActivity();}
-}
-function renderHomeHeadline(){
-  if(!$('tab-infos')?.classList.contains('on'))return;
-  const version=$('ver').textContent.trim(),u=UPD;
-  if(u?.version&&['ready','downloading','blocked'].includes(u.state)){
-    $('homeHeadlineTitle').textContent=u.state==='ready'?'Mise à jour prête':u.state==='downloading'?'Mise à jour en téléchargement':'Mise à jour bloquée';
-    $('homeHeadlineText').textContent='Version '+u.version+(u.state==='downloading'&&Number.isFinite(u.percent)?' · '+u.percent+' %':'')+'. Consulte la rubrique Mises à jour.';
-    return;
-  }
-  const change=(Array.isArray(S.homeChanges)?S.homeChanges:[]).find(x=>x.version===version);
-  const note=change?.added?.find(x=>typeof x==='string'&&x.trim())||change?.fixed?.find(x=>typeof x==='string'&&x.trim());
-  $('homeHeadlineTitle').textContent=change?'Version '+version:'Nouveautés du Tracker';
-  $('homeHeadlineText').textContent=note||'Détail des nouveautés non disponible.';
 }
 $('homeSummaryRefresh').addEventListener('click',()=>{refreshHomeActivity(true);refreshHomeFlight(true);});
 setInterval(()=>{renderHomeActivity();renderLiveStatus();if($('tab-infos')?.classList.contains('on')){renderHomeFlight();refreshHomeFlight(false);}},30000);
