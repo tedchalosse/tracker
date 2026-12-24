@@ -2,10 +2,14 @@ begin;
 do $$ begin
  if to_regprocedure('public.lat_catalogue_operates(public.company_flights,date)') is null
  or to_regprocedure('public.lat_late_preview(text,timestamptz)') is null
- or to_regprocedure('public.lat_late_service_idle(public.aircraft_state,public.lat_assignments)') is null then
+ or to_regprocedure('public.lat_late_service_idle(public.aircraft_state,public.lat_assignments)') is null
+ or to_regprocedure('public.lat_late_service_position(public.lat_assignments,public.aircraft_state)') is null
+ or to_regprocedure('public.lat_late_confirm(text,timestamptz,jsonb)') is null
+ or to_regprocedure('public.lat_late_aircraft_idle(public.aircraft_state)') is null
+ or to_regprocedure('public.lat_roster_calendar(jsonb)') is null then
   raise exception 'LAT_PROGRAMME_SAISONNIER_ET_CONTINUATION_REQUIS';
  end if;
-end $;
+end $$;
 -- Read-only activation. Fail fast rather than racing active Tracker writes.
 -- Fingerprint every existing public data table, including LAT archive/provenance
 -- and all pilot/availability/aircraft/catalogue/assignment/history tables.
