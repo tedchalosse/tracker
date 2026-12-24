@@ -41,7 +41,9 @@ insert into public.company_flights(number,dep_airport,arr_airport,dep_utc,block_
  ('LAT104','LFMN','LFPG','11:00',80,'A320',true,array[1,2,3,4,5,6,7]::smallint[]),
  ('LAT105','LFPG','LFBO','09:00',90,'A320',false,array[1,2,3,4,5,6,7]::smallint[]),
  ('LAT106','LFPG','LFBO','09:00',90,'A320',true,array[extract(isodow from (now() at time zone 'UTC')::date)::smallint]),
- ('LAT107','LFPG','LFBO','07:30',80,'B738',true,array[1,2,3,4,5,6,7]::smallint[]);
+ ('LAT107','LFPG','LFBO','07:30',80,'B738',true,array[1,2,3,4,5,6,7]::smallint[]),
+ ('LAT108','LFBD','LFPG','15:00',60,'A320',true,array[1,2,3,4,5,6,7]::smallint[]),
+ ('LAT0108','LFBD','LFPG','16:00',60,'A320',true,array[1,2,3,4,5,6,7]::smallint[]);
 select set_config('fixture.day',((now() at time zone 'UTC')::date+1)::text,false);
 
 set role authenticated;
@@ -87,6 +89,7 @@ do $$declare p jsonb:=current_setting('fixture.preview')::jsonb; n int;begin
  if exists(select 1 from jsonb_array_elements(p->'rows') x where x->>'flight' in ('LAT105','LAT106')) then raise exception 'inactive/wrong weekday included';end if;
  if not exists(select 1 from jsonb_array_elements(p->'rows') x where x->>'flight'='LAT104' and x->>'status'='unassigned') then raise exception 'predicted origin used';end if;
  if not exists(select 1 from jsonb_array_elements(p->'rows') x where x->>'flight'='LAT107' and x->>'reason'='PILOTE_NON_CONFIRME') then raise exception 'no opt-in accepted';end if;
+ if (select count(*) from jsonb_array_elements(p->'rows') x where x->>'flight' in ('LAT108','LAT0108') and x->>'reason'='PROGRAMME_AMBIGU')<>2 then raise exception 'ambiguous call sign not excluded';end if;
 end$$;
 reset role;
 do $$begin if exists(select 1 from public.lat_assignments) then raise exception 'preview wrote assignment';end if;end$$;
@@ -123,6 +126,12 @@ do $$declare a public.lat_assignments;begin
  values('LAT998',a.departure_date,a.departure,a.arrival,a.aircraft_type,a.dep_at,a.arr_at,a.occupied_from,a.occupied_until,
  'F-OTHER',a.pilot_id,a.availability_id,a.state_at,a.programme_at,a.qualification_at,a.assigned_by);
  raise exception 'pilot overlap accepted';exception when exclusion_violation then null;end;
+ -- A lexical alias of the same flight/key cannot be assigned twice even at different times.
+ begin insert into public.lat_assignments(flight_number,departure_date,departure,arrival,aircraft_type,dep_at,arr_at,occupied_from,occupied_until,
+ reg,pilot_id,availability_id,state_at,programme_at,qualification_at,assigned_by)
+ values('LAT0101',a.departure_date,a.departure,a.arrival,a.aircraft_type,a.dep_at+interval '8 hours',a.arr_at+interval '8 hours',a.occupied_from+interval '8 hours',a.occupied_until+interval '8 hours',
+ 'F-OTHER','00000000-0000-0000-0000-000000000006',a.availability_id,a.state_at,a.programme_at,a.qualification_at,a.assigned_by);
+ raise exception 'ambiguous lexical alias accepted';exception when unique_violation then null;end;
  -- Historical booking RPC uses the same table, regardless of client version.
  begin insert into public.aircraft_bookings(reg,user_id,pseudo,taken_at,until,kind)
  values(a.reg,'00000000-0000-0000-0000-000000000006','Other',a.occupied_from,a.occupied_until,'vol');

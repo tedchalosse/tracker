@@ -53,6 +53,9 @@ create table if not exists public.lat_assignments (
   exclude using gist (reg with =, tstzrange(occupied_from,occupied_until,'[)') with &&) where (state='planned'),
   exclude using gist (pilot_id with =, tstzrange(occupied_from,occupied_until,'[)') with &&) where (state='planned')
 );
+-- Les indicatifs LAT0101/LAT101 sont ambigus, pas deux vols à inventer.
+create unique index if not exists lat_assign_occurrence_normalized_active
+ on public.lat_assignments ((regexp_replace(flight_number,'^LAT0+','LAT')),departure_date) where state='planned';
 alter table public.lat_assign_availability enable row level security;
 alter table public.lat_assign_qualifications enable row level security;
 alter table public.lat_assignments enable row level security;
@@ -124,6 +127,9 @@ language sql stable security definer set search_path='' as $$
   or not exists(select 1 from public.lat_assign_qualifications q where q.pilot_id=a.pilot_id and q.aircraft_type=a.aircraft_type and q.active)
   or not exists(select 1 from public.company_flights f where f.number=a.flight_number and f.active and f.updated_at=a.programme_at
      and extract(isodow from a.departure_date)::smallint=any(f.days))
+  or exists(select 1 from public.company_flights f2 where f2.active and f2.number<>a.flight_number
+    and extract(isodow from a.departure_date)::smallint=any(f2.days)
+    and regexp_replace(f2.number,'^LAT0+','LAT')=regexp_replace(a.flight_number,'^LAT0+','LAT'))
   or not exists(select 1 from public.aircraft_state s where s.reg=a.reg and s.active and s.type=a.aircraft_type
     and s.location=a.departure and s.condition>=60 and s.pending_maint=0 and not s.pending_hard and s.since_check>=0
     and s.since_check+ceil(extract(epoch from (a.arr_at-a.dep_at))/60)::integer <9000
@@ -184,6 +190,10 @@ begin
   if found then
     v_row:=v_row||jsonb_build_object('status','planned','reg',old_plan.reg,'pilot',public.lat_assign_matricule(old_plan.pilot_id),'review',public.lat_assign_review(old_plan),
       'planned_dep_at',old_plan.dep_at,'planned_arr_at',old_plan.arr_at,'planned_departure',old_plan.departure,'planned_arrival',old_plan.arrival);
+  elsif exists(select 1 from public.company_flights f2 where f2.active and f2.number<>f.number
+     and extract(isodow from p_day)::smallint=any(f2.days)
+     and regexp_replace(f2.number,'^LAT0+','LAT')=regexp_replace(f.number,'^LAT0+','LAT')) then
+    v_row:=v_row||jsonb_build_object('status','unassigned','reason','PROGRAMME_AMBIGU');
   elsif v_begin<=now() then
     v_row:=v_row||jsonb_build_object('status','unassigned','reason','CRENEAU_DEJA_COMMENCE');
   else

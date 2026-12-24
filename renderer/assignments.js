@@ -24,7 +24,7 @@
  function preview(p){
   if(!p||!Array.isArray(p.rows))return '';
   const count=p.rows.filter(x=>x.status==='candidate').length;
-  const why={CRENEAU_DEJA_COMMENCE:'Créneau de préparation commencé',AVION_NON_CONFIRME:'Aucun avion admissible à la position et à l’état confirmés',PILOTE_NON_CONFIRME:'Aucun pilote qualifié et volontaire confirmé'};
+  const why={PROGRAMME_AMBIGU:'Numéro de vol ambigu dans le programme, à vérifier par la Direction',CRENEAU_DEJA_COMMENCE:'Créneau de préparation commencé',AVION_NON_CONFIRME:'Aucun avion admissible à la position et à l’état confirmés',PILOTE_NON_CONFIRME:'Aucun pilote qualifié et volontaire confirmé'};
   return '<h3>Aperçu du '+esc(p.date)+' · '+count+' affectation(s) à confirmer</h3>'+
    table(['Vol programmé','Trajet','Départ / arrivée UTC','Modèle','Avion / pilote','État'],p.rows.map(x=>[esc(x.flight),esc(x.departure)+' → '+esc(x.arrival),esc(stamp(x.dep_at)+' → '+stamp(x.arr_at)),esc(x.type),esc((x.reg||'—')+' · '+(x.pilot||'—')),esc(x.status==='candidate'?'À confirmer':x.status==='planned'?(x.review?'Planifiée · à revoir':'Déjà planifiée'):why[x.reason]||'Non affecté')]))+
    (count?btn('commit','Confirmer '+count+' affectation(s) planifiée(s)'):'<p class="muted small">Aucune affectation admissible.</p>')+'<p class="muted small">La confirmation recalcule et vérifie atomiquement le programme, les créneaux, la flotte et les réservations. Aucun avion n’est réservé automatiquement.</p>';

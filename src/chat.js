@@ -31,6 +31,7 @@ const friendly = (e) => {
 
 const friendlyFleet = (e) => {
   const m = String((e && (e.message || e.error_description || e.msg)) || e || '');
+  if (/AFFECTATION_PLANIFIEE_CONFLIT/.test(m)) return 'Une affectation planifiée incompatible chevauche cette réservation. Consulte la Direction.';
   if (/AVION_PRIS/.test(m)) return 'Trop tard : un autre pilote vient de prendre cet avion.';
   if (/AVION_CLOUE/.test(m)) return 'Cet avion est cloué au sol (état sous 60 %) : il attend sa remise en état.';
   if (/AVION_RETIRE/.test(m)) return 'Cet avion a été retiré de la flotte par la direction.';
