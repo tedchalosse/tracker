@@ -30,6 +30,11 @@ app.whenReady().then(async()=>{
    id('homeDirectionRead').click();if(!id('homeNewsDialog').open||id('homeNewsMessageText').textContent!==id('infoText').textContent||!id('homeEventsPanel').closest('dialog'))throw Error('Full direction message/notices unavailable');id('homeNewsClose').click();
    id('homeNoticeOpen').click();if(!id('homeNewsDialog').open)throw Error('Bonus and alerts unavailable');id('homeNewsClose').click();
    const picture=q('.home-hero-image img');await picture.decode();if(!picture.src.endsWith('identity-panorama-777.webp')||picture.naturalWidth!==2172)throw Error('Panoramic hero missing');
+   if(!getComputedStyle(q('#tab-infos .home-body')).backgroundImage.includes('identity-tour-controle.webp'))throw Error('Control tower background missing');
+   const tower=new Image();tower.src='assets/identity-tour-controle.webp';await tower.decode();if(tower.naturalWidth!==1672||tower.naturalHeight!==941)throw Error('Incorrect tower artwork');
+   for(const surface of [id('infoTitle').closest('section'),q('.home-shortcut'),activity,map,box]){if(!getComputedStyle(surface).backgroundColor.startsWith('rgba(11, 31, 53, 0.72)'))throw Error('Approved translucent panel missing '+surface.className+': '+getComputedStyle(surface).backgroundColor);}
+   if(getComputedStyle(id('liveMap')).backgroundColor!=='rgb(16, 43, 60)')throw Error('Map background must remain opaque');
+
 
    if(!id('liveMapToggle')||!id('liveMap')||!id('homeMapOptions'))throw Error('Live map controls lost');
    const toggle=id('liveMapToggle'),svg=id('liveMap');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const vb=svg.getAttribute('viewBox');id('homeZoomIn').click();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));if(svg.getAttribute('viewBox')===vb)throw Error('Zoom in did not change map');id('homeMapCenter').click();q('#homeMapOptions summary').click();if(!id('homeMapOptions').open)throw Error('Map layers unavailable');q('#homeMapOptions summary').click();toggle.click();if(toggle.getAttribute('aria-expanded')!=='true'||!map.classList.contains('map-expanded'))throw Error('Map expand broke');toggle.click();if(toggle.getAttribute('aria-expanded')!=='false'||map.classList.contains('map-expanded'))throw Error('Map collapse broke');

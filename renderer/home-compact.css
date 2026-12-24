@@ -149,3 +149,28 @@
  .lat-identity #tab-infos .identity-direction .home-welcome{align-items:center;gap:6px;padding:8px 10px}
  .lat-identity #tab-infos #homeDirectionRead{font-size:10px;padding:4px 6px}
 }
+
+/* Fond tour de contrôle choisi par Ted. Illustration locale, pas de requête
+   réseau ni de traitement vidéo. Les panneaux translucides sont limités à
+   l'Accueil ; carte, fenêtres de lecture et autres rubriques restent opaques. */
+.lat-identity #tab-infos .home-body{
+ background-color:#08182e;
+ background-image:linear-gradient(180deg,rgba(6,17,32,.16),rgba(6,17,32,.2)),url(assets/identity-tour-controle.webp);
+ background-size:cover;
+ background-position:center bottom;
+ background-repeat:no-repeat;
+}
+.lat-identity #tab-infos .identity-direction .home-welcome,
+.lat-identity #tab-infos .home-shortcut,
+.lat-identity #tab-infos .home-daily>.home-activity,
+.lat-identity #tab-infos #liveCard:not(.map-expanded),
+.lat-identity #tab-infos .home-secondary #dayFlight{
+ background:rgba(11,31,53,.72);
+ border-color:rgba(130,167,197,.64);
+}
+.lat-identity #tab-infos .identity-direction .home-welcome,
+.lat-identity #tab-infos .home-secondary #dayFlight{border-left-color:#e92849}
+.lat-identity #tab-infos .home-shortcut:hover{background:rgba(26,59,99,.9);border-color:#a9d0ff}
+.lat-identity #tab-infos .home-kpis>div{background:rgba(7,22,40,.60);border-color:rgba(130,167,197,.45)}
+.lat-identity #tab-infos #liveCard.map-expanded,.lat-identity #tab-infos .home-news-dialog{background:#102747}
+.lat-identity #tab-infos #liveCard #liveMap{background:#102b3c}
