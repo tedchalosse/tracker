@@ -22,7 +22,7 @@ begin
  for x in select value from jsonb_array_elements(p_slots) loop
   if jsonb_typeof(x)<>'object' or coalesce(x->>'start','') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$' or coalesce(x->>'end','') !~ '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$' then raise exception 'CALENDRIER_INVALIDE' using errcode='22023';end if;
   st:=(x->>'start')::timestamptz;en:=(x->>'end')::timestamptz;dep:=x->>'departure';
-  if st<now() or en<=st or en>st+interval '14 hours' or en>now()+interval '14 days' or dep is null or dep!~'^[A-Z0-9]{4}$' then raise exception 'CALENDRIER_INVALIDE' using errcode='22023';end if;
+  if st<now() or en<=st or en>st+interval '16 hours' or en>now()+interval '14 days' or dep is null or dep!~'^[A-Z0-9]{4}$' then raise exception 'CALENDRIER_INVALIDE' using errcode='22023';end if;
   -- Exact duplicate is harmless; conflicting overlap rolls the whole calendar back.
   select v.id into existing_id from public.lat_assign_availability v where v.pilot_id=auth.uid() and v.active and v.starts_at=st and v.ends_at=en and v.departure=dep;
   if not found then perform public.lat_assign_available(st,en,dep);n:=n+1;end if;
@@ -33,7 +33,8 @@ end $$;
 -- Forecast only: future official occurrences remain immutable. The projection
 -- uses published catalogue times, accepted route/model rules, recorded fleet and
 -- volunteers. No position or booking is written. Each daily duty is capped at
--- 12h (45min prep, 30min debrief), 8h block, 4 legs, and 12h rest; simulation limits.
+-- 12h (45min prep, 30min debrief), 8h block, 4 legs and 12h rest;
+-- one A359/B77W long sector may reach 12h block /14h duty, then 14h rest. Simulation limits.
 create or replace function public.lat_roster_preview(p_first date,p_last date) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 declare today date:=(now() at time zone 'UTC')::date; d date; cfg public.lat_auto_settings;
@@ -84,9 +85,9 @@ begin
        and (pilots->(v.pilot_id::text)->>'ready')::timestamptz<=prep and (pilots->(v.pilot_id::text)->>'legs')::int<4
        and (pilots->(v.pilot_id::text)->>'block')::int+(case when r.aircraft_type=f.aircraft_type then f.block_min else r.block_min end)<=480
        and dep+make_interval(mins=>(case when r.aircraft_type=f.aircraft_type then f.block_min else r.block_min end)+30)<=(pilots->(v.pilot_id::text)->>'duty_start')::timestamptz+interval '12 hours'
-      else pilots->(v.pilot_id::text)->>'loc'=f.dep_airport and v.departure=f.dep_airport and (pilots->(v.pilot_id::text)->>'released')::timestamptz+interval '12 hours'<=prep end
+      else pilots->(v.pilot_id::text)->>'loc'=f.dep_airport and v.departure=f.dep_airport and (pilots->(v.pilot_id::text)->>'released')::timestamptz+make_interval(hours=>case when (pilots->(v.pilot_id::text)->>'block')::int>480 then 14 else 12 end)<=prep end
     else v.departure=f.dep_airport end)
-    and (case when r.aircraft_type=f.aircraft_type then f.block_min else r.block_min end)<=480
+    and (case when r.aircraft_type=f.aircraft_type then f.block_min else r.block_min end)<=case when r.aircraft_type in ('A359','B77W') then 720 else 480 end
    order by (pilots->(v.pilot_id::text)->>'date'=d::text) desc nulls last,(r.aircraft_type=f.aircraft_type) desc,s.key,v.starts_at,v.id limit 1;
    if not found then continue;end if;
    block:=ac.minutes;arr:=dep+make_interval(mins=>block);turn:=greatest(cfg.min_turn,ac.turn,30+10*ceil(block/60.0)::int,case when ac.st->>'type' in ('A359','B77W') then 120 else 45 end);finish:=arr+make_interval(mins=>turn);release_at:=arr+interval '30 minutes';

@@ -10,7 +10,7 @@ function args(action,p={}){
  case 'portal':return ['lat_assign_portal',{}];
  case 'roster':return ['lat_roster_read',{}];
  case 'calendar':{
-   if(!Array.isArray(p.slots)||p.slots.length<1||p.slots.length>14||p.slots.some(s=>!instant(s?.start)||!instant(s?.end)||Date.parse(s.end)<=Date.parse(s.start)||Date.parse(s.end)-Date.parse(s.start)>14*3600000||!matches(s.departure,/^[A-Z0-9]{4}$/)))return null;
+   if(!Array.isArray(p.slots)||p.slots.length<1||p.slots.length>14||p.slots.some(s=>!instant(s?.start)||!instant(s?.end)||Date.parse(s.end)<=Date.parse(s.start)||Date.parse(s.end)-Date.parse(s.start)>16*3600000||!matches(s.departure,/^[A-Z0-9]{4}$/)))return null;
    return ['lat_roster_calendar',{p_slots:p.slots.map(({start,end,departure})=>({start,end,departure}))}];
  }
  case 'roster-preview':return day(p.first)&&day(p.last)&&p.last>=p.first&&Date.parse(p.last)-Date.parse(p.first)<=13*86400000?['lat_roster_preview',{p_first:p.first,p_last:p.last}]:null;

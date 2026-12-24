@@ -61,3 +61,19 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001'
 do $$declare p jsonb:=public.lat_auto_preview(current_setting('fixture.day')::date);begin if (p->>'selected_count')::int<>2 then raise exception 'Official preview did not respect published roster: %',p;end if;end$$;
 reset role;
 select 'PASS crew calendar, atomic conflicts, two rotations, rest day, pilot scoping, actual readiness and zero booking mutation' as result;
+
+-- Overnight single long-haul leg with a declared window ending the next day.
+insert into public.aircraft_state(reg,type,location,condition,updated_at) values ('F-LONG','B77W','LFPG',95,now());
+insert into public.company_flights(number,dep_airport,arr_airport,dep_utc,block_min,aircraft_type,days) values('LAT990','LFPG','KJFK','23:30',540,'B77W',array[1,2,3,4,5,6,7]::smallint[]);
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+select public.lat_assign_qualify('LAT003','B77W',true);
+select public.lat_auto_set_rule('LFPG','KJFK','B77W',null,120,true);
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',false);
+select public.lat_roster_calendar(jsonb_build_array(jsonb_build_object('start',current_setting('fixture.day')||'T22:00:00Z','end',(current_setting('fixture.day')::date+1)::text||'T12:00:00Z','departure','LFPG')));
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+do $$declare p jsonb:=public.lat_roster_preview(current_setting('fixture.day')::date,current_setting('fixture.day')::date+2);begin
+ if not exists(select 1 from jsonb_array_elements(p->'rows') x where x->>'flight'='LAT990' and x->>'pilot'='LAT003' and x->>'reg'='F-LONG' and ((x->>'arr_at')::timestamptz at time zone 'UTC')::date=current_setting('fixture.day')::date+1) then raise exception 'Long-haul overnight missing: %',p;end if;
+end$$;
+reset role;
+select 'PASS qualified long-haul overnight sector and next-day arrival' as result;
