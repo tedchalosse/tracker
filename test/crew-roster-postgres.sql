@@ -86,6 +86,8 @@ end$$;
 reset role;
 select 'PASS qualified long-haul overnight sector and next-day arrival' as result;
 
+\ir ../supabase/late-service-continuation-preview.sql
+\ir ../supabase/late-service-continuation-preview.sql
 -- Supplemental departure fixture, never connected to production.
 
 insert into public.aircraft_state(reg,type,location,condition,updated_at) values
@@ -134,3 +136,70 @@ end $$;
 reset role;
 do $$begin if (select location from public.aircraft_state where reg='F-STALE')<>'EHAM' or (select count(*) from public.lat_parked_confirmations where reg='F-STALE')<>1 then raise exception 'parking attestation audit';end if;end $$;
 select 'PASS return-first, Direction published roster, supplementary explicit day-of assignment, no booking, same-location attestation' as result;
+
+-- Test.26: one voluntary service from LFBO. Actual first landing at LFRS
+-- five minutes before its scheduled arrival; a state timestamp alone is
+-- deliberately insufficient. Exact pilot/flight/airport journal proof required.
+select ((now() at time zone 'UTC')::time between time '04:00' and time '22:30') as run_continuation \gset
+\if :run_continuation
+insert into public.aircraft_state(reg,type,location,condition,updated_at) values
+ ('F-SVC','A320','LFRS',95,date_trunc('minute',now()-interval '70 minutes')),
+ ('F-OTHER','A320','LFRS',95,now());
+insert into public.company_flights(number,dep_airport,arr_airport,dep_utc,block_min,aircraft_type,days) values
+ ('LAT980','LFBO','LFRS','00:01',60,'A320',array[1,2,3,4,5,6,7]::smallint[]),
+ ('LAT981','LFRS','LFBO','00:01',60,'A320',array[1,2,3,4,5,6,7]::smallint[]),
+ ('LAT982','LFRS','LFBD',to_char((now()+interval '60 minutes') AT TIME ZONE 'UTC','HH24:MI'),60,'A320',array[1,2,3,4,5,6,7]::smallint[]);
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+select public.lat_auto_set_rule('LFBO','LFRS','A320',null,45,true);
+select public.lat_auto_set_rule('LFRS','LFBO','A320',null,45,true);
+select public.lat_auto_set_rule('LFRS','LFBD','A320',null,45,true);
+reset role;
+insert into public.lat_assign_availability(pilot_id,departure,starts_at,ends_at,active)
+ values('00000000-0000-0000-0000-000000000001','LFBO',now()-interval '4 hours',now()+interval '5 hours',true);
+select set_config('fixture.svc.slot',(select id::text from public.lat_assign_availability where pilot_id='00000000-0000-0000-0000-000000000001' and departure='LFBO'),false);
+select set_config('fixture.svc.dep',date_trunc('minute',now()-interval '125 minutes')::text,false);
+insert into public.lat_auto_occurrences(departure_date,flight_number,departure,arrival,dep_at,arr_at,occupied_from,occupied_until,aircraft_type,source_type,source_at,rule_at,reg,initial_location,initial_state_at,block_min,turn_min,rotation_order)
+ select (now() at time zone 'UTC')::date,f.number,f.dep_airport,f.arr_airport,t.dep,t.dep+interval '60 minutes',t.dep-interval '45 minutes',t.dep+interval '105 minutes',f.aircraft_type,f.aircraft_type,f.updated_at,r.updated_at,'F-SVC','LFBO',t.dep-interval '1 hour',60,45,1
+ from public.company_flights f join public.lat_auto_route_rules r on r.departure=f.dep_airport and r.arrival=f.arr_airport and r.aircraft_type=f.aircraft_type cross join lateral (select current_setting('fixture.svc.dep')::timestamptz as dep)t where f.number='LAT980';
+insert into public.lat_assignments(flight_number,departure_date,departure,arrival,aircraft_type,dep_at,arr_at,occupied_from,occupied_until,reg,pilot_id,availability_id,state_at,programme_at,qualification_at,state,assigned_by)
+ select o.flight_number,o.departure_date,o.departure,o.arrival,o.aircraft_type,o.dep_at,o.arr_at,o.occupied_from,o.occupied_until,o.reg,q.pilot_id,current_setting('fixture.svc.slot')::bigint,o.initial_state_at,d.generated_at,q.validated_at,'planned',q.pilot_id
+ from public.lat_auto_occurrences o join public.lat_auto_days d using(departure_date) join public.lat_assign_qualifications q on q.pilot_id='00000000-0000-0000-0000-000000000001' and q.aircraft_type=o.aircraft_type where o.flight_number='LAT980';
+update public.lat_auto_days set selected_count=selected_count+1,source_count=greatest(source_count,selected_count+1) where departure_date=(now() at time zone 'UTC')::date;
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+do $$begin
+ if public.lat_late_preview('LFBO',date_trunc('minute',now()+interval '60 minutes'))->>'reason'<>'ARRIVEE_NON_CONFIRMEE' then raise exception 'Position timestamp accepted as actual flight';end if;
+end $$;
+reset role;
+insert into public.aircraft_log(reg,kind,at,user_id,callsign,dep,arr,minutes) values ('F-SVC','vol',date_trunc('minute',now()-interval '70 minutes'),'00000000-0000-0000-0000-000000000002','LAT980','LFBO','LFRS',55);
+set role authenticated;
+do $$begin if public.lat_late_preview('LFBO',date_trunc('minute',now()+interval '60 minutes'))->>'reason'<>'ARRIVEE_NON_CONFIRMEE' then raise exception 'Foreign pilot log accepted';end if;end $$;
+reset role;
+insert into public.aircraft_log(reg,kind,at,user_id,callsign,dep,arr,minutes) values ('F-SVC','vol',date_trunc('minute',now()-interval '70 minutes'),'00000000-0000-0000-0000-000000000001','LAT980','LFBO','LFRS',55);
+insert into public.aircraft_bookings(reg,user_id,pseudo,taken_at,until,kind) values ('F-SVC','00000000-0000-0000-0000-000000000001','Fixture 1',now()-interval '70 minutes',now()+interval '10 minutes','maintenance');
+set role authenticated;
+do $$begin if public.lat_late_preview('LFBO',date_trunc('minute',now()+interval '60 minutes'))->>'reason'<>'SERVICE_ESCALE' then raise exception 'Maintenance guard failed';end if;end $$;
+reset role;
+update public.aircraft_bookings set until=now()-interval '1 minute' where reg='F-SVC';
+set role authenticated;
+do $$declare a timestamptz:=date_trunc('minute',now()+interval '60 minutes');p jsonb;e jsonb;begin
+ p:=public.lat_late_preview('LFBO',a);
+ if p->>'continuation'<>'true' or p->>'departure'<>'LFRS' or p->>'service_reg'<>'F-SVC' or jsonb_array_length(p->'rows')<>2 then raise exception 'Same service origin/aircraft failed: %',p;end if;
+ e:=p->'rows'->0;
+ if e->>'flight'<>'LAT981' or e->>'return_to_base'<>'true' or (e->>'availability_id')::bigint<>current_setting('fixture.svc.slot')::bigint then raise exception 'Return priority or existing slot failed: %',e;end if;
+ if exists(select 1 from jsonb_array_elements(p->'rows') x where x->>'reg'<>'F-SVC' or x->>'departure'<>'LFRS') then raise exception 'Different aircraft/origin offered';end if;
+ begin perform public.lat_late_confirm('LFBO',a,e||jsonb_build_object('reg','F-OTHER'));raise exception 'Tamper accepted';exception when serialization_failure then null;end;
+ if public.lat_late_confirm('LFBO',a,e)->>'status'<>'official' then raise exception 'Confirm continuation failed';end if;
+end $$;
+reset role;
+do $$begin
+ if (select count(*) from public.lat_assign_availability where pilot_id='00000000-0000-0000-0000-000000000001' and departure='LFBO')<>1 then raise exception 'Availability changed';end if;
+ if (select count(*) from public.lat_assignments a where a.flight_number in('LAT980','LAT981') and a.availability_id=current_setting('fixture.svc.slot')::bigint)<>2 then raise exception 'Continuation did not share availability';end if;
+ if (select count(*) from public.lat_assignments a where a.flight_number='LAT981' and not public.lat_assign_review(a))<>1 then raise exception 'Verified continuation flagged for review';end if;
+ if (select count(*) from public.aircraft_bookings where until>now())<>0 then raise exception 'Implicit booking';end if;
+end $$;
+select 'PASS proven early arrival, same service, same aircraft, maintenance wait, priority return, exact confirmation, no re-declaration or booking' as result;
+\else
+select 'Skipped continuation fixture near UTC midnight; date boundary validated separately' as result;
+\endif

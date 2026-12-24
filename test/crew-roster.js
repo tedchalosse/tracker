@@ -25,3 +25,9 @@ assert.equal(api.args('late-preview',{departure:'LFPG',after:'2026-12-24T13:30:0
 assert.equal(api.args('late-preview',{departure:'<bad>',after:'2026-12-24T13:30:00Z'}),null);
 assert.equal(api.args('park-confirm',{reg:'F-ATRC',airport:'LFPG',stateAt:'2026-12-23T09:30:01.123456+00:00'})[0],'lat_late_confirm_parked');
 assert.equal(api.args('late-confirm',{departure:'LFPG',after:'2026-12-24T13:30:00Z',expected:[]}),null);
+
+const continued={continuation:true,departure:'LFRS',service_reg:'F-ATRC',service_end:'2026-12-24T20:00:00Z',rows:[{flight:'LAT1073',departure:'LFRS',arrival:'LFPG',dep_at:'2026-12-24T17:50:00Z',arr_at:'2026-12-24T18:55:00Z',reg:'F-ATRC',type:'A320',return_to_base:true}]};
+const h=ui.lateResults(continued);assert.match(h,/Continuation de service depuis LFRS/);assert.match(h,/même déclaration de disponibilité/);assert.match(h,/retour à la base/);assert.match(h,/LAT1073/);
+assert.match(ui.lateResults({...continued,rows:[],reason:'SERVICE_ESCALE',ready_at:'2026-12-24T17:30:00Z'}),/17:30Z/);
+assert.match(ui.lateResults({...continued,rows:[],reason:'ARRIVEE_NON_CONFIRMEE'}),/carnet du hangar/);
+assert.doesNotMatch(ui.lateResults({...continued,departure:'<svg>'}),/<svg>/);
