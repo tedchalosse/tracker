@@ -1281,10 +1281,26 @@ app.whenReady().then(() => {
   handlePilot('pilot-service:pdf', async (_e,request) => {
     if(servicePdfBusy)return {ok:false,error:'Une feuille est déjà en cours de génération.'};
     const who=serviceWho();if(!who)return {ok:false,error:'Identité pilote non confirmée.'};
-    const owner=store.genPilotMatricule===who,now=Date.now(); const still=()=>serviceWho()===who;
-    const input={now,access:{status:'active',matricule:who},pilotName:store.settings.pilot,ownConfirmed:owner,flight:store.genFlight,day:store.genDay,manualPlan:serviceManual?.who===who&&serviceManual.id===store.settings.simbrief?serviceManual.plan:null,program:serviceProgramView(now),hg:serviceHangar?.who===who?serviceHangar.data:null,book:serviceBook?.who===who?serviceBook.data:null,presentation:request?.presentation};
-    const document=servicePdf.build(input);if(!document)return {ok:false,error:'Sélectionne un vol ou consulte d’abord ton dossier SimBrief.'};
-    servicePdfBusy=true;try{return await servicePdf.save({document,dialog,BrowserWindow,stillAuthorized:still,ownerWindow:win});}catch(_){return {ok:false,error:'Impossible de générer la feuille PDF.'};}finally{servicePdfBusy=false;}
+    const still=()=>serviceWho()===who;
+    const pdfInput=()=>{const now=Date.now();return {now,access:{status:'active',matricule:who},pilotName:store.settings.pilot,ownConfirmed:store.genPilotMatricule===who,flight:store.genFlight,day:store.genDay,reports:allReports(),inFlight:!!flight||flightStarting,manualPlan:serviceManual?.who===who&&serviceManual.id===store.settings.simbrief?serviceManual.plan:null,program:serviceProgramView(now),hg:serviceHangar?.who===who?serviceHangar.data:null,book:serviceBook?.who===who?serviceBook.data:null,presentation:request?.presentation};};
+    const input=pdfInput(),document=servicePdf.build(input);if(!document)return {ok:false,error:'Sélectionne un vol ou consulte d’abord ton dossier SimBrief.'};
+    const dispatch=require('./service-dispatch'),before=dispatch.candidate(input);
+    servicePdfBusy=true;try{
+      const saved=await servicePdf.saveLocal({document,documentsPath:app.getPath('documents'),BrowserWindow,stillAuthorized:still});if(!saved.ok)return saved;
+      if(!still()||!before)return {...saved,dispatchOpened:false};
+      const after=dispatch.candidate(pdfInput());if(!dispatch.same(before,after))return {...saved,dispatchOpened:false};
+      const link=dispatch.url(after);if(!link)return {...saved,dispatchOpened:false};
+      try{await shell.openExternal(link);return {...saved,dispatchOpened:true,dispatchFlight:after};}catch(_){return {...saved,dispatchOpened:false,dispatchError:true};}
+    }catch(_){return {ok:false,error:'Impossible de générer la feuille PDF dans Documents.'};}finally{servicePdfBusy=false;}
+  });
+
+  handlePilot('crew-roster:pdf', async (_e,day) => {
+    if(servicePdfBusy||typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return {ok:false,error:'Date de service invalide ou PDF déjà en cours.'};
+    const who=serviceWho(),still=()=>serviceWho()===who;if(!who)return {ok:false,error:'Identité pilote non confirmée.'};
+    servicePdfBusy=true;try{chatProfile();const r=await opWithin(()=>assignmentPortal.request(chat,'roster',{}),null);if(!r?.ok||!still())return {ok:false,error:'Planning publié indisponible.'};
+      const document=servicePdf.buildRoster({data:r.data,day,who,pilot:store.settings.pilot});if(!document)return {ok:false,error:'Aucun service prévisionnel personnel confirmé pour cette date.'};
+      return await servicePdf.saveLocal({document,documentsPath:app.getPath('documents'),BrowserWindow,stillAuthorized:still});
+    }catch(_){return {ok:false,error:'Impossible de générer la feuille prévisionnelle.'};}finally{servicePdfBusy=false;}
   });
 
   // carnet de vol imprimable (PDF)

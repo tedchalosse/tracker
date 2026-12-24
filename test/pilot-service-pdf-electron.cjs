@@ -17,6 +17,12 @@ app.whenReady().then(async()=>{
   const document=pdf.build(source),file=path.join(out,name);const r=await pdf.save({document,dialog:{showSaveDialog:async()=>({filePath:file})},BrowserWindow,stillAuthorized:()=>true});assert.equal(r.ok,true);
   const bytes=fs.readFileSync(file);assert.ok(bytes.length>8000&&bytes.toString('latin1',0,4)==='%PDF');console.log(name,bytes.length);
  }
+ const roster={published:true,first:'2026-12-25',last:'2026-12-26',rows:[{date:'2026-12-25',flight:'LAT9350',departure:'LFPG',arrival:'CYUL',type:'A359',reg:'F-ATRI',pilot:who,dep_at:'2026-12-25T10:00:00Z',arr_at:'2026-12-25T17:20:00Z',presentation:'2026-12-25T09:15:00Z',release_at:'2026-12-25T17:50:00Z',status:'forecast'}]};const forecast=pdf.buildRoster({data:roster,day:'2026-12-25',who,pilot:'Pilote test local',now});assert.ok(forecast);const forecastFile=path.join(out,'LAT-Feuille-previsionnelle-fixture.pdf');assert.ok((await pdf.save({document:forecast,dialog:{showSaveDialog:async()=>({filePath:forecastFile})},BrowserWindow,stillAuthorized:()=>true})).ok);
  const canceled=await pdf.save({document:pdf.build(input),dialog:{showSaveDialog:async()=>({canceled:true})},BrowserWindow,stillAuthorized:()=>true});assert.equal(canceled.canceled,true);
- assert.equal(fs.readdirSync(out).length,3);clearTimeout(timer);app.exit(0);
+ const os=require('node:os'),docs=fs.mkdtempSync(path.join(os.tmpdir(),'lat-crew-documents-'));try{
+ const doc=pdf.build(input),one=await pdf.saveLocal({document:doc,documentsPath:docs,BrowserWindow,stillAuthorized:()=>true}),two=await pdf.saveLocal({document:doc,documentsPath:docs,BrowserWindow,stillAuthorized:()=>true});
+ assert.ok(one.ok&&two.ok);assert.notEqual(one.file,two.file);assert.equal(path.dirname(one.file),path.join(docs,'Les Ailes Tricolores','Feuilles de service'));assert.ok(fs.readFileSync(one.file).subarray(0,4).equals(Buffer.from('%PDF')));assert.ok(fs.readFileSync(two.file).subarray(0,4).equals(Buffer.from('%PDF')));console.log('PASS automatic local saving, exclusive filenames and real PDF bytes');
+ }finally{fs.rmSync(docs,{recursive:true,force:true});}
+ assert.equal(fs.readdirSync(out).length,4);clearTimeout(timer);app.exit(0);
 }).catch(err=>{clearTimeout(timer);console.error(err);app.exit(1)});
+

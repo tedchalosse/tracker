@@ -9,6 +9,7 @@ const S = { store: null, plan: null, flight: null, phase: null, simOk: false, mu
 // ---------------- navigation ----------------
 document.querySelectorAll('.nav[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
 function showTab(name) {
+  let planningTask=null;
   document.querySelectorAll('.nav').forEach((x) => {
     const active = x.dataset.tab === name;
     x.classList.toggle('on', active);
@@ -24,13 +25,14 @@ function showTab(name) {
   if (name === 'livrees') loadLiveries(false);
   if (name === 'infos' || name === 'ligne') loadLive();
   if (name === 'infos') { renderHomeActivity(); refreshHomeActivity(false); renderHomeHeadline(); }
-  if (name === 'planning') loadPlanning(false,true);
+  if (name === 'planning') planningTask=loadPlanning(false,true);
   else {window.AssignmentsUI?.deactivate();window.AutoProgrammeUI?.deactivate();window.CrewRosterUI?.deactivate();const d=$('serviceDirection');if(d)d.open=false;const v=$('serviceAvailability');if(v)v.open=false;}
   if (name === 'hgc') loadHangar(true);
   if (name === 'sons') loadUa();
   if (name === 'carriere' || name === 'missions' || name === 'infos') refreshCareer();
   if (name === 'infos' && !S.metarAt) loadMetar();
   trackerViewport.schedule();
+  return planningTask;
 }
 
 // ---------------- voix et annonces ----------------
@@ -1224,6 +1226,23 @@ function answerPrompt(yes) {
   if (yes) p.onYes(); else if (p.onNo) p.onNo();
 }
 async function offerNextLeg(rep) {
+  const priorAuto=['auto_official','auto_not_generated'].includes(S.plan2?.data?.service?.source?.autoMode);
+  // Automatic mode never proposes random returns. After an actual report,
+  // refresh the official personal assignments and offer only the confirmed next sector.
+  try {
+    const access=await afv.pilotAccess();if(access?.status==='active'&&rep?.mode!=='demo'&&!S.flight){
+      const p=await afv.getPlanning(true,false);const mode=p?.service?.source?.autoMode;
+      if(mode==='auto_official'||mode==='auto_not_generated'){
+        await loadPlanning(true,access.admin===true);const m=serviceModel(),next=m?.current;
+        if(S.flight)return;
+        if(next?.kind==='assignment'&&next.from===rep.to&&next.arrEst>Date.now()&&next.reg===rep.companyReg&&m.canPrepare){
+          setPrompt({text:'Prochain secteur confirmé : '+next.number+' '+next.from+' → '+next.to+'. Enregistrer la feuille et ouvrir SimBrief ?',yes:'Préparer le secteur',no:'Plus tard',onYes:async()=>{await showTab('planning');const fresh=serviceModel();if(fresh?.current?.kind==='assignment'&&window.PilotService.sameAssignment(fresh.current,next)&&fresh.canPrepare){const b=$('pilotService')?.querySelector('[data-service-pdf]');if(b&&!b.disabled)b.click();}},onNo:()=>maxSays('Ton secteur confirmé reste dans Ma journée.')});
+        }else maxSays('Le prochain secteur doit être confirmé dans le programme officiel. Aucune destination n’est inventée.');
+        return;
+      }
+    }
+  }catch(_){/* legacy fallback only when no automatic mode was confirmed */}
+  if(priorAuto)return;
   const gl = S.gen && S.gen.day && S.gen.flight && !S.gen.flight.doneAt && S.gen.day.some((l) => l.doneAt && l.from === rep.from && l.to === rep.to) ? S.gen.flight : null;
   if (gl) {
     if (S.flight) return;
@@ -1261,10 +1280,15 @@ async function offerNextLeg(rep) {
 // SimBrief déjà rempli et charge le plan tout seul dès que le pilote a cliqué sur « Generate Flight ».
 // Plan SimBrief généré pour le vol f : le tracker le détecte tout seul (toutes les 15 s pendant 20 min,
 // et dès que tu reviens dans le tracker). Seul un plan du bon trajet, généré après l'ouverture de SimBrief, est pris.
-function watchSimbrief(f, num, since) {
+function watchSimbrief(f, num, since, exact=false) {
   clearInterval(S.nextPoll);
-  S.sbWatch = { f, num, since: since || Date.now(), until: Date.now() + 20 * 60000 };
+  S.sbWatch = { f, num, exact, since: since || Date.now(), until: Date.now() + 20 * 60000 };
   S.nextPoll = setInterval(checkSimbrief, 15000);
+}
+function exactServicePlan(p,f){
+  const norm=x=>String(x||'').trim().toUpperCase().replace(/\s+/g,'');const reg=x=>norm(x).replace(/-/g,'');
+  const n=norm(f?.number),pn=norm(p?.flightNumber),cs=norm(p?.callsign);
+  return /^LAT[0-9]{2,4}[A-Z]?$/.test(n)&&(pn===n||cs===n||pn===n.slice(3)&&cs===n)&&reg(p?.registration)===reg(f?.reg)&&reg(f?.reg).length>2&&norm(p?.aircraft)===norm(f?.type);
 }
 async function checkSimbrief() {
   const w = S.sbWatch; if (!w || S.sbBusy) return;
@@ -1272,7 +1296,7 @@ async function checkSimbrief() {
   S.sbBusy = true;
   try {
     const p = await afv.loadSimbrief();
-    if (!S.flight && S.sbWatch===w && samePlan(p, w.f) && p.generatedAt && p.generatedAt >= w.since - 120000) {
+    if (!S.flight && S.sbWatch===w && samePlan(p, w.f) && (!w.exact||exactServicePlan(p,w.f)) && p.generatedAt && p.generatedAt >= w.since - 120000) {
       clearInterval(S.nextPoll); S.sbWatch = null;
       S.rotationBlocked=false; S.plan = p; renderPlan(); renderMissionHint(); renderDayNext(); try { renderPlanning(); } catch (e) { /* rien */ }
       maxSays('Plan ' + (w.num || '') + ' ' + w.f.from + ' → ' + w.f.to + ' reçu de SimBrief et chargé dans le tracker' + (p.fuelPlanKg ? ', carburant prévu ' + Math.round(p.fuelPlanKg).toLocaleString('fr-FR') + ' kilos' : '') + '.');
@@ -2408,7 +2432,7 @@ function renderPilotService(){
     if(assigned){html+='<p class="muted small">Affectation personnelle planifiée · vol non observé. '+e(c.qualified?'Qualification validée.':'Qualification à vérifier.')+(m.localConflict?' Une autre sélection locale est encore active.':(!m.canPrepare&&!c.localPrepared?' Disponibilité ou position à vérifier avant préparation.':''))+'</p>';} 
     if(c.reportAt)html+='<p class="muted small">Rapport personnel enregistré le '+e(serviceTime(c.reportAt))+' · pas une heure d’arrivée vérifiée.</p>';
     if(c.generatedAt)html+='<p class="muted small">Dossier SimBrief généré le '+e(serviceTime(c.generatedAt))+' · fiche de consultation seulement.</p>';
-    html+='<div class="service-actions row wrap">'+(local&&S.gen.flight&&!S.gen.flight.doneAt?'<a class="btn red" data-daysb href="'+e(planSimbrief(S.gen.flight))+'" target="_blank" rel="noopener">Préparer dans SimBrief</a><button type="button" class="btn ghost" data-dayload>Charger le plan</button>':'<button type="button" class="btn ghost" data-service-import>Importer / actualiser SimBrief</button>')+(assigned&&!c.localPrepared?'<button type="button" class="btn red" data-service-assigned'+(!m.canPrepare||S.serviceBusy?' disabled':'')+'>Réserver et préparer ce vol</button>':'')+(planOk?'<span class="muted small">Route du plan concordante</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'<button type="button" class="btn ghost" data-service-pdf'+(S.serviceBusy?' disabled':'')+'>Générer ma feuille PDF</button></div>';
+    html+='<div class="service-actions row wrap">'+(local&&S.gen.flight&&!S.gen.flight.doneAt?'<a class="btn red" data-daysb href="'+e(planSimbrief(S.gen.flight))+'" target="_blank" rel="noopener">Préparer dans SimBrief</a><button type="button" class="btn ghost" data-dayload>Charger le plan</button>':'<button type="button" class="btn ghost" data-service-import>Importer / actualiser SimBrief</button>')+(assigned&&!c.localPrepared?'<button type="button" class="btn red" data-service-assigned'+(!m.canPrepare||S.serviceBusy?' disabled':'')+'>Réserver et préparer ce vol</button>':'')+(planOk?'<span class="muted small">Route du plan concordante</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'<button type="button" class="btn ghost" data-service-pdf'+(S.serviceBusy?' disabled':'')+'>Enregistrer PDF et ouvrir SimBrief</button></div>';
   }else if(m.localUnavailable){
     html+='<div class="service-empty"><h3>Sélection locale à vérifier</h3><p class="muted small">Aucun vol personnel confirmé. La feuille ne reprend pas une sélection d’un autre compte.</p><button class="btn ghost" data-service-import>Consulter mon dossier SimBrief</button></div>';
   }else{
@@ -2440,7 +2464,7 @@ $('pilotService')?.addEventListener('change',ev=>{
   if(ev.target.id==='servicePresentation'){S.servicePresentation=Number(ev.target.value);renderPilotService();}
 });
 $('pilotService')?.addEventListener('click',async ev=>{
-  if(ev.target.closest('[data-service-pdf]')){if(S.serviceBusy||!serviceModel()?.current)return;S.serviceBusy=true;renderPilotService();try{const r=await afv.pilotServicePdf({presentation:S.servicePresentation??45});S.serviceMessage=r?.ok?'Feuille PDF enregistrée.':r?.canceled?'Enregistrement annulé.':r?.error||'PDF non généré.';}catch(_){S.serviceMessage='PDF non généré.';}finally{S.serviceBusy=false;renderPilotService();}return;}
+  if(ev.target.closest('[data-service-pdf]')){if(S.serviceBusy||!serviceModel()?.current)return;S.serviceBusy=true;renderPilotService();try{const r=await afv.pilotServicePdf({presentation:S.servicePresentation??45});S.serviceMessage=r?.ok?(r.dispatchOpened?'Feuille enregistrée dans Documents · SimBrief ouvert et prérempli.':r.dispatchError?'Feuille enregistrée dans Documents · ouverture SimBrief impossible.':'Feuille enregistrée dans Documents · aucun vol prêt à ouvrir.'):r?.canceled?'Enregistrement annulé.':r?.error||'PDF non généré.';if(r?.ok&&r.dispatchOpened&&r.dispatchFlight?.booked&&S.gen?.sheetOwn===true&&S.gen.flight&&!S.gen.flight.doneAt&&['key','number','reg','from','to','type','depEst','arrEst'].every(k=>S.gen.flight[k]===r.dispatchFlight[k]))watchSimbrief(S.gen.flight,S.gen.flight.number,Date.now(),true);}catch(_){S.serviceMessage='PDF non généré.';}finally{S.serviceBusy=false;renderPilotService();}return;}
   if(ev.target.closest('[data-service-refresh]')){if(!S.serviceBusy)await loadPlanning(true);return;}
   if(ev.target.closest('[data-service-legacy]')){if(!$('serviceLegacy').hidden)$('serviceLegacy').open=true;return;}
   if(ev.target.closest('[data-service-assigned]')){

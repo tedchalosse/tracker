@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('afv', {
   achievementDiscordRetry: () => ipcRenderer.invoke('ach:discord-retry'),
   logbookPdf: () => ipcRenderer.invoke('logbook:pdf'),
   pilotServicePdf: (request) => ipcRenderer.invoke('pilot-service:pdf',request),
+  rosterServicePdf: day => ipcRenderer.invoke('crew-roster:pdf',day),
   getStats: () => ipcRenderer.invoke('stats:get'),
   operationsGet: () => ipcRenderer.invoke('operations:get'),
   operationsHistory: (reg, limit) => ipcRenderer.invoke('operations:history', reg, limit),
@@ -139,3 +140,4 @@ contextBridge.exposeInMainWorld('afv', {
     if (ok.includes(ch)) ipcRenderer.on(ch, (_e, d) => fn(d));
   }
 });
+
