@@ -127,3 +127,25 @@
  .lat-identity #tab-infos #dayFlight .home-flight-meta div{white-space:normal}
  .lat-identity #tab-infos #liveCard .home-radar-key{flex-wrap:wrap}
 }
+/* Contrôle visuel Electron : l’ancienne carte Direction était en colonne.
+   Le nouveau bandeau doit rester horizontal, avec son bouton toujours lisible. */
+.lat-identity #tab-infos .identity-direction{margin-top:0}
+.lat-identity #tab-infos .identity-direction .home-welcome{flex-direction:row;align-items:center;justify-content:space-between}
+.lat-identity #tab-infos .identity-direction .home-welcome::before{display:none}
+.lat-identity #tab-infos #homeDirectionRead,.lat-identity #tab-infos .home-activity-links .btn.ghost,.lat-identity #tab-infos #homeNewsClose{background:#153654;color:#f5f8ff;border:1px solid #507397;border-radius:4px}
+.lat-identity #tab-infos #homeDirectionRead:hover,.lat-identity #tab-infos .home-activity-links .btn.ghost:hover{background:#24486a}
+.lat-identity #tab-infos .home-hero-copy h2{font-size:clamp(34px,3.6vw,63px)}
+.lat-identity #tab-infos #dayFlight .identity-flight-route .home-eyebrow{margin:0 0 2px;line-height:1.15}
+.lat-identity #tab-infos #dayFlight .home-route{font-size:clamp(24px,2.45vw,37px);line-height:1.05;margin:2px 0}
+.lat-identity #tab-infos #dayFlight .home-flight-name{line-height:1.15;margin:0}
+.lat-identity #tab-infos #dayFlight .home-flight-meta{margin:2px 0 0;padding:0;gap:3px 8px;line-height:1.15}
+.lat-identity #tab-infos #dayFlight .home-flight-meta b{line-height:1.15}
+@media(max-width:1099px){
+ .lat-identity #tab-infos .home-hero-image img{object-fit:cover;object-position:center 45%}
+ .lat-identity #tab-infos .identity-direction .home-welcome{min-height:84px;flex-direction:row}
+}
+@media(max-width:760px){
+ .lat-identity #tab-infos .home-hero-copy h2{font-size:clamp(27px,4.4vw,36px)}
+ .lat-identity #tab-infos .identity-direction .home-welcome{align-items:center;gap:6px;padding:8px 10px}
+ .lat-identity #tab-infos #homeDirectionRead{font-size:10px;padding:4px 6px}
+}
