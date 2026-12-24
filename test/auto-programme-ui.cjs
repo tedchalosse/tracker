@@ -60,6 +60,7 @@ app.whenReady().then(async()=>{
    const id=x=>document.getElementById(x),q=s=>document.querySelector(s),wait=async(fn)=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,25));}throw Error('Préparation A350 non atteinte');};
    id('planningPrepareTab').click();q('[data-genreg="F-ATRI"]').click();await wait(()=>!!q('[data-gentake^="LAT8201-"]'));
    if(q('[data-gentake^="LAT8202-"]')||q('[data-gentake^="LAT8201-"]').disabled)throw Error('Type/immat programme non respecté');
+   if(!id('genList').textContent.includes('immatriculation planifiée : F-ATRI')||!id('genList').textContent.includes('source partagée confirmée et actualisée')||!id('genList').textContent.includes('vérifiées séparément')||id('genList').textContent.includes('ne désigne pas encore'))throw Error('Libellé programme daté contradictoire');
    q('[data-gentake^="LAT8201-"]').scrollIntoView({block:'center'});
    return {route:id('genList').textContent.includes('CYUL'),reg:S.plan2.myReg,cartes:id('genList').querySelectorAll('[data-gentake]').length};
   })()`);assert.equal(prep.reg,'F-ATRI');assert.equal(prep.cartes,1);assert.ok(prep.route);await screenshot(win,'auto-'+w+'-preparation-a350');
