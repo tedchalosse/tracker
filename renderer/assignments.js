@@ -58,15 +58,15 @@
      catch(_){if(e!==epoch)return;unconfirmed++;}
     }
     msg('Actualisation des créneaux…');
-    let fresh=null;
-    try{const r=await w.afv?.assignmentRequest?.('portal',{});if(r?.ok&&r.data&&Array.isArray(r.data.availability))fresh=r.data;}catch(_){}
+    let fresh=null,service=null;
+    try{const r=await w.afv?.assignmentRequest?.('portal',{});if(r?.ok&&r.data&&Array.isArray(r.data.availability)){fresh=r.data;service=r.service||null;}}catch(_){}
     if(e!==epoch)return;
     p=fresh;plan=null;paint();
-    if(typeof w.CustomEvent==='function'&&w.dispatchEvent)w.dispatchEvent(new w.CustomEvent('lat:availability-refreshed',{detail:fresh}));
+    if(typeof w.CustomEvent==='function'&&w.dispatchEvent)w.dispatchEvent(new w.CustomEvent('lat:availability-refreshed',{detail:{portal:fresh,service}}));
     const result=confirmed+' retrait(s) confirmé(s) sur '+ids.length+'.'+(unconfirmed?' '+unconfirmed+' retrait(s) non confirmé(s) ; vérifie les états avant de réessayer.':'');
     msg(result+(fresh?' Créneaux actualisés.':' Actualisation indisponible : consulte de nouveau tes disponibilités.'));
    }finally{
-    if(e===epoch){busy=false;$('assignmentLoad').disabled=false;if($('assignmentDirectionLoad'))$('assignmentDirectionLoad').disabled=false;updateSelection();changed();}
+    if(e===epoch){busy=false;$('assignmentLoad').disabled=false;if($('assignmentDirectionLoad'))$('assignmentDirectionLoad').disabled=false;updateSelection();}
    }
   }
   async function rpc(action,payload={}){

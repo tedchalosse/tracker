@@ -2498,6 +2498,7 @@ function renderPilotService(){
   if(S.serviceMessage)html+='<p class="service-message" role="status">'+e(S.serviceMessage)+'</p>';
   box.innerHTML=html;
 }
+window.addEventListener?.('lat:availability-refreshed',ev=>{if(!$('tab-planning')?.classList?.contains('on')||S.serviceAccess?.status!=='active'||!S.plan2?.data?.service)return;S.plan2.data.service.assignment=ev.detail?.service||{status:'unavailable',readAt:0,rows:[],qualifications:[],availability:[]};renderPilotService();});
 window.addEventListener?.('lat:service-changed',()=>{if($('tab-planning')?.classList?.contains('on'))void loadPlanning(true,false);});
 const serviceExpected=f=>f?Object.fromEntries(['number','reg','from','to','type','depEst','arrEst'].map(k=>[k,f[k]])):null;
 const sameServiceExpected=(f,e)=>!!f&&!!e&&['number','reg','from','to','type','depEst','arrEst'].every(k=>f[k]===e[k]);
