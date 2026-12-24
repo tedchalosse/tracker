@@ -2,8 +2,8 @@
 -- Reuse full existing isolated crew, late-departure and continuation tests, then
 -- install the new preview function twice to prove the migration is idempotent.
 \ir crew-roster-postgres.sql
-\ir ../supabase/crew-roster-variety-preview.sql
-\ir ../supabase/crew-roster-variety-preview.sql
+\ir ../supabase/crew-roster-variety-activation.sql
+\ir ../supabase/crew-roster-variety-activation.sql
 insert into public.aircraft_state(reg,type,location,condition,updated_at) values
  ('F-VARA','A319','EDDF',99,now()),('F-VARB','A320','EDDF',99,now()),
  ('F-VARC','B38M','EDDF',99,now()),('F-VARD','B77W','EDDF',52,now());
