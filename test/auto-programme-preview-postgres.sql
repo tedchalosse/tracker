@@ -46,11 +46,13 @@ do $$declare p jsonb;begin
  if p->>'source'<>'manual_catalogue' or jsonb_array_length(p->'rows')<>8 then raise exception 'manual programme changed before activation';end if;
  begin perform public.lat_auto_preview(current_setting('fixture.day')::date);raise exception 'unauthorized preview';exception when insufficient_privilege then null;end;
  begin perform public.lat_auto_set_rule('LFPG','CYUL','A359',440,120,true);raise exception 'unauthorized rule';exception when insufficient_privilege then null;end;
+ begin perform public.lat_auto_set_assign_mode(true);raise exception 'unauthorized auto assignment';exception when insufficient_privilege then null;end;
  begin perform count(*) from public.lat_auto_route_rules;raise exception 'raw rules leaked';exception when insufficient_privilege then null;end;
 end$$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
 do $$declare p jsonb;begin
  begin perform public.lat_auto_generate(current_setting('fixture.day')::date);raise exception 'generation without opt-in';exception when insufficient_privilege then null;end;
+ begin perform public.lat_auto_set_assign_mode(true);raise exception 'assignment mode enabled without programme opt-in';exception when insufficient_privilege then null;end;
  begin perform public.lat_auto_set_rule('LFPG','CYUL','A359',null,120,true);raise exception 'silent B77W to A359';exception when invalid_parameter_value then null;end;
  begin perform public.lat_auto_set_rule('ZZZZ','LFPG','A359',200,120,true);raise exception 'invented route accepted';exception when invalid_parameter_value then null;end;
  p:=public.lat_auto_preview(current_setting('fixture.day')::date);
@@ -112,8 +114,12 @@ do $$declare p jsonb:=public.lat_assign_preview(current_setting('fixture.day')::
  if jsonb_array_length(p->'rows')<>3 then raise exception 'assignment included catalogue not official';end if;
  if not exists(select 1 from jsonb_array_elements(p->'rows') x where x->>'flight'='LAT201' and x->>'type'='A359' and x->>'reg'='F-A350' and x->>'pilot'='LAT003' and x->>'status'='candidate') then raise exception 'official A350 assignment invalid';end if;
  if exists(select 1 from jsonb_array_elements(p->'rows') x where x->>'flight'='LAT203' and x->>'status'='candidate') then raise exception 'pilot assigned using predicted position';end if;
- r:=public.lat_assign_commit(current_setting('fixture.day')::date,p);
+ begin perform public.lat_auto_assign_day(current_setting('fixture.day')::date);raise exception 'auto assigned without separate opt-in';exception when insufficient_privilege then null;end;
+ perform public.lat_auto_set_assign_mode(true);
+ r:=public.lat_auto_assign_day(current_setting('fixture.day')::date);
  if (r->>'assigned')::int<>2 then raise exception 'wrong opt-in assignment count';end if;
+ r:=public.lat_auto_assign_day(current_setting('fixture.day')::date);
+ if (r->>'assigned')::int<>0 then raise exception 'auto assignment not idempotent';end if;
 end$$;
 -- Next day generation with already committed future rotations is conservative:
 -- it cannot pretend those aircraft are elsewhere or allocate them twice.
@@ -131,7 +137,8 @@ do $$declare p jsonb:=public.lat_auto_program(current_setting('fixture.day')::da
 end$$;
 select public.lat_auto_disable();
 do $$declare p jsonb:=public.lat_auto_program(current_setting('fixture.day')::date);begin
- if p->>'source'<>'auto_official' or jsonb_array_length(p->'rows')<>3 then raise exception 'disable erased official date';end if;
+ if p->>'source'<>'auto_official' or jsonb_array_length(p->'rows')<>3 or (p->>'auto_assign_enabled')::boolean then raise exception 'disable erased official date or assignment opt-in remained';end if;
+ begin perform public.lat_auto_assign_day(current_setting('fixture.day')::date);raise exception 'auto assignment after disable';exception when insufficient_privilege then null;end;
 end$$;
 reset role;
 do $$begin

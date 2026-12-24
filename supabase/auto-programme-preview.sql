@@ -10,6 +10,7 @@ create table if not exists public.lat_auto_settings(
  min_turn integer not null default 45 check(min_turn between 45 and 360),
  updated_at timestamptz not null default now(),updated_by uuid references public.pilots(id) on delete set null
 );
+alter table public.lat_auto_settings add column if not exists auto_assign_enabled boolean not null default false;
 insert into public.lat_auto_settings(singleton) values(true) on conflict do nothing;
 create table if not exists public.lat_auto_route_rules(
  departure text not null check(departure ~ '^[A-Z0-9]{4}$'),
@@ -86,8 +87,20 @@ create or replace function public.lat_auto_disable() returns boolean
 language plpgsql security definer set search_path='' as $$
 begin
  if not public.lat_assign_direction() then raise exception 'DIRECTION_SEULEMENT' using errcode='42501';end if;
- update public.lat_auto_settings set enabled=false,updated_at=now(),updated_by=auth.uid() where singleton;
+ update public.lat_auto_settings set enabled=false,auto_assign_enabled=false,updated_at=now(),updated_by=auth.uid() where singleton;
  -- Official dates already generated are immutable. Only future automatic generation stops.
+ return true;
+end $$;
+
+create or replace function public.lat_auto_set_assign_mode(p_enabled boolean) returns boolean
+language plpgsql security definer set search_path='' as $$
+begin
+ if not public.lat_assign_direction() then raise exception 'DIRECTION_SEULEMENT' using errcode='42501';end if;
+ if p_enabled is null then raise exception 'MODE_AUTO_INVALIDE' using errcode='22023';end if;
+ -- A single row update makes the dependency atomic with disable/confirm.
+ update public.lat_auto_settings set auto_assign_enabled=p_enabled,updated_at=now(),updated_by=auth.uid()
+ where singleton and (not p_enabled or enabled);
+ if not found then raise exception 'MODE_AUTO_NON_AUTORISE' using errcode='42501';end if;
  return true;
 end $$;
 
@@ -118,18 +131,18 @@ begin
 end $$;
 create or replace function public.lat_auto_program(p_day date) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
-declare v_source text; v_enabled boolean; v_today date:=(now() at time zone 'UTC')::date; v_rows jsonb;
+declare v_source text; v_enabled boolean; v_assign_enabled boolean; v_today date:=(now() at time zone 'UTC')::date; v_rows jsonb;
 begin
  if not public.lat_assign_actor(auth.uid()) then raise exception 'PILOTE_NON_AUTORISE' using errcode='42501';end if;
  if p_day is null or p_day<v_today-1 or p_day>v_today+1 then raise exception 'DATE_UTC_INVALIDE' using errcode='22023';end if;
- select enabled into v_enabled from public.lat_auto_settings where singleton;
+ select enabled,auto_assign_enabled into v_enabled,v_assign_enabled from public.lat_auto_settings where singleton;
  v_source:=case when exists(select 1 from public.lat_auto_days d where d.departure_date=p_day) then 'auto_official'
   when v_enabled then 'auto_not_generated' else 'manual_catalogue' end;
  select coalesce(jsonb_agg(jsonb_build_object('flight',x.number,'date',p_day,'departure',x.dep_airport,'arrival',x.arr_airport,'type',x.aircraft_type,'block_min',x.block_min,
   'dep_at',(p_day+x.dep_utc::time) at time zone 'UTC','arr_at',((p_day+x.dep_utc::time) at time zone 'UTC')+make_interval(mins=>x.block_min),
   'reg',x.planned_reg,'review',not x.source_valid,'status','planned') order by x.dep_utc,x.number),'[]'::jsonb)
  into v_rows from public.lat_auto_effective_rows(p_day) x;
- return jsonb_build_object('date',p_day,'source',v_source,'enabled',v_enabled,'rows',v_rows,'generated_at',now());
+ return jsonb_build_object('date',p_day,'source',v_source,'enabled',v_enabled,'auto_assign_enabled',v_assign_enabled,'rows',v_rows,'generated_at',now());
 end $$;
 create or replace function public.lat_auto_portal() returns jsonb
 language plpgsql stable security definer set search_path='' as $$
@@ -137,7 +150,7 @@ declare cfg public.lat_auto_settings; v_today date:=(now() at time zone 'UTC')::
 begin
  if not public.lat_assign_direction() then raise exception 'DIRECTION_SEULEMENT' using errcode='42501';end if;
  select * into cfg from public.lat_auto_settings where singleton;
- return jsonb_build_object('enabled',cfg.enabled,'limits',jsonb_build_object('max_legs',cfg.max_legs,'max_block',cfg.max_block,'min_turn',cfg.min_turn),
+ return jsonb_build_object('enabled',cfg.enabled,'auto_assign_enabled',cfg.auto_assign_enabled,'limits',jsonb_build_object('max_legs',cfg.max_legs,'max_block',cfg.max_block,'min_turn',cfg.min_turn),
  'routes',coalesce((select jsonb_agg(jsonb_build_object('departure',a.dep_airport,'arrival',a.arr_airport,'templates',a.templates,'types',a.types) order by a.dep_airport,a.arr_airport)
  from(select dep_airport,arr_airport,count(*) templates,array_agg(distinct aircraft_type order by aircraft_type) types from public.company_flights where active group by dep_airport,arr_airport)a),'[]'::jsonb),
  'rules',coalesce((select jsonb_agg(jsonb_build_object('departure',r.departure,'arrival',r.arrival,'type',r.aircraft_type,'block_min',r.block_min,'turn_min',r.turn_min,'active',r.active)
@@ -389,10 +402,26 @@ begin
  end loop;
  return jsonb_build_object('assigned',n,'date',p_day,'status','planned');
 end $$;
+-- Explicit second opt-in: auto-assign only volunteers qualifying for the current actual
+-- aircraft/position, and never reserve or move it. Each call is safe and idempotent.
+create or replace function public.lat_auto_assign_day(p_day date) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare p jsonb;
+begin
+ if not public.lat_assign_direction() then raise exception 'DIRECTION_SEULEMENT' using errcode='42501';end if;
+ if current_setting('transaction_isolation')<>'read committed' then raise exception 'ISOLATION_NON_SUPPORTEE' using errcode='40001';end if;
+ lock table public.company_flights,public.pilots,public.tracker_pilots,public.aircraft_state,public.aircraft_bookings,
+ public.lat_assign_availability,public.lat_assign_qualifications,public.lat_assignments,
+ public.lat_auto_settings,public.lat_auto_route_rules,public.lat_auto_days,public.lat_auto_occurrences in share row exclusive mode nowait;
+ if not public.lat_assign_direction() or not (select enabled and auto_assign_enabled from public.lat_auto_settings where singleton) then raise exception 'MODE_AUTO_AFFECTATION_NON_AUTORISE' using errcode='42501';end if;
+ if not exists(select 1 from public.lat_auto_days d where d.departure_date=p_day) then raise exception 'PROGRAMME_AUTO_NON_GENERE' using errcode='22023';end if;
+ p:=public.lat_assign_preview(p_day);
+ return public.lat_assign_commit(p_day,p);
+end $$;
 -- Permissions: no raw tables, no internal effective/review/trigger functions exposed.
 revoke all on function public.lat_auto_source_valid(public.lat_auto_occurrences),public.lat_auto_effective_rows(date),public.lat_auto_assignment_guard() from public,anon,authenticated;
 revoke all on function public.lat_auto_set_rule(text,text,text,integer,integer,boolean),public.lat_auto_set_limits(integer,integer,integer),public.lat_auto_disable(),
- public.lat_auto_program(date),public.lat_auto_portal(),public.lat_auto_preview(date),public.lat_auto_confirm(date,jsonb,boolean),public.lat_auto_generate(date) from public,anon,authenticated;
+ public.lat_auto_program(date),public.lat_auto_portal(),public.lat_auto_preview(date),public.lat_auto_confirm(date,jsonb,boolean),public.lat_auto_generate(date),public.lat_auto_set_assign_mode(boolean),public.lat_auto_assign_day(date) from public,anon,authenticated;
 grant execute on function public.lat_auto_set_rule(text,text,text,integer,integer,boolean),public.lat_auto_set_limits(integer,integer,integer),public.lat_auto_disable(),
- public.lat_auto_program(date),public.lat_auto_portal(),public.lat_auto_preview(date),public.lat_auto_confirm(date,jsonb,boolean),public.lat_auto_generate(date) to authenticated;
+ public.lat_auto_program(date),public.lat_auto_portal(),public.lat_auto_preview(date),public.lat_auto_confirm(date,jsonb,boolean),public.lat_auto_generate(date),public.lat_auto_set_assign_mode(boolean),public.lat_auto_assign_day(date) to authenticated;
 commit;
