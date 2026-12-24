@@ -198,3 +198,48 @@
 .lat-identity #tab-planning .crew-roster .crew-day .crew-day-windows{grid-column:1/-1;align-self:end;font-size:10px;font-weight:550;line-height:1.4;color:#adc3df;overflow-wrap:anywhere}
 .lat-identity #tab-planning .crew-roster .crew-day.has-window .crew-day-windows{color:#a7e8c7}
 @media(max-width:950px){.lat-identity .identity-sheet-briefing{display:none}.lat-identity .identity-sheet-layout iframe{width:100%;flex:1}.lat-identity .service-pdf-preview{width:min(920px,calc(100vw - 24px));height:min(92vh,1000px)}}
+/* Fit the approved visual hierarchy into a typical 1485x894 desktop viewport.
+   Keep the main reservation action and shortcut titles above the fold. */
+@media(min-width:951px){
+ .lat-identity #tab-infos .home-hero{min-height:clamp(295px,39vh,370px)}
+ .lat-identity #tab-infos .home-hero-copy{padding:30px clamp(20px,3vw,48px) 25px}
+ .lat-identity #tab-infos .home-hero-copy h2{font-size:clamp(40px,4.4vw,65px)}
+ .lat-identity #tab-infos .home-hero-copy .home-eyebrow{margin-bottom:13px}
+ .lat-identity #tab-infos .home-hero-caption{bottom:23px}
+ .lat-identity #tab-infos .identity-next-flight{margin-top:-17px}
+ .lat-identity #tab-infos .identity-flight-art{min-height:104px;max-height:137px}
+ .lat-identity #tab-infos .home-shortcuts{gap:15px}
+ .lat-identity #tab-infos .identity-shortcut-photo{height:clamp(103px,12.5vh,145px)}
+ .lat-identity #tab-infos .identity-shortcut-copy{padding:10px 13px;gap:4px}
+ .lat-identity #tab-infos .home-body{gap:12px}
+ .lat-identity #tab-planning>.top{min-height:clamp(125px,20vh,188px);padding-block:19px}
+ .lat-identity #tab-planning>.body{gap:10px;padding-block:12px}
+ .lat-identity #tab-planning .identity-planning-switch{padding:3px 8px}
+ .lat-identity #tab-planning .identity-planning-switch button{padding-block:7px}
+ .lat-identity #tab-planning .pilot-service{padding:11px 15px}
+ .lat-identity #tab-planning .service-head{margin-bottom:6px}
+ .lat-identity #tab-planning .service-head h2{font-size:24px}
+ .lat-identity #tab-planning .service-route{padding:12px 19px}
+ .lat-identity #tab-planning .service-route .service-airports b{font-size:clamp(26px,2.4vw,36px)}
+ .lat-identity #tab-planning .service-times{margin-top:7px}
+ .lat-identity #tab-planning :is(.service-times,.service-next)>div{padding:8px 11px;gap:3px}
+ .lat-identity #tab-planning :is(.service-times,.service-next) b{font-size:clamp(14px,1.3vw,19px)}
+ .lat-identity #tab-planning .service-actions{margin-top:6px}
+ .lat-identity #tab-planning .crew-roster{padding:10px 13px}
+ .lat-identity #tab-planning .crew-roster .crew-day{min-height:87px}
+ .lat-identity #tab-vol>.top{min-height:clamp(110px,17vh,155px)}
+ .lat-identity #tab-vol .cockpit-brief{min-height:108px;padding:14px 20px}
+ .lat-identity #tab-vol .cockpit-brief h2{font-size:26px;margin:6px 0}
+ .lat-identity #tab-vol .cockpit-brief p{font-size:13px}
+ .lat-identity #tab-vol .cockpit-brief .btn.ghost{min-height:32px;margin-top:8px}
+ .lat-identity #tab-hgc>.top,.lat-identity #tab-livrees>.top{min-height:clamp(130px,21vh,190px)}
+}
+/* When there is no tracked flight, ACARS is a distinct standby workspace.
+   Preparation stays one click away; no fictional indicators or positions. */
+.lat-identity #tab-vol[data-identity-mode=acars] #prep>.cockpit-brief,
+.lat-identity #tab-vol[data-identity-mode=acars] #prep>.cards2{display:none}
+.identity-acars-standby{min-height:120px;flex-wrap:wrap}
+.identity-acars-state{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:12px;width:100%}
+.identity-acars-state>span{display:grid;background:#0d213b;border:1px solid #406184;padding:12px;gap:6px;color:#bed1e9;font-size:11px;text-transform:uppercase;letter-spacing:.07em}
+.identity-acars-state b{font:700 23px Consolas,monospace;color:#eaf4ff}
+@media(max-width:700px){.identity-acars-state{grid-template-columns:repeat(2,minmax(0,1fr))}}

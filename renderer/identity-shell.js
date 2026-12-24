@@ -102,7 +102,7 @@
   }
   // Local time, existing profile and simulator state. No external requests.
   function displayIdentity(){
-    const profile=id('pName')?.textContent?.trim()||'';
+    const profile=String(S.store?.settings?.pilot||id('pName')?.textContent||'').trim();
     const hour=new Date().getHours();
     const name=profile&&profile!=='Pilote'?profile:'';
     const welcome=name?(hour>=18||hour<5?'Bonsoir, ':'Bonjour, ')+name+'.':'Bienvenue à bord.';
