@@ -11,7 +11,7 @@
   return '<h3>Mes disponibilités volontaires (UTC)</h3><p class="muted small">Indique le créneau pendant lequel tu souhaites piloter et l’aéroport où tu peux commencer. Tu peux retirer ta disponibilité.</p><div class="row wrap assign-fields"><label class="field">Départ OACI<input id="assignDep" maxlength="4" placeholder="LFPG"></label><label class="field">Début UTC<input type="datetime-local" id="assignStart"></label><label class="field">Fin UTC<input type="datetime-local" id="assignEnd"></label>'+btn('available','Déclarer volontairement')+'</div>'+
     table(['Aéroport','Début UTC','Fin UTC','État',''],arr(p.availability).map(x=>[esc(x.departure),esc(stamp(x.starts_at)),esc(stamp(x.ends_at)),x.active?'Déclaré':'Retiré',x.active?btn('withdraw','Retirer','data-id="'+esc(x.id)+'"'):'']))+
     '<h3>Mes qualifications validées</h3><p>'+esc(arr(p.qualifications).filter(x=>x.active).map(x=>x.type).join(', ')||'Aucune qualification confirmée par la Direction')+'</p>'+
-    '<h3>Mes affectations planifiées</h3>'+table(['Vol','Trajet','Départ UTC','Arrivée UTC','Avion','État'],arr(p.assignments).map(x=>[esc(x.flight),esc(x.departure)+' → '+esc(x.arrival),esc(stamp(x.dep_at)),esc(stamp(x.arr_at)),esc(x.reg+' · '+x.type),esc(x.state==='released'?'Retirée':x.review===true?'À revoir · planifiée':'Planifiée · vol non observé')]));
+    '<h3>Mes affectations planifiées</h3><p class="muted small">Pour piloter une affectation non bloquée, ouvre Préparer / réserver un vol, choisis exactement l’immatriculation et le numéro, la route et les horaires du programme ci-dessous, puis réserve normalement. L’affectation ne réserve rien. Si elle est à revoir, contacte la Direction.</p>'+btn('prepare','Ouvrir Préparer / réserver un vol')+table(['Vol','Trajet','Départ UTC','Arrivée UTC','Avion','État'],arr(p.assignments).map(x=>[esc(x.flight),esc(x.departure)+' → '+esc(x.arrival),esc(stamp(x.dep_at)),esc(stamp(x.arr_at)),esc(x.reg+' · '+x.type),esc(x.state==='released'?'Retirée':x.review===true?'À revoir · planifiée':'Planifiée · vol non observé')]));
  }
  function direction(p){
   if(p.admin!==true)return '';
@@ -47,6 +47,7 @@
   $('assignmentPortal').addEventListener('click',async ev=>{
    const b=ev.target.closest?.('[data-assign]');if(!b||busy||!p)return;const a=b.dataset.assign;
    if(a==='available'){const departure=($('assignDep')?.value||'').trim().toUpperCase(),start=utc($('assignStart')?.value),end=utc($('assignEnd')?.value);if(!start||!end||!/^[A-Z0-9]{4}$/.test(departure)){msg('Renseigne ton aéroport et tes deux heures UTC.');return;}return change(a,{departure,start,end},'Déclarer volontairement ce créneau à la Direction ?');}
+   if(a==='prepare'){w.document.getElementById('planningPrepareTab')?.click();return;}
    if(a==='withdraw')return change(a,{id:Number(b.dataset.id)},'Retirer la disponibilité ? Une affectation existante devra être revue.');
    if(p.admin!==true)return;
    if(a==='qualify'||a==='disqualify')return change('qualify',{pilot:$('assignPilot')?.value,type:$('assignType')?.value,active:a==='qualify'},a==='qualify'?'Confirmer la qualification vérifiée du pilote ?':'Retirer la qualification ?');

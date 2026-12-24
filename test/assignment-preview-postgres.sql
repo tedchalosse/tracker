@@ -162,4 +162,55 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000006'
 select public.take_aircraft('F-OTHER',now()+interval '1 hour');
 select public.release_aircraft('F-OTHER',0);
 reset role;
-select 'PASS isolated assignment fixtures' as result;
+-- Real historical RPC compatibility, with a genuine new programme occurrence
+-- starting within the legacy maximum 24h booking range, independent of UTC midnight.
+select set_config('fixture.dep2',date_trunc('minute',now()+interval '2 hours')::text,false);
+select set_config('fixture.day2',((current_setting('fixture.dep2')::timestamptz at time zone 'UTC')::date)::text,false);
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000006',false);
+select public.lat_assign_available(now()+interval '5 minutes',now()+interval '6 hours','LFBD');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+select public.lat_assign_qualify('LAT006','A320',true);
+insert into public.company_flights(number,dep_airport,arr_airport,dep_utc,block_min,aircraft_type,days)
+ values('LAT109','LFBD','LFPG',to_char(current_setting('fixture.dep2')::timestamptz at time zone 'UTC','HH24:MI'),60,'A320',
+ array[extract(isodow from current_setting('fixture.day2')::date)::smallint]);
+do $declare p jsonb:=public.lat_assign_preview(current_setting('fixture.day2')::date);r jsonb;begin
+ if not exists(select 1 from jsonb_array_elements(p->'rows') x where x->>'flight'='LAT109' and x->>'status'='candidate' and x->>'pilot'='LAT006' and x->>'reg'='F-OTHER') then raise exception 'near-term candidate missing';end if;
+ r:=public.lat_assign_commit(current_setting('fixture.day2')::date,p);
+ if (r->>'assigned')::int<>1 then raise exception 'near-term commit count';end if;
+end$;
+-- Old actual RPC: incompatible pilot cannot take that aircraft across its planned occupancy.
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
+do $begin
+ begin perform public.take_aircraft('F-OTHER',now()+interval '4 hours');raise exception 'legacy incompatible take accepted';
+ exception when exclusion_violation then null;end;
+end$;
+-- Assigned pilot can still use the old take/release, then take and complete a flight.
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000006',false);
+select public.take_aircraft('F-OTHER',now()+interval '4 hours');
+select public.release_aircraft('F-OTHER',0);
+select public.take_aircraft('F-OTHER',now()+interval '4 hours');
+do $declare r jsonb;begin
+ r:=public.finish_flight('F-OTHER','LAT109','LFBD','LFPG',60,-150,false);
+ if r->>'kept'<>'false' or not (r?'maintenance') then raise exception 'legacy finish did not enter maintenance';end if;
+end$;
+reset role;
+do $begin
+ if not exists(select 1 from public.aircraft_bookings where reg='F-OTHER' and kind='maintenance') then raise exception 'legacy maintenance blocked';end if;
+ if not exists(select 1 from public.aircraft_state where reg='F-OTHER' and location='LFPG' and last_flight->>'callsign'='LAT109') then raise exception 'legacy finish state missing';end if;
+end$;
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+select public.lat_assign_release('LAT109',current_setting('fixture.day2')::date);
+-- Releasing the assignment did not alter the programme or maintenance.
+reset role;
+do $begin
+ if not exists(select 1 from public.company_flights where number='LAT109' and active) then raise exception 'assignment release cancelled programme';end if;
+ if not exists(select 1 from public.aircraft_bookings where reg='F-OTHER' and kind='maintenance') then raise exception 'assignment release cancelled maintenance';end if;
+end$;
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+select public.hangar_admin('end_maint','F-OTHER');
+reset role;
+do $begin if exists(select 1 from public.aircraft_bookings where reg='F-OTHER') then raise exception 'legacy end maintenance failed';end if;end$;
+select 'PASS isolated assignment fixtures including legacy booking, release, finish and maintenance' as result;

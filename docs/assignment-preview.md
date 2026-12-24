@@ -19,3 +19,5 @@ Prévisualisation sans écriture ; confirmation compare le JSON recalculé en tr
 5. Pour retour arrière sur staging, arrêter toute utilisation et supprimer le trigger et les fonctions nouvelles ; conserver/exporter les tables privées avant toute suppression. Rétrécir la contrainte de type d'avion uniquement si aucun vol nouveau type n'a été ajouté. Ne jamais faire de rollback destructif sans accord et sauvegarde ; aucune action de rollback effectuée ici.
 
 La Test.19 reste un prototype tant qu'un essai réel du partage/réservation sur staging, puis une validation Electron/Windows distincte, n'ont pas été autorisés et validés.
+
+Parcours pilote : ouvrir Préparer / réserver un vol, vérifier le même numéro, la route, l'horaire et l'immatriculation, puis réserver soi-même. Le bouton de navigation ne réserve rien et ne sélectionne aucun autre vol.
