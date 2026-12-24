@@ -60,7 +60,7 @@ async function read(chat,now=Date.now(),opts={}){
   const prev=await rpc('lat_auto_program',{p_day:yesterday});
   const previous=prev?.error?null:normalize(prev?.data,yesterday);
   if(!previous)return {ok:false,error:'Programme de la veille indisponible ; rotations nocturnes non vérifiées.'};
-  if(current.source!=='manual_catalogue')notice+=(notice?' ':'')+'Planning Discord existant conservé, non actualisé automatiquement en mode officiel.';
+  if(current.source!=='manual_catalogue')notice+=(notice?' ':'')+'Discord : programme officiel uniquement si le module serveur est activé.';
   const evidence=[...previous.rows,...current.rows];
   return {ok:true,flights:[...previous.rows.filter(f=>f.arrEst>now),...current.rows].sort((a,b)=>a.depEst-b.depEst||a.number.localeCompare(b.number)),
     evidence,mode:current.source,enabled:current.enabled,autoAssign:current.autoAssign,notice,

@@ -1,5 +1,27 @@
 [
   {
+    "version": "1.2.2-test.35",
+    "date": "2026-12-24",
+    "added": [
+      "Tableau Discord officiel : signal de vol en cours volontaire, exact et récent, sans coordonnées ni nom personnel ; migration SQL requise."
+    ],
+    "fixed": [
+      "Un seul message du planning du jour, édité si le programme ou ses états changent. Aucun vol proposé ou inventé."
+    ],
+    "removed": []
+  },
+  {
+    "version": "1.2.2-test.34",
+    "date": "2026-12-24",
+    "added": [
+      "Navigation unique : les Réglages, profil, annonces, mises à jour, avis et diagnostic, recherche et démarrage restent accessibles."
+    ],
+    "fixed": [],
+    "removed": [
+      "Ancien menu latéral redondant de l'interface."
+    ]
+  },
+  {
     "version": "1.2.2-test.33",
     "date": "2026-12-24",
     "added": [
