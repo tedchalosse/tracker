@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="modern-home.css">
 <link rel="stylesheet" href="modern-flights.css">
 <link rel="stylesheet" href="planning-board.css">
+<link rel="stylesheet" href="pilot-service.css">
 <link rel="stylesheet" href="modern-company.css">
 <link rel="stylesheet" href="flight-cockpit.css">
 <link rel="stylesheet" href="home-live-map.css">
@@ -279,10 +280,13 @@
     <!-- ===================== PLANNING DU JOUR ===================== -->
     <section class="tab" id="tab-planning">
       <header class="top">
-        <div><h1>Planning du jour</h1><div class="sub" id="planSub">Choisis un avion et une destination pour ton prochain vol virtuel</div></div>
-        <button class="btn ghost" id="btnPlanRefresh">Autres vols</button>
+        <div><h1>Ma journée</h1><div class="sub">Feuille de service pilote · horaires UTC</div></div>
       </header>
       <div class="body">
+        <section class="card pilot-service" aria-labelledby="pilotServiceTitle"><div id="pilotService" aria-live="polite"><h2 id="pilotServiceTitle">Feuille de service</h2><p class="muted small">Lecture de ton planning…</p></div></section>
+        <details id="serviceLegacy" class="service-details">
+          <summary>Choisir un vol ou gérer ma rotation manuellement</summary>
+          <div class="service-legacy-inner"><div class="row between wrap"><div class="sub" id="planSub">Suggestions locales de simulation · non confirmées</div><button class="btn ghost" id="btnPlanRefresh">Autres vols</button></div>
         <div class="card gen-mine" id="genMine" hidden></div>
         <div class="card flight-filter-card">
           <div class="flight-filter-heading">
@@ -309,8 +313,8 @@
           </details>
         </div>
         <div id="genList"></div>
-        <div class="card" id="flightAdmin" hidden></div>
-        <p class="muted small">Suggestions de simulation uniquement, horaires estimés (UTC), pas un programme de vols réels. Les réservations sont vérifiées par le serveur. Court-courrier : moins de 1 500 km · moyen-courrier : 1 500 à 4 000 km · long-courrier : plus de 4 000 km. L’A320 fait du court et du moyen-courrier, le 777-300ER du moyen et du long-courrier.</p>
+        <p class="muted small">Suggestions locales de simulation uniquement, horaires estimés UTC, pas de programme serveur confirmé. Les réservations sont vérifiées par le serveur.</p></div></details>
+        <details id="serviceDirection" class="service-details" hidden><summary>Gestion Direction · programme des vols</summary><div class="card" id="flightAdmin" hidden></div></details>
       </div>
     </section>
 
@@ -647,6 +651,7 @@
 <script src="hangar-wear.js"></script>
 <script src="debrief.js"></script>
 <script src="operations.js"></script>
+<script src="pilot-service.js"></script>
 <script src="app.js"></script>
 <script src="pilot-access-admin.js"></script>
 <script src="modern-shell.js"></script>

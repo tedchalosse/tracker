@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const src=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8'),html=fs.readFileSync(path.join(__dirname,'../renderer/index.html'),'utf8');
 const cut=(start,end)=>src.slice(src.indexOf(start),src.indexOf(end,src.indexOf(start)));
-const {planningAircraftState:status,planningRotationMap:map}=new Function('esc',cut('function planningAircraftState','function renderPlanning()')+cut('function planningRotationMap','// Ma journée :')+'return {planningAircraftState,planningRotationMap};')(String);
+const {planningAircraftState:status,planningRotationMap:map}=new Function('esc',cut('function planningAircraftState','// ---------------- feuille de service personnelle')+cut('function planningRotationMap','// Ma journée :')+'return {planningAircraftState,planningRotationMap};')(String);
 const now=1000000,plane={reg:'F-HLAT',location:'LFQQ',active:true,condition:90,since_check:300,pending_maint:0,pending_hard:false},hg={homeReadAt:now,bookingsKnown:true,bookings:[]},book={confirmedAt:now};
 assert.equal(status(plane,null,hg,book,now).kind,'available');
 assert.equal(status(plane,null,{...hg,homeReadAt:now-180001},book,now).kind,'unknown');

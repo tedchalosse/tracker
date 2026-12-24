@@ -1,0 +1,39 @@
+/* Personal dispatch sheet, compact and scoped. Legacy planning remains accessible. */
+#tab-planning .pilot-service{padding:18px;border:1px solid #d5e0ed;border-radius:12px;min-width:0;background:#f9fbff}
+#tab-planning .service-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+#tab-planning .service-kicker{font-size:10px;font-weight:800;letter-spacing:.11em;color:#3b6087}
+#tab-planning .service-head h2{color:#102f54;font-size:23px;margin:3px 0}
+#tab-planning .service-tag{background:#e5edf9;border:1px solid #c8d6ed;color:#173b69;padding:5px 8px;border-radius:7px;font-size:11px;font-weight:700}
+#tab-planning .service-route{background:linear-gradient(115deg,#112c51,#0b1c39);border-left:4px solid #c8102e;border-radius:10px;padding:14px;color:#e8f3ff;display:flex;justify-content:space-between;align-items:center;gap:14px}
+#tab-planning .service-route .service-kicker{color:#b4d2ec;letter-spacing:.04em}
+#tab-planning .service-route h3{color:#fff;font-size:17px;margin:4px 0}
+#tab-planning .service-airports{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+#tab-planning .service-airports span{display:grid;min-width:0;gap:2px}
+#tab-planning .service-airports b{font-size:26px;line-height:1;color:#fff}
+#tab-planning .service-airports small{color:#c3d8ed;font-size:11px;overflow-wrap:anywhere}
+#tab-planning .service-airports i{font-style:normal;color:#74d4f5;font-size:23px}
+#tab-planning .service-plane{display:grid;gap:3px;text-align:right}
+#tab-planning .service-plane b{color:#fff;font-size:19px}
+#tab-planning .service-plane small{color:#a9d8ed;font-size:11px}
+#tab-planning .service-times,#tab-planning .service-next{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:8px}
+#tab-planning .service-next{grid-template-columns:1fr 2fr}
+#tab-planning .service-times>div,#tab-planning .service-next>div{background:white;border:1px solid #d6e0ec;border-radius:7px;padding:9px;display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
+#tab-planning .service-times span,#tab-planning .service-next span{font-size:11px;color:#4a6686;font-weight:700}
+#tab-planning .service-times b,#tab-planning .service-next b{font-weight:800;color:#143963;font-size:16px}
+#tab-planning .service-times small,#tab-planning .service-next small{font-size:11px;color:#5a718d}
+#tab-planning .service-times select{font-size:11px;max-width:100%;margin-top:4px;display:block}
+#tab-planning .service-actions{margin-top:10px;gap:8px}
+#tab-planning .service-empty{background:#eef4fc;border:1px solid #cdd9e9;border-radius:8px;padding:14px}
+#tab-planning .service-empty h3,#tab-planning .service-choices h3{color:#153b69;margin:0;font-size:16px}
+#tab-planning .service-choices{margin-top:12px;padding-top:10px;border-top:1px solid #d7e3ef}
+#tab-planning .service-choices .field{margin:0;max-width:100%}
+#tab-planning .service-offer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid #d9e3ef}
+#tab-planning .service-offer>div{min-width:0;display:grid;gap:3px;overflow-wrap:anywhere}
+#tab-planning .service-offer b{color:#183f6d}
+#tab-planning .service-offer small{font-size:11px;color:#536f91}
+#tab-planning .service-details{border:1px solid #cbd9eb;background:#f4f8fc;border-radius:9px;padding:10px 12px;min-width:0}
+#tab-planning .service-details summary,#tab-planning #serviceAll summary{font-weight:750;color:#183d6c;cursor:pointer;font-size:13px}
+#tab-planning .service-legacy-inner{display:grid;gap:10px;margin-top:10px}
+#tab-planning .service-message{font-size:12px;padding:8px;background:#e4edf8;color:#274769;border-radius:6px;margin:10px 0 0}
+@media(max-width:850px){#tab-planning .pilot-service{padding:12px}#tab-planning .service-route{padding:10px;gap:8px}#tab-planning .service-airports{gap:9px}#tab-planning .service-airports b{font-size:22px}#tab-planning .service-times>div,#tab-planning .service-next>div{padding:7px}#tab-planning .service-times b,#tab-planning .service-next b{font-size:13px}}
+@media(max-width:520px){#tab-planning .service-route{flex-wrap:wrap}#tab-planning .service-plane{text-align:left}#tab-planning .service-times{grid-template-columns:1fr 1fr}#tab-planning .service-times>div:first-child{grid-column:1/-1}#tab-planning .service-next{grid-template-columns:1fr}#tab-planning .service-offer{flex-wrap:wrap}}
