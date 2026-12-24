@@ -23,7 +23,7 @@ jobs:
           PGHOST: localhost
           PGUSER: postgres
           PGDATABASE: mock_rotation
-        run: psql -v ON_ERROR_STOP=1 -f test/late-service-forecast-postgres.sql
+        run: psql -v ON_ERROR_STOP=1 -f test/own-assignment-cancel-postgres.sql
   test:
     if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-integrated-1.2.2-test.31'
     runs-on: windows-latest
@@ -74,6 +74,9 @@ jobs:
       - name: Vérifier les nouvelles rubriques et commandes sur trois tailles
         timeout-minutes: 3
         run: npx --no-install electron test/identity-electron.cjs
+      - name: Vérifier annulation réelle de l’affectation personnelle dans Electron
+        timeout-minutes: 3
+        run: npx --no-install electron test/own-assignment-cancel-electron.cjs
       - name: Garder les captures d'interface LAT
         uses: actions/upload-artifact@v4
         with:

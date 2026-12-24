@@ -5,7 +5,8 @@
     "added": [],
     "fixed": [
       "Un seul onglet Planning : Ma journée et Mon calendrier (14 jours) réunis, sans modifier les affectations, les disponibilités ni les réservations.",
-      "Hangar : illustrations locales correspondant aux immatriculations et aux types connus lorsque la photo de la livrée manque ou ne charge pas. La photo configurée reste prioritaire."
+      "Hangar : illustrations locales correspondant aux immatriculations et aux types connus lorsque la photo de la livrée manque ou ne charge pas. La photo configurée reste prioritaire.",
+      "Annulation d’une affectation personnelle future : le vol disparaît de Ma journée après confirmation serveur. La réservation personnelle exacte est libérée le cas échéant ; le programme de la compagnie et les vols déjà effectués sont préservés (module serveur requis)."
     ],
     "removed": [
       "Doublon Service dans la navigation principale."

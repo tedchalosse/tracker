@@ -7,6 +7,10 @@ assert.ok(html.indexOf('id="serviceAvailability"')<html.indexOf('id="assignmentP
 assert.match(html,/Ma journée/);assert.match(app,/data-service-assigned/);
 assert.match(app,/AssignmentsUI\?\.setDirectionAccess/);
 assert.match(main,/handlePilot\('assign:request'/);assert.match(preload,/assignmentRequest: \(action,payload\)/);
+const own={flight:'LAT3208',day:'2026-12-24',reg:'F-ATRI',dep:'2026-12-24T20:30:00Z',arr:'2026-12-25T03:10:00Z',from:'LFPG',to:'OMDB',type:'A359',bookingUntil:'2026-12-25T05:10:00Z'};
+assert.deepEqual(api.args('release-own',own),['lat_assign_release_own',{p_flight:own.flight,p_day:own.day,p_reg:own.reg,p_dep:own.dep,p_arr:own.arr,p_from:own.from,p_to:own.to,p_type:own.type,p_booking_until:own.bookingUntil}]);
+for(const changed of [{day:'2026-12-25'},{reg:'F-ATRI;DROP'},{from:'OMDB'},{type:'A350'},{dep:'not a date'},{bookingUntil:'invalid'}])assert.equal(api.args('release-own',{...own,...changed}),null);
+assert.match(app,/data-service-cancel/);assert.match(main,/action==='release-own'/);assert.match(main,/flight\|\|flightStarting\|\|assignmentCancelBusy/);
 assert.equal(api.args(' arbitrary',{}),null);
 assert.equal(api.args('preview',{day:'2026-02-31'}),null);
 assert.equal(api.args('available',{start:'2026-12-24T05:00:00Z',end:'2026-12-24T06:00:00Z',departure:'LFPG'})[0],'lat_assign_available');

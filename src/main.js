@@ -1093,8 +1093,32 @@ app.whenReady().then(() => {
     const result=await opWithin(()=>operations.history(chat,reg,limit),null);
     return opStill(who)?result:null;
   });
+  // Explicit personal cancellation only: no automatic release on simulator disconnection.
+  let assignmentCancelBusy=false;
+  const exactLocalAssignment=(g,p)=>!!g&&!g.doneAt&&g.number===p.flight&&g.reg===p.reg&&g.from===p.from&&g.to===p.to&&g.type===p.type&&g.depEst===Date.parse(p.dep)&&g.arrEst===Date.parse(p.arr);
+  function clearCancelledLocal(who,p){
+    if(store.genPilotMatricule!==who||!exactLocalAssignment(store.genFlight,p))return;
+    store.genFlight=null;store.genDay=null;store.genDayDate=null;store.genPilotMatricule=null;
+    saveStore();scenesRelease();discordDayPush();
+    send('gen:changed',{flight:null,day:null,ownConfirmed:false});
+  }
   handlePilot('assign:request', async (_e, action, payload) => {
     const who=pilotAccess.state.matricule;chatProfile();
+    if(action==='release-own'){
+      if(!assignmentPortal.args(action,payload)||flight||flightStarting||assignmentCancelBusy||recoveryBlocked)return {ok:false,error:'Vol actif, sauvegarde ou annulation déjà en cours.'};
+      if(payload.bookingUntil!=null&&(store.genPilotMatricule!==who||!exactLocalAssignment(store.genFlight,payload)))return {ok:false,error:'Réservation locale non confirmée. Aucune réservation modifiée.'};
+      if(listReports().some(r=>r.mode==='sim'&&r.pilotMatricule===who&&r.companyReg===payload.reg&&r.from===payload.from&&r.to===payload.to&&r.date&&Date.parse(r.date)>=Date.parse(payload.dep)-45*60000))return {ok:false,error:'Un rapport correspondant est déjà enregistré.'};
+      assignmentCancelBusy=true;
+      try{
+        const result=await opWithin(()=>assignmentPortal.request(chat,action,payload),{ok:false,error:'Annulation non confirmée. Actualise Ma journée avant de réessayer.'});
+        if(!opStill(who))return {ok:false,error:'Compte modifié. Actualise Ma journée.'};
+        if(result.ok&&['released','already_released'].includes(result.data?.status)){
+          serviceProgramme=null;serviceReadEpoch++;servicePreview=null;
+          clearCancelledLocal(who,payload);
+        }
+        return result;
+      }finally{assignmentCancelBusy=false;}
+    }
     const result=await opWithin(()=>assignmentPortal.request(chat,action,payload),{ok:false,error:'Confirmation non obtenue. Consulte le portail avant de réessayer.'});
     if(!opStill(who))return {ok:false,error:'Accès pilote non confirmé.'};
     if(!['portal','roster','roster-preview','roster-all','late-preview','late-service-preview'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;} // no stale personal assignment/PDF after a mutation
@@ -1745,7 +1769,7 @@ app.whenReady().then(() => {
   handlePilot('flight:start', async (_e, o) => {
     if (o && o.mode === 'demo' && !(await adminNow())) return { ok: false, error: 'Le vol de démonstration est réservé à la direction.' };
     if (recoveryBlocked) return {ok:false,error:'Une sauvegarde d’un autre pilote est conservée. Impossible de la remplacer.'};
-    if (flight||flightStarting) return {ok:false,error:'Un vol est déjà actif ou sauvegardé. Termine-le ou annule-le explicitement avant un nouveau départ.'};
+    if (flight||flightStarting||assignmentCancelBusy) return {ok:false,error:'Un vol est déjà actif ou sauvegardé. Termine-le ou annule-le explicitement avant un nouveau départ.'};
     o = o || {};
     let plan = o.plan || null;
     if(plan?.latDispatch){

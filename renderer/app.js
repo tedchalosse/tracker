@@ -984,7 +984,7 @@ afv.on('flight:cancelled', (d) => {
   resetFlightUi();
   cancelPlanned().catch(() => {}); // le vol du planning équipage est annulé aussi
   if (S.volDetached) afv.briefAction({ kind: 'vol', type: 'close' }); // tracker de vol détaché fermé aussi
-  const txt = 'Vol annulé : ' + ((d && d.why) || 'simulateur fermé') + '. Aucun rapport n’est enregistré, et il est retiré de ton planning équipage.';
+  const txt = 'Vol annulé : ' + ((d && d.why) || 'simulateur fermé') + '. Aucun rapport n’est enregistré. Une affectation officielle reste au planning tant qu’elle n’est pas retirée explicitement.';
   addAlert('Vol annulé', txt, 'red');
   $('flightSub').textContent = txt;
 });
@@ -1010,7 +1010,7 @@ $('btnStop').addEventListener('click', async () => {
   if(stopped?.ok===false){addAlert('Rapport sauvegardé',stopped.error,'red');return;}
   resetFlightUi();
   try { await cancelPlanned(); } catch (e) { /* planning indisponible */ } // le vol du planning équipage est annulé aussi
-  addAlert('Vol annulé', 'Tu as annulé le vol : aucun rapport n’est enregistré, et il est retiré de ton planning équipage.', 'red');
+  addAlert('Vol annulé', 'Tu as arrêté le suivi : aucun rapport n’est enregistré. Une affectation officielle reste au planning tant qu’elle n’est pas retirée explicitement.', 'red');
   $('flightSub').textContent = 'Vol annulé. Prépare ton vol pour recommencer';
 });
 function resetFlightUi({ completed = false } = {}) {
@@ -2467,7 +2467,7 @@ function renderPilotService(){
     const prepared=local&&S.gen.flight&&!S.gen.flight.doneAt;
     const dispatchUnavailable=!!S.plan2.dayErr||!S.store?.settings?.simbrief;
     const action=assigned&&!c.localPrepared?'<button type="button" class="btn red" data-service-assigned'+(!m.canPrepare||S.serviceBusy?' disabled':'')+'>Réserver et préparer ce vol</button>':prepared&&!planOk&&(!S.sbWatch||S.plan2.dayErr)?'<a class="btn red" data-daysb href="'+e(planSimbrief(S.gen.flight))+'" target="_blank" rel="noopener">Ouvrir SimBrief</a>':'';
-    html+='<div class="service-actions row wrap">'+action+(prepared&&!planOk&&S.plan2.dayErr?'<button type="button" class="btn ghost" data-dayload>Réessayer l’import</button>':'')+(prepared&&!planOk&&dispatchUnavailable?'<button type="button" class="btn ghost" data-service-dispatch>Utiliser LAT Dispatch</button>':'')+(planOk?'<span class="muted small">✓ '+(S.plan?.latDispatch?'Dossier LAT Dispatch chargé':'Plan SimBrief chargé')+'</span>':prepared?'<span class="muted small">'+e(S.plan2.dayErr||'Le plan sera chargé automatiquement après Generate Flight.')+'</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'</div>';
+    html+='<div class="service-actions row wrap">'+action+(assigned&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-cancel'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Annuler ce vol</button>':'')+(prepared&&!planOk&&S.plan2.dayErr?'<button type="button" class="btn ghost" data-dayload>Réessayer l’import</button>':'')+(prepared&&!planOk&&dispatchUnavailable?'<button type="button" class="btn ghost" data-service-dispatch>Utiliser LAT Dispatch</button>':'')+(planOk?'<span class="muted small">✓ '+(S.plan?.latDispatch?'Dossier LAT Dispatch chargé':'Plan SimBrief chargé')+'</span>':prepared?'<span class="muted small">'+e(S.plan2.dayErr||'Le plan sera chargé automatiquement après Generate Flight.')+'</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'</div>';
   }else if(m.localUnavailable){
     html+='<div class="service-empty"><h3>Sélection locale à vérifier</h3><p class="muted small">Aucun vol personnel confirmé. La feuille ne reprend pas une sélection d’un autre compte.</p><button class="btn ghost" data-service-import>Consulter mon dossier SimBrief</button></div>';
   }else{
@@ -2616,7 +2616,33 @@ async function openLatDispatch(){
     cancel.addEventListener('click',close);actions.append(use,save,cancel);modal.append(actions);document.body.append(modal);modal.showModal();S.serviceMessage='Dossier LAT Dispatch prêt à vérifier.';
   }catch(e){S.serviceMessage=e.message||'LAT Dispatch indisponible.';}finally{S.serviceBusy=false;renderPilotService();}
 }
+// Withdraw only the exact, still-future assignment displayed to the authenticated pilot.
+async function cancelOwnAssignment(shown){
+  const before=serviceModel(),who=before?.matricule;
+  if(!before?.authorized||!before.assignmentKnown||shown?.kind!=='assignment'||!who||shown.reportAt||shown.depEst<=Date.now()||S.flight||S.serviceBusy||S.gen.busy)return;
+  if(!window.confirm('Retirer ton affectation '+shown.number+' '+shown.from+' → '+shown.to+' ? La réservation exacte sera libérée si elle est confirmée. Le vol reste au programme de la compagnie.'))return;
+  S.serviceBusy=true;let message='Annulation non confirmée. Actualise Ma journée.';
+  try{
+    await loadPlanning(true,false);
+    const m=serviceModel(),f=m?.current;
+    if(!m?.authorized||m.matricule!==who||!m.assignmentKnown||f?.kind!=='assignment'||!window.PilotService.sameAssignment(f,shown)||f.reportAt||f.depEst<=Date.now()||S.flight)throw Error('Affectation ou compte modifié. Aucune annulation demandée.');
+    const iso=t=>new Date(t).toISOString().replace(/\.000Z$/,'Z');
+    const b=bookingOf(f.reg),bookingUntil=b?.mine===true&&!b.maint&&f.localPrepared&&S.gen.sheetOwn===true&&sameServiceExpected(S.gen.flight,f)&&b.until===f.arrEst+7200000?iso(b.until):null;
+    const r=await afv.assignmentRequest('release-own',{flight:f.number,day:iso(f.depEst).slice(0,10),reg:f.reg,dep:iso(f.depEst),arr:iso(f.arrEst),from:f.from,to:f.to,type:f.type,bookingUntil});
+    if(!r?.ok){message=r?.error||message;return;}
+    const status=r.data?.status;
+    if(!['released','already_released'].includes(status)){
+      message=({past:'Le départ programmé est déjà passé : contacte la Direction.',observed:'Un vol correspondant est déjà consigné : aucune suppression.',booking_conflict:'Réservation non identifiable ou avion pris. Vérifie le hangar ; aucune modification.',not_confirmed:'Affectation non confirmée ou modifiée. Actualise Ma journée.'})[status]||message;return;
+    }
+    if(S.sbWatch?.f&&sameServiceExpected(S.sbWatch.f,f)){clearInterval(S.nextPoll);S.sbWatch=null;S.plan2.dayErr='';}
+    await loadPlanning(true,false);await loadHangar(true);await loadBookings(true);await renderDayNext(false);loadInfosNext();
+    const after=serviceModel();
+    message=after?.authorized&&after.matricule===who&&after.assignmentKnown&&!after.assignments.some(x=>window.PilotService.sameAssignment(x,shown))?'Affectation '+shown.number+' annulée. Le programme de la compagnie reste inchangé.':'Annulation reçue ; actualise Ma journée pour confirmer le nouveau planning.';
+  }catch(e){message=e.message||message;}
+  finally{S.serviceBusy=false;S.serviceMessage=message;renderPlanning();}
+}
 $('pilotService')?.addEventListener('click',async ev=>{
+  if(ev.target.closest('[data-service-cancel]')){await cancelOwnAssignment(serviceModel()?.current);return;}
   if(ev.target.closest('[data-service-dispatch]')){await openLatDispatch();return;}
   if(ev.target.closest('[data-service-refresh]')){if(!S.serviceBusy)await loadPlanning(true);return;}
   if(ev.target.closest('[data-service-legacy]')){if(!$('serviceLegacy').hidden)$('serviceLegacy').open=true;return;}
@@ -2809,7 +2835,11 @@ document.addEventListener('click', async (e) => {
   const c = e.target.closest('[data-gencat]'); if (c && !c.disabled) { S.gen.cat = c.dataset.gencat; S.gen.res = null; renderPlanning(); genLoad(); return; }
   if (e.target.closest('[data-genfromreset]')) { S.gen.from = null; genLoad(); return; }
   const t = e.target.closest('[data-gentake]'); if (t) { const f = S.gen.res && S.gen.res.flights.find((x) => x.key === t.dataset.gentake); if (f) genTake(f); return; }
-  if (e.target.closest('[data-gencancel]')) { await cancelPlanned(); return; }
+  if (e.target.closest('[data-gencancel]')) {
+    const m=serviceModel(),f=m?.current;
+    if(f?.kind==='assignment'&&f.localPrepared&&!f.reportAt&&f.depEst>Date.now()){await cancelOwnAssignment(f);return;}
+    await cancelPlanned();return;
+  }
 });
 document.addEventListener('change', (e) => {
   if (e.target && e.target.id === 'genFromSel') { S.gen.from = e.target.value; genLoad(); }
