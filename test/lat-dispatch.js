@@ -1,0 +1,23 @@
+'use strict';
+const assert=require('node:assert/strict'),d=require('../src/lat-dispatch');
+const now=Date.parse('2026-12-24T17:00:00Z'),who='LAT001',flight={number:'LAT3208',reg:'F-ATRI',from:'LFPG',to:'OMDB',type:'A359',depEst:now+3600000,arrEst:now+7.5*3600000};
+const airports={LFPG:{name:'Paris CDG',lat:49.01,lon:2.55},OMDB:{name:'Dubai',lat:25.25,lon:55.36}};
+const route={id:123,fromICAO:'LFPG',toICAO:'OMDB',cycle:{ident:'FPD2106',year:21,release:6},updatedAt:'2026-12-24T00:00:00Z',route:{nodes:[{type:'APT',ident:'LFPG',lat:49.01,lon:2.55},{type:'FIX',ident:'FIXA',lat:45,lon:19,via:null},{type:'FIX',ident:'FIXB',lat:37,lon:38,via:{ident:'A123'}},{type:'APT',ident:'OMDB',lat:25.25,lon:55.36}]}};
+const reports=Array.from({length:3},()=>({pilotMatricule:who,date:new Date(now-86400000).toISOString(),mode:'sim',planAircraft:'A359',fuelUsedKg:36000,blockMinutes:390,flightMinutes:370,distanceNm:2900}));
+(async()=>{
+ let urls=[];const fetcher=async url=>{urls.push(url);return {ok:true,json:async()=>url.includes('search/plans')?[{...route,route:undefined}]:url.includes('/plan/123')?route:url.includes('/metar?')?[{icaoId:'LFPG',obsTime:now/1000,rawOb:'METAR LFPG 241700Z 22010KT CAVOK'}]:url.includes('/taf?')?[{icaoId:'OMDB',validTimeFrom:now/1000,validTimeTo:now/1000+86400,rawTAF:'TAF OMDB 241700Z 2418/2600 CAVOK'}]:[]}};
+ const result=await d.generate({flight,airports,reports,who,now,fetcher});assert.equal(urls.length,4);assert.ok(urls.every(u=>!u.includes(who)&&!u.includes(flight.reg)&&!u.includes(flight.number)&&!u.includes('simbrief')));
+ assert.equal(result.sourceRoute.cycle,'FPD2106');assert.equal(result.sourceRoute.route,'FIXA A123 FIXB');assert.equal(result.observedFuel.samples,3);assert.equal(result.observedFuel.estimatedBurnKg,36000);assert.match(result.weather.LFPG.metar,/METAR LFPG/);assert.match(result.weather.OMDB.taf,/TAF OMDB/);
+ const p=d.trackerPlan(result,{useRoute:true,flightLevel:350,fuelKg:45000});assert.equal(p.flightNumber,flight.number);assert.equal(p.registration,flight.reg);assert.equal(p.route_points.length,2);assert.equal(p.cruiseAlt,35000);assert.equal(p.fuelPlanKg,45000);assert.equal(p.sid,'');assert.equal(p.star,'');assert.equal(p.origin.elev,null);assert.equal(p.alternate,null);
+ const noRoute=d.trackerPlan(result);assert.equal(noRoute.route,'');assert.deepEqual(noRoute.route_points,[]);assert.equal(noRoute.fuelPlanKg,null);assert.equal(noRoute.cruiseAlt,null);
+ assert.match(d.printable(result,{useRoute:true}),/FPD2106/);assert.match(d.printable(result),/Aucune route sélectionnée/);
+ const noInternet=await d.generate({flight,airports,reports:[],who,now,fetcher:async()=>{throw Error('offline')}});assert.equal(noInternet.sourceRoute,null);assert.equal(noInternet.observedFuel,null);assert.equal(noInternet.weather.LFPG.metar,'');assert.ok(noInternet.directDistanceNm>2000);assert.equal(d.trackerPlan(noInternet).route,'');
+ const xml='<FlightPlan.FlightPlan><FPType>IFR</FPType><DepartureID>LFPG</DepartureID><DestinationID>OMDB</DestinationID><ATCWaypoint id="FIXA"><ATCWaypointType>Intersection</ATCWaypointType><WorldPosition>N45° 00\' 00.00", E19° 00\' 00.00",+35000.00</WorldPosition></ATCWaypoint><ATCWaypoint id="FIXB"><ATCWaypointType>Intersection</ATCWaypointType></ATCWaypoint></FlightPlan.FlightPlan>';
+ const imported=d.importPln(xml,result);assert.equal(imported.route,'FIXA FIXB');assert.equal(imported.source,'Plan IFR MSFS importé');assert.equal(imported.geometryComplete,false);assert.deepEqual(imported.points,[]);
+ assert.throws(()=>d.importPln(xml.replace('OMDB','RJTT'),result),/correspond/);assert.throws(()=>d.importPln('<!DOCTYPE foo>'+xml,result),/non autorisé/);
+ assert.equal(d.observedFuel(reports, 'LAT002',flight,now),null);assert.equal(d.observedFuel(reports.map(r=>({...r,planAircraft:'A320'})),who,flight,now),null);
+ assert.equal(d.routeFromDetail(flight,{...route,toICAO:'RJTT'},airports.LFPG,airports.OMDB),null);
+ assert.equal(d.routeFromDetail(flight,{...route,route:{nodes:[route.route.nodes[0],{...route.route.nodes[1],lat:'49'},route.route.nodes.at(-1)]}},airports.LFPG,airports.OMDB),null);
+ await assert.rejects(d.generate({flight:{...flight,to:'XXXX'},airports,reports,who,now,fetcher}),/Coordonnées/);
+ console.log('PASS LAT Dispatch: read-only independent sources, original cycle, exact sector, no fictional route or unmeasured fuel, weather times, simulation-only PDF, offline tracking fallback, private aircraft-specific sample');
+})().catch(err=>{console.error(err);process.exitCode=1;});

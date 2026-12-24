@@ -821,15 +821,15 @@ function renderPlan() {
   const steps = p.steps && p.steps.length ? p.steps.map((s) => 'FL' + Math.round(s.alt / 100) + ' à ' + esc(s.ident)).join(', ') : 'aucun';
   box.innerHTML =
     '<div><div class="k">Vol</div><b>' + esc(p.callsign || '—') + '</b></div>' +
-    '<div><div class="k">Appareil (SimBrief)</div><b>' + esc(p.aircraft || '—') + '</b></div>' +
+    '<div><div class="k">Appareil ('+(p.latDispatch?'LAT Dispatch':'SimBrief')+')</div><b>' + esc(p.aircraft || '—') + '</b></div>' +
     '<div><div class="k">Départ</div><b>' + esc(p.origin.icao) + '</b> · piste ' + esc(p.origin.rwy || '—') + '</div>' +
     '<div><div class="k">Arrivée</div><b>' + esc(p.destination.icao) + '</b> · piste ' + esc(p.destination.rwy || '—') + '</div>' +
-    '<div><div class="k">Croisière</div><b>FL' + Math.round((p.cruiseAlt || 0) / 100) + '</b></div>' +
+    '<div><div class="k">Croisière</div><b>' + (p.cruiseAlt?'FL'+Math.round(p.cruiseAlt/100):'Non renseignée') + '</b></div>' +
     '<div><div class="k">Paliers de montée</div>' + steps + '</div>' +
     (p.metarDep ? '<div class="full"><div class="k">Météo départ</div><div class="metar">' + esc(p.metarDep) + '</div></div>' : '') +
     (p.metarArr ? '<div class="full"><div class="k">Météo arrivée</div><div class="metar">' + esc(p.metarArr) + '</div></div>' : '') +
     '<div class="full"><div class="k">Pistes en service (trafic réel, NOTAM, vent)</div><div id="pistesBox" class="pistes">' + pistesHtml() + '</div></div>' +
-    (p.demo ? '<div class="full muted small">Plan de démonstration.</div>' : '');
+    (p.demo ? '<div class="full muted small">Plan de démonstration.</div>' : p.latDispatch?'<div class="full muted small">LAT Dispatch · simulation. '+esc(p.dispatchRoute?'Route indicative '+p.dispatchRoute.source+' · '+p.dispatchRoute.cycle+' · à vérifier dans le FMS.':'Route IFR non disponible : suivi du trajet LAT uniquement.')+'</div>':'');
   if (!p.demo && (!S.pistes || S.pistes.for !== planKey(p))) refreshPistes(false, true);
 }
 // ---------- pistes en service : trafic réel autour de l'aéroport, pistes fermées par NOTAM, vent ----------
@@ -905,6 +905,7 @@ async function startFlight(mode) {
     S.plan = await afv.demoPlan();
     if (!S.plan) { $('startMsg').textContent = 'Le vol de démonstration est réservé à la direction.'; return; }
   }
+  if(mode==='sim'&&S.plan?.latDispatch){await loadPlanning(true,false);if(!S.plan?.latDispatch||!samePlan(S.plan,S.gen.flight)||!exactServicePlan(S.plan,S.gen.flight)){$('startMsg').textContent='Dossier LAT Dispatch non confirmé. Regénère le plan.';return;}}
   const aircraft = $('selAircraft').value;
   const missionId = mode === 'demo' ? null : ($('selMission').value || null);
   const started=await afv.startFlight({ mode, plan: S.plan, aircraft, demoHard: $('demoHard').checked, speed: 20, missionId });
@@ -1308,7 +1309,7 @@ async function checkSimbrief() {
 // Nouveau plan généré sur SimBrief (n'importe quand, hors vol) : détecté et chargé tout seul, Max le dit
 S.sbLast = null; // identifiant du dernier plan SimBrief vu
 async function autoSimbrief() {
-  if (!S.store || !S.store.settings.simbrief || S.flight || S.sbBusy || S.sbWatch) return;
+  if (!S.store || !S.store.settings.simbrief || S.flight || S.sbBusy || S.sbWatch || S.plan?.latDispatch) return;
   S.sbBusy = true;
   try {
     const p = await afv.loadSimbrief();
@@ -2461,8 +2462,9 @@ function renderPilotService(){
     if(c.reportAt)html+='<p class="muted small">Rapport personnel enregistré le '+e(serviceTime(c.reportAt))+' · pas une heure d’arrivée vérifiée.</p>';
     if(c.generatedAt)html+='<p class="muted small">Dossier SimBrief généré le '+e(serviceTime(c.generatedAt))+' · fiche de consultation seulement.</p>';
     const prepared=local&&S.gen.flight&&!S.gen.flight.doneAt;
+    const dispatchUnavailable=!!S.plan2.dayErr||!S.store?.settings?.simbrief;
     const action=assigned&&!c.localPrepared?'<button type="button" class="btn red" data-service-assigned'+(!m.canPrepare||S.serviceBusy?' disabled':'')+'>Réserver et préparer ce vol</button>':prepared&&!planOk&&(!S.sbWatch||S.plan2.dayErr)?'<a class="btn red" data-daysb href="'+e(planSimbrief(S.gen.flight))+'" target="_blank" rel="noopener">Ouvrir SimBrief</a>':'';
-    html+='<div class="service-actions row wrap">'+action+(prepared&&!planOk&&S.plan2.dayErr?'<button type="button" class="btn ghost" data-dayload>Réessayer l’import</button>':'')+(planOk?'<span class="muted small">✓ Plan SimBrief chargé</span>':prepared?'<span class="muted small">'+e(S.plan2.dayErr||'Le plan sera chargé automatiquement après Generate Flight.')+'</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'</div>';
+    html+='<div class="service-actions row wrap">'+action+(prepared&&!planOk&&S.plan2.dayErr?'<button type="button" class="btn ghost" data-dayload>Réessayer l’import</button>':'')+(prepared&&!planOk&&dispatchUnavailable?'<button type="button" class="btn ghost" data-service-dispatch>Utiliser LAT Dispatch</button>':'')+(planOk?'<span class="muted small">✓ '+(S.plan?.latDispatch?'Dossier LAT Dispatch chargé':'Plan SimBrief chargé')+'</span>':prepared?'<span class="muted small">'+e(S.plan2.dayErr||'Le plan sera chargé automatiquement après Generate Flight.')+'</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'</div>';
   }else if(m.localUnavailable){
     html+='<div class="service-empty"><h3>Sélection locale à vérifier</h3><p class="muted small">Aucun vol personnel confirmé. La feuille ne reprend pas une sélection d’un autre compte.</p><button class="btn ghost" data-service-import>Consulter mon dossier SimBrief</button></div>';
   }else{
@@ -2546,7 +2548,69 @@ $('pilotService')?.addEventListener('change',ev=>{
   if(ev.target.id==='serviceAircraft'){S.serviceReg=ev.target.value;renderPilotService();}
   if(ev.target.id==='servicePresentation'){S.servicePresentation=Number(ev.target.value);renderPilotService();}
 });
+async function openLatDispatch(){
+  if(S.serviceBusy||S.flight||!S.gen?.sheetOwn||!window.afv.latDispatchGenerate)return;
+  const f=serviceModel()?.current;if(!f||f.booking!=='confirmed'||!sameServiceExpected(f,S.gen.flight))return;
+  const who=S.serviceAccess?.matricule,expected=serviceExpected(f);
+  S.serviceBusy=true;S.serviceMessage='LAT Dispatch : recherche de route et météo…';renderPilotService();
+  try{
+    await loadPlanning(true,false);
+    if(who!==S.serviceAccess?.matricule||!sameServiceExpected(serviceModel()?.current,expected))throw Error('Vol ou pilote modifié.');
+    const r=await afv.latDispatchGenerate(expected);
+    if(!r?.ok)throw Error(r?.error||'Dossier indisponible.');
+    if(S.serviceAccess?.matricule!==who||!sameServiceExpected(serviceModel()?.current,expected))throw Error('Vol ou pilote modifié.');
+    const d=r.draft;let route=d.sourceRoute;
+    const modal=document.createElement('dialog');modal.className='service-dispatch-dialog';modal.id='latDispatchDialog';
+    const txt=(tag,value,cls)=>{const a=document.createElement(tag);a.textContent=value;if(cls)a.className=cls;return a;};
+    const close=()=>{if(modal.open)modal.close();modal.remove();};
+    modal.addEventListener('close',()=>modal.remove(),{once:true});
+    modal.append(txt('h2','LAT Dispatch · plan de secours'),txt('p',f.number+' · '+f.from+' → '+f.to+' · '+f.type+' / '+f.reg,'service-dispatch-sector'));
+    modal.append(txt('p','Horaire LAT : '+serviceTime(f.depEst)+' – '+serviceTime(f.arrEst)+' · '+serviceMins(d.blockMinutes)+' · distance directe '+d.directDistanceNm+' NM.'));
+    modal.append(txt('h3','Route IFR indicative'));
+    const routePanel=txt('div',''),check=document.createElement('input');check.type='checkbox';
+    const renderRoute=()=>{routePanel.replaceChildren();check.checked=false;check.disabled=!route;
+      if(route){const source=txt('b',route.source+' · '+route.cycle);
+        if(route.url){const link=document.createElement('a');link.textContent=' · Source';link.href=route.url;link.target='_blank';link.rel='noopener';source.append(link);}
+        routePanel.append(source,txt('p','Vérifie le cycle AIRAC et la route dans le FMS. Pas de validation des restrictions ou NOTAM.'),txt('div',route.route,'service-dispatch-route'));
+        if(route.geometryComplete===false)routePanel.append(txt('p','Les coordonnées de certains points ne sont pas incluses dans le PLN : itinéraire texte uniquement.'));
+      }else routePanel.append(txt('p','Aucune route IFR disponible. Le dossier peut uniquement servir au suivi du vol LAT ; il ne crée pas une route directe ni des points fictifs.'));
+    };
+    renderRoute();modal.append(routePanel);
+    const importPln=txt('button','Importer un plan IFR MSFS (.PLN)','btn ghost');importPln.type='button';
+    importPln.addEventListener('click',async()=>{importPln.disabled=true;try{await loadPlanning(true,false);const result=await afv.latDispatchImportPln(r.id);if(result?.ok){route=result.route;renderRoute();}else if(!result?.canceled)status.textContent=result?.error||'Import impossible.';}catch(_){status.textContent='Import PLN impossible.';}finally{importPln.disabled=false;}});
+    modal.append(importPln);
+    const checkLabel=txt('label','');checkLabel.append(check,document.createTextNode(' Utiliser cette route indicative pour le suivi (après vérification)'));modal.append(checkLabel);
+    modal.append(txt('h3','Météo · NOAA Aviation Weather Center'));
+    for(const code of [f.from,f.to]){modal.append(txt('b',code),txt('pre',d.weather[code]?.metar||'METAR indisponible'),txt('pre',d.weather[code]?.taf||'TAF indisponible'));}
+    modal.append(txt('h3','Préparation avion'));
+    const estimate=d.observedFuel;modal.append(txt('p',estimate?'Consommation indicative : '+estimate.estimatedBurnKg.toLocaleString('fr-FR')+' kg pour le bloc, basée sur '+estimate.samples+' vols personnels comparables en '+f.type+'. Hors réserve et sans calcul de masse/vent.':'Pas assez de relevés personnels comparables : aucun carburant estimé.'));
+    const fl=document.createElement('input');fl.type='number';fl.min='100';fl.max='450';fl.placeholder='Facultatif';const flLabel=txt('label','Niveau de croisière choisi (FL) ');flLabel.append(fl);
+    const fuel=document.createElement('input');fuel.type='number';fuel.min='1';fuel.max='250000';fuel.placeholder='Facultatif';const fuelLabel=txt('label','Carburant embarqué choisi (kg, réserves comprises) ');fuelLabel.append(fuel);
+    modal.append(flLabel,fuelLabel,txt('p','Masse, dégagement, réserves, pistes et procédures restent à renseigner dans le simulateur. Document de simulation, non destiné à l’aviation réelle.','muted small'));
+    const status=txt('p','');status.setAttribute('role','status');modal.append(status);
+    const actions=txt('div','','row wrap');const use=txt('button','Utiliser pour suivre le vol','btn red'),cancel=txt('button','Fermer','btn ghost');use.type=cancel.type='button';
+    use.addEventListener('click',async()=>{
+      use.disabled=true;
+      try{const vfl=fl.value===''?null:Number(fl.value),vf=fuel.value===''?null:Number(fuel.value);
+        if(vfl!==null&&(!Number.isInteger(vfl)||vfl<100||vfl>450)||vf!==null&&(!Number.isFinite(vf)||vf<=0||vf>250000))throw Error('Vérifie niveau et carburant.');
+        await loadPlanning(true,false);
+        const accepted=await afv.latDispatchAccept({id:r.id,useRoute:check.checked,flightLevel:vfl,fuelKg:vf});
+        if(!accepted?.ok||S.serviceAccess?.matricule!==who||!sameServiceExpected(serviceModel()?.current,expected))throw Error(accepted?.error||'Vol modifié.');
+        clearInterval(S.nextPoll);S.sbWatch=null;S.rotationBlocked=false;S.plan2.dayErr='';S.plan=accepted.plan;renderPlan();renderMissionHint();renderDayNext(false);renderPlanning();S.serviceMessage='Dossier LAT Dispatch chargé · suivi de simulation.';renderPilotService();close();
+      }catch(e){status.textContent=e.message||'Dossier non chargé.';use.disabled=false;}
+    });
+    const save=txt('button','Enregistrer le dossier PDF','btn ghost');save.type='button';
+    save.addEventListener('click',async()=>{save.disabled=true;use.disabled=true;try{
+      const vfl=fl.value===''?null:Number(fl.value),vf=fuel.value===''?null:Number(fuel.value);
+      if(vfl!==null&&(!Number.isInteger(vfl)||vfl<100||vfl>450)||vf!==null&&(!Number.isFinite(vf)||vf<=0||vf>250000))throw Error('Vérifie niveau et carburant.');
+      await loadPlanning(true,false);const result=await afv.latDispatchSave({id:r.id,useRoute:check.checked,flightLevel:vfl,fuelKg:vf});
+      status.textContent=result?.ok?'Dossier PDF enregistré.':result?.canceled?'Enregistrement annulé.':result?.error||'PDF non enregistré.';
+    }catch(e){status.textContent=e.message||'PDF non enregistré.';}finally{save.disabled=false;use.disabled=false;}});
+    cancel.addEventListener('click',close);actions.append(use,save,cancel);modal.append(actions);document.body.append(modal);modal.showModal();S.serviceMessage='Dossier LAT Dispatch prêt à vérifier.';
+  }catch(e){S.serviceMessage=e.message||'LAT Dispatch indisponible.';}finally{S.serviceBusy=false;renderPilotService();}
+}
 $('pilotService')?.addEventListener('click',async ev=>{
+  if(ev.target.closest('[data-service-dispatch]')){await openLatDispatch();return;}
   if(ev.target.closest('[data-service-refresh]')){if(!S.serviceBusy)await loadPlanning(true);return;}
   if(ev.target.closest('[data-service-legacy]')){if(!$('serviceLegacy').hidden)$('serviceLegacy').open=true;return;}
   if(ev.target.closest('[data-service-assigned]')){
@@ -2850,7 +2914,7 @@ function renderBriefing(pl, auto, quiet) {
   const W = S.briefWx && S.briefWx.key === planKey(pl) ? S.briefWx : null;
   const obs = (m) => m && m.obsMs && isFinite(m.obsMs) ? ' · observé à ' + new Date(m.obsMs).toISOString().slice(11, 16) + 'Z' : '';
   const dep = decodeMetar((W && W.dep && W.dep.raw) || pl.metarDep), arr = decodeMetar((W && W.arr && W.arr.raw) || pl.metarArr), alt = decodeMetar((W && W.alt && W.alt.raw) || pl.metarAltn);
-  const src = (m) => m ? 'En direct' + obs(m) : 'Dossier SimBrief';
+  const src = (m) => m ? 'En direct' + obs(m) : pl.latDispatch?'LAT Dispatch · aviationweather.gov':'Dossier SimBrief';
   // pistes : celles en service maintenant si on les connaît, sinon celles du plan
   const PS = S.pistes && S.pistes.for === planKey(pl) ? S.pistes : null;
   const CL = S.closed && S.closed.key === planKey(pl) ? S.closed : null;
@@ -2895,7 +2959,7 @@ function renderBriefing(pl, auto, quiet) {
     if (full.length) tips.push('Piste' + (full.length > 1 ? 's' : '') + ' fermée' + (full.length > 1 ? 's' : '') + ' ' + where + ' (' + c.icao + ') : ' + full.map((x) => x.rwy).join(', ') + '.');
   }
   if (dep.temp != null && dep.temp <= 3) tips.push('Températures basses au départ : pense à l’antigivrage.');
-  if (!tips.length) tips.push('METAR sans difficulté particulière.');
+  if (!tips.length) tips.push(pl.metarDep&&pl.metarArr?'METAR sans difficulté particulière.':'Météo incomplète : vérifie les observations avant le vol simulé.');
   // arrivée : sur quelle piste atterrir, et quelle approche choisir (ILS, RNAV, VOR…) d'après le simulateur et la météo
   {
     const A = S.arrAdv && S.arrAdv.key === planKey(pl) && S.arrAdv.rwy === rwArr && S.arrAdv.adv ? S.arrAdv : null, ad = A ? A.adv : null;
@@ -3072,6 +3136,7 @@ async function goFly() {
 }
 // Charge le dernier plan SimBrief (si le pilote a un identifiant SimBrief) ; garde l'ancien plan en cas d'échec.
 async function loadPlanForStart() {
+  if(S.plan?.latDispatch&&S.gen?.sheetOwn&&exactServicePlan(S.plan,S.gen.flight)&&samePlan(S.plan,S.gen.flight))return false;
   if (!S.store || !S.store.settings.simbrief) return false;
   $('sbMsg').textContent = 'Chargement de ton dernier plan SimBrief…';
   try {

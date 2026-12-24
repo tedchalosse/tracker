@@ -417,7 +417,8 @@ function finishFlight() {
     to: p ? p.destination.icao : '',
     aircraft: flight.aircraft || (p ? p.aircraft : ''),
     simAircraft: flight.title || '',
-    planAircraft: p ? p.aircraft : ''
+    planAircraft: p ? p.aircraft : '',
+    planSource: p?.latDispatch?'LAT Dispatch':p?'SimBrief':''
   }, flight.engine.report(), { events: flight.log.filter((x) => x.type !== 'phase' || true).slice(-200) });
   if (!flight.pendingReport && flight.missionId) {
     const st = careerState(Date.now());
@@ -1357,6 +1358,51 @@ app.whenReady().then(() => {
     }catch(_){return {ok:false,error:'Impossible de générer la feuille prévisionnelle.'};}finally{servicePdfBusy=false;}
   });
 
+  // LAT Dispatch: separate read-only route/weather proposal for the exact reserved sector.
+  let fallbackDraft=null, fallbackAccepted=null, fallbackBusy=false, fallbackSequence=0;
+  const fallback=require('./lat-dispatch'),fallbackCandidate=require('./service-dispatch');
+  const currentFallback=()=>{const who=serviceWho(),now=Date.now();
+    const f=fallbackCandidate.candidate({now,access:{status:'active',matricule:who},ownConfirmed:store.genPilotMatricule===who,flight:store.genFlight,day:store.genDay,reports:allReports(),inFlight:!!flight||flightStarting,program:serviceProgramView(now),hg:serviceHangar?.who===who?serviceHangar.data:null,book:serviceBook?.who===who?serviceBook.data:null});
+    return who&&f?.booked?{who,f}:null;
+  };
+  handlePilot('lat-dispatch:generate',async(_e,expected)=>{
+    const start=currentFallback();if(fallbackBusy||!start||!fallback.same(start.f,expected))return {ok:false,error:'Réserve le vol exact et actualise Ma journée avant de préparer le secours.'};
+    fallbackBusy=true;fallbackDraft=null;
+    try{const d=await fallback.generate({flight:start.f,airports:lat.BUNDLED.airports,reports:allReports(),who:start.who});const fresh=currentFallback();
+      if(fresh?.who!==start.who||!fallback.same(fresh.f,start.f))return {ok:false,error:'Le service ou le pilote a changé.'};
+      const id=String(++fallbackSequence);fallbackDraft={id,who:start.who,d,expires:Date.now()+30*60000};
+      return {ok:true,id,draft:d};
+    }catch(e){return {ok:false,error:String(e?.message||'LAT Dispatch indisponible.')};}finally{fallbackBusy=false;}
+  });
+  handlePilot('lat-dispatch:import-pln',async(_e,id)=>{
+    const p=fallbackDraft,fresh=currentFallback();
+    if(!p||id!==p.id||p.expires<Date.now()||p.who!==fresh?.who||!fallback.same(p.d.flight,fresh.f))return {ok:false,error:'Le service a changé. Regénère le dossier.'};
+    const choice=await dialog.showOpenDialog(win,{title:'Importer un plan IFR MSFS (.PLN)',properties:['openFile'],filters:[{name:'Plan MSFS',extensions:['pln']}]});if(choice.canceled||!choice.filePaths[0])return {ok:false,canceled:true};
+    const v=currentFallback();if(fallbackDraft!==p||v?.who!==p.who||!fallback.same(v.f,p.d.flight))return {ok:false,error:'Vol ou compte modifié.'};
+    try{const file=choice.filePaths[0],stat=fs.statSync(file);if(!stat.isFile()||stat.size>2000000||path.extname(file).toLowerCase()!=='.pln')throw Error('Fichier PLN non valide.');
+      const route=fallback.importPln(fs.readFileSync(file,'utf8'),p.d);p.d={...p.d,sourceRoute:route};return {ok:true,route};
+    }catch(e){return {ok:false,error:e?.message||'PLN indisponible.'};}
+  });
+  handlePilot('lat-dispatch:save',async(_e,req)=>{
+    const p=fallbackDraft,fresh=currentFallback();
+    if(!p||p.id!==req?.id||p.expires<Date.now()||p.who!==fresh?.who||!fallback.same(p.d.flight,fresh.f))return {ok:false,error:'Le service a changé. Regénère le dossier.'};
+    const still=()=>{const v=currentFallback();return fallbackDraft===p&&v?.who===p.who&&fallback.same(v.f,p.d.flight);};
+    const choice=await dialog.showSaveDialog(win,{title:'Enregistrer le dossier LAT Dispatch',defaultPath:'LAT-Dispatch-'+p.d.flight.number+'.pdf',filters:[{name:'Document PDF',extensions:['pdf']}]});
+    if(choice.canceled||!choice.filePath)return {ok:false,canceled:true};
+    if(!still())return {ok:false,error:'Vol ou compte modifié.'};
+    const html=fallback.printable(p.d,req),pw=new BrowserWindow({show:false,webPreferences:{javascript:false,nodeIntegration:false,contextIsolation:true,sandbox:true}});
+    try{pw.webContents.setWindowOpenHandler(()=>({action:'deny'}));await pw.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(html));const bytes=await pw.webContents.printToPDF({pageSize:'A4',printBackground:true,preferCSSPageSize:true});
+      if(!still()||!Buffer.isBuffer(bytes)||!bytes.subarray(0,4).equals(Buffer.from('%PDF')))return {ok:false,error:'Dossier non enregistré.'};
+      const file=path.extname(choice.filePath).toLowerCase()==='.pdf'?choice.filePath:choice.filePath+'.pdf';fs.writeFileSync(file,bytes);return {ok:true};
+    }catch(_){return {ok:false,error:'Enregistrement PDF impossible.'};}finally{if(!pw.isDestroyed())pw.destroy();}
+  });
+  handlePilot('lat-dispatch:accept',(_e,req)=>{
+    const p=fallbackDraft,fresh=currentFallback();
+    if(!p||p.id!==req?.id||p.expires<Date.now()||p.who!==fresh?.who||!fallback.same(p.d.flight,fresh.f))return {ok:false,error:'Le vol ou la réservation a changé. Regénère le dossier.'};
+    const plan=fallback.trackerPlan(p.d,{useRoute:req.useRoute===true,fuelKg:req.fuelKg,flightLevel:req.flightLevel});
+    fallbackAccepted={who:p.who,f:p.d.flight,plan};fallbackDraft=null;return {ok:true,plan};
+  });
+
   // carnet de vol imprimable (PDF)
   handlePilot('logbook:pdf', async () => {
     const person = logbookPerson();
@@ -1701,7 +1747,12 @@ app.whenReady().then(() => {
     if (recoveryBlocked) return {ok:false,error:'Une sauvegarde d’un autre pilote est conservée. Impossible de la remplacer.'};
     if (flight||flightStarting) return {ok:false,error:'Un vol est déjà actif ou sauvegardé. Termine-le ou annule-le explicitement avant un nouveau départ.'};
     o = o || {};
-    const plan = o.plan || null;
+    let plan = o.plan || null;
+    if(plan?.latDispatch){
+      const exact=currentFallback(),accepted=fallbackAccepted;
+      if(!accepted||exact?.who!==accepted.who||!fallback.same(exact.f,accepted.f)||JSON.stringify(plan)!==JSON.stringify(accepted.plan))return {ok:false,error:'Dossier LAT Dispatch expiré ou vol modifié. Regénère le dossier de secours.'};
+      plan=accepted.plan;
+    }
     const reg=o.mode==='demo'?'':hangarCompletion.candidate(plan,o.aircraft,store.genFlight);
     const matricule=pilotAccess?.state?.matricule||'';
     if(reg&&hangarCompletion.waiting(store,reg,matricule)){flushHangar();return {ok:false,error:'Mise à jour du hangar du vol précédent en cours. Réessaie dans quelques instants.'};}

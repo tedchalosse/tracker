@@ -1,5 +1,16 @@
 [
   {
+    "version": "1.2.2-test.29",
+    "date": "2026-12-24",
+    "added": [
+      "LAT Dispatch : dossier de secours indépendant de SimBrief, route indicative avec cycle et source, météo NOAA, consommation indicative sur relevés personnels comparables, suivi du vol et PDF facultatif."
+    ],
+    "fixed": [
+      "Sans route vérifiable ou météo disponible, aucune donnée inventée."
+    ],
+    "removed": []
+  },
+  {
     "version": "1.2.2-test.28",
     "date": "2026-12-24",
     "added": [
