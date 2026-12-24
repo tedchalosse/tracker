@@ -136,12 +136,16 @@ function homeAssignment(snapshot,reports,now=Date.now()){
  if(manualMode(mode))return {state:'manual'};
  const m=build({now,access,program,reports});
  if(!m.assignmentKnown)return {state:'unavailable'};
- const upcoming=m.assignments.filter(f=>!f.reportAt&&f.depEst>=now);
- const next=upcoming.find(f=>f.qualified===true);
+ const planned=array(program.assignment.rows).filter(r=>r?.state==='planned');
+ const todayRows=planned.filter(r=>r.date===snapshot.day);
+ const upcoming=m.assignments.filter(f=>!f.reportAt&&f.depEst>=now&&new Date(f.depEst).toISOString().slice(0,10)===snapshot.day);
+ const match=(r,f)=>r.flight===f.number&&r.reg===f.reg&&r.type===f.type&&r.departure===f.from&&r.arrival===f.to&&Date.parse(r.dep_at)===f.depEst&&Date.parse(r.arr_at)===f.arrEst;
+ const next=upcoming.find(f=>f.qualified===true&&todayRows.some(r=>r.review===false&&match(r,f))&&!planned.some(r=>!match(r,f)&&Date.parse(r.dep_at)<f.arrEst&&Date.parse(r.arr_at)>f.depEst));
  // A planned row requiring review, an invalid programme match or a missing
- // qualification is not proof of an empty personal schedule.
+ // qualification is not proof of an empty personal schedule. Tomorrow's rows
+ // are forecast information, not an unexplained missing occurrence today.
  if(next)return {state:'confirmed',flight:next};
- const pendingProof=array(program.assignment.rows).some(r=>r?.state==='planned'&&Date.parse(r.dep_at)>=now&&!m.assignments.some(f=>f.reportAt&&f.number===r.flight&&f.depEst===Date.parse(r.dep_at)&&f.reg===r.reg));
+ const pendingProof=todayRows.some(r=>Date.parse(r.dep_at)>=now&&!m.assignments.some(f=>f.reportAt&&match(r,f)));
  if(upcoming.length||pendingProof)return {state:'review'};
  return {state:'empty'};
 }

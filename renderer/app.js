@@ -1957,7 +1957,10 @@ function renderInfos() {
   const dateLabel=t=>new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
   const eventsKnown=hasData&&Array.isArray(i.events)&&i.events.every(e=>e&&typeof e==='object'&&!Array.isArray(e)&&typeof e.title==='string'&&e.title.trim());
   const alertsKnown=hasData&&Array.isArray(i.alerts)&&i.alerts.every(a=>a&&typeof a==='object'&&!Array.isArray(a)&&typeof a.text==='string'&&a.text.trim());
-  const events=(Array.isArray(i.events)?i.events:[]).filter(e=>e&&typeof e==='object'&&typeof e.title==='string'&&e.title.trim()).map(e=>{
+  // The legacy, undated Max mission bonus belongs to Carrière only. Keep
+  // actual dated events/rewards, including events with a similar title.
+  const legacyMaxPromo=e=>e.title.trim()==='Vol du jour'&&e.note==='La première mission proposée par Max chaque jour rapporte deux fois plus de points.'&&e.startDate==null&&e.start==null&&e.date==null&&e.endDate==null&&e.end==null;
+  const events=(Array.isArray(i.events)?i.events:[]).filter(e=>e&&typeof e==='object'&&typeof e.title==='string'&&e.title.trim()&&!legacyMaxPromo(e)).map(e=>{
     const start=dated(e.startDate??e.start??e.date),end=dated(e.endDate??e.end,true);
     const validRange=start==null||end==null||end>=start;
     const status=!validRange?'Période incohérente':start!=null&&start>now?'À venir':start!=null&&end!=null&&start<=now&&end>=now?'En cours':'';

@@ -51,6 +51,12 @@ assert.match(nodes.dayFlight.innerHTML,/F-HLAT/);
 assert.match(nodes.dayFlight.innerHTML,/data-gotab="planning"/);
 assert.doesNotMatch(nodes.dayFlight.innerHTML,/data-mis|Points doublés/);
 assert.match(nodes.infoEvents.innerHTML,/Aucun événement annoncé/);
+S.infos.data.events=[{title:'Vol du jour',note:'La première mission proposée par Max chaque jour rapporte deux fois plus de points.'},{title:'Événement réel',note:'Bonus événementiel confirmé',startDate:new Date(Date.now()+3600000).toISOString(),bonus:'Prime'},{title:'Vol du jour',note:'Événement daté distinct',startDate:new Date(Date.now()+3600000).toISOString()}];
+vm.runInContext('renderInfos()',context);
+assert.doesNotMatch(nodes.infoEvents.innerHTML,/première mission proposée par Max/);
+assert.match(nodes.infoEvents.innerHTML,/Événement réel/);
+assert.match(nodes.infoEvents.innerHTML,/Événement daté distinct/);
+
 assert.match(nodes.infoAlerts.innerHTML,/&lt;test&gt;/);
 assert.doesNotMatch(nodes.infoAlerts.innerHTML,/<test>/);
 console.log('Accueil : quatre groupes, raccourcis, accès conservés, carte indépendante, message et prochaine affectation personnelle vérifiée, états indisponibles.');

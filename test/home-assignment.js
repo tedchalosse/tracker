@@ -9,6 +9,10 @@ const pick=(s,reports=[])=>P.homeAssignment(s,reports,now);
 assert.equal(pick(snap()).flight.number,'LAT7801','earliest future personal occurrence, not foreign programme or past');
 let s=snap();s.program.assignment.rows=[];assert.equal(pick(s).state,'empty');
 s=snap();s.program.assignment.rows=[row(prior)];assert.equal(pick(s).state,'empty');
+s=snap();s.program.assignment.rows=[{...row(first),date:'2026-12-25',dep_at:'2026-12-25T13:00:00Z',arr_at:'2026-12-25T14:00:00Z'}];assert.equal(pick(s).state,'empty');
+s=snap();s.program.assignment.rows=s.program.assignment.rows.map(r=>({...r,review:null}));assert.equal(pick(s).state,'review');
+s=snap();s.program.assignment.rows.push({...row(foreign),review:true});assert.equal(pick(s).flight.number,'LAT7802','reviewed overlapping occurrence excludes the earlier flight');
+
 s=snap();s.program.assignment.rows=s.program.assignment.rows.map(r=>({...r,review:true}));assert.equal(pick(s).state,'review');
 s=snap();s.program.assignment.rows=s.program.assignment.rows.map(r=>({...r,reg:'F-WRONG'}));assert.equal(pick(s).state,'review');
 s=snap();s.program.assignment.qualifications=[];assert.equal(pick(s).state,'review');
