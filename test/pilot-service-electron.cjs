@@ -16,7 +16,7 @@ app.whenReady().then(async()=>{
    const q=s=>document.querySelector(s),id=x=>document.getElementById(x),wait=async(fn)=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,25));}throw Error('Feuille pilote non atteinte');};
    afv.fixtureServiceReset();S.gen.res=null;S.gen.dayRes=null;S.gen.flight=null;S.gen.sheetOwn=false;S.plan=null;S.serviceManual=null;S.serviceManualOwner=null;S.serviceMessage='';S.serviceReg='F-HLAT';S.plan2.myReg='F-HLAT';S.plan2.book.at=0;S.hg.homeReadAt=0;id('serviceLegacy').open=false;id('serviceDirection').open=false;
    q('[data-tab="infos"]').click();q('[data-tab="planning"]').click();await wait(()=>id('tab-planning').classList.contains('on')&&!!q('[data-service-reserve="LAT9001-fixture"]')&&!S.serviceBusy);
-   if(id('serviceLegacy').open||!id('serviceDirection').hidden||!q('[data-service-pdf]').disabled||afv.fixtureServiceStatus().calls.length)throw Error('Générateur ou Direction active sans choix');
+   if(id('serviceLegacy').open||!id('serviceDirection').hidden||!!q('[data-service-pdf]')||afv.fixtureServiceStatus().calls.length)throw Error('Générateur ou Direction active sans choix');
    if(!q('#serviceAll')||q('#serviceAll').open||q('#serviceAll').textContent.indexOf('LAT9004')<0)throw Error('Vols compatibles masqués');
    if(q('[data-service-reserve="LAT9350-fixture"]'))throw Error('Mauvais modèle');
    id('pilotService').scrollIntoView({block:'start'});return {scroll:id('pilotService').scrollWidth<=id('pilotService').clientWidth+2};
@@ -28,7 +28,7 @@ app.whenReady().then(async()=>{
    afv.fixtureServiceMode('offline');await loadPlanning(true);if(id('pilotService').querySelector('[data-service-reserve]')||!id('pilotService').textContent.includes('non actualisé'))throw Error('Catalogue hors ligne transformé en programme');
    afv.fixtureServiceMode('ready');await loadPlanning(true);q('[data-service-import]').click();await wait(()=>!S.serviceBusy&&id('pilotService').textContent.includes('Dossier SimBrief'));
    if(S.plan||afv.fixtureServiceStatus().calls.includes('fleetTake'))throw Error('Import modifie le plan ou réserve');
-   if(q('[data-service-pdf]').disabled)throw Error('PDF inaccessible pour OFP');q('[data-service-pdf]').click();await wait(()=>!S.serviceBusy&&id('pilotService').textContent.includes('Enregistrement annulé'));if(JSON.stringify(afv.fixtureServiceStatus().calls.find(x=>x.pdf))!==JSON.stringify({pdf:{presentation:45}}))throw Error('Payload PDF contient données inutiles');
+   if(q('[data-service-pdf]')||afv.fixtureServiceStatus().calls.some(x=>x.pdf))throw Error('PDF ou bouton sans choix');
    id('pilotService').scrollIntoView({block:'start'});return {manual:id('pilotService').textContent.includes('CYUL')&&id('pilotService').textContent.includes('Présentation équipage')};
   })()`);assert.ok(b.manual);await shot(win,'service-'+w+'-simbrief');
   const c=await win.webContents.executeJavaScript(`(async()=>{
@@ -40,7 +40,7 @@ app.whenReady().then(async()=>{
    id('serviceAircraft').value='F-ATRI';id('serviceAircraft').dispatchEvent(new Event('change',{bubbles:true}));await wait(()=>!!q('[data-service-reserve="LAT9350-fixture"]'));
    if(q('[data-service-reserve="LAT9001-fixture"]'))throw Error('Mauvais avion filtre A350');
    q('[data-service-reserve="LAT9350-fixture"]').click();await wait(()=>!S.serviceBusy&&id('pilotService').textContent.includes('Réservation avion confirmée'));
-   const status=afv.fixtureServiceStatus();if(status.calls.filter(x=>x==='fleetTake').length!==1||status.calls.filter(x=>x==='genPick').length!==1||status.flight?.reg!=='F-ATRI')throw Error('Réservation réelle mock ou modèle incorrect');
+   const status=afv.fixtureServiceStatus();if(status.calls.filter(x=>x.pdf&&x.pdf.expected?.number==='LAT9350').length!==1||q('[data-service-pdf]')||status.calls.filter(x=>x==='fleetTake').length!==1||status.calls.filter(x=>x==='genPick').length!==1||status.flight?.reg!=='F-ATRI')throw Error('Réservation réelle mock ou modèle incorrect');
    if(id('serviceLegacy').open)throw Error('Ancien planning ouvert automatiquement');
    id('pilotService').scrollIntoView({block:'start'});return {number:status.flight.number,reg:status.flight.reg};
   })()`);assert.deepEqual(c,{number:'LAT9350',reg:'F-ATRI'});await shot(win,'service-'+w+'-reserve');
@@ -48,3 +48,4 @@ app.whenReady().then(async()=>{
  }
  assert.deepEqual(errors,[],'Exceptions renderer : '+errors.join(' | '));fs.writeFileSync(path.join(out,'PASS-service.txt'),'3 tailles réelles Electron, toutes les actions utilisent des fixtures locales sans réseau.\n');win.destroy();clearTimeout(timer);app.exit(0);
 }).catch(err=>{clearTimeout(timer);console.error(err);app.exit(1)});
+

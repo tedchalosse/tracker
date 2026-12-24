@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.2.2-test.28",
+    "date": "2026-12-24",
+    "added": [
+      "Feuille de service affichée automatiquement au choix du vol : enregistrement PDF facultatif, depuis l’aperçu."
+    ],
+    "fixed": [
+      "Import SimBrief automatique : actions de secours uniquement si nécessaire, sans doublons."
+    ],
+    "removed": [
+      "Bouton de réouverture de la feuille de service depuis Ma journée."
+    ]
+  },
+  {
     "version": "1.2.2-test.27",
     "date": "2026-12-24",
     "added": [

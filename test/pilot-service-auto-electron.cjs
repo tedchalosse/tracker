@@ -23,14 +23,13 @@ app.whenReady().then(async()=>{
   })()`);assert.ok(a.scroll);await shot(win,'service-auto-'+w+'-affectation');
   const b=await win.webContents.executeJavaScript(`(async()=>{
    const q=s=>document.querySelector(s),id=x=>document.getElementById(x),wait=async(fn)=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,25));}throw Error('Etat pilote non atteint');};
-   if(q('[data-service-pdf]').disabled)throw Error('PDF affectation désactivé');q('[data-service-pdf]').click();await wait(()=>!S.serviceBusy&&id('pilotService').textContent.includes('Enregistrement annulé'));
-   if(!afv.fixtureServiceStatus().calls.some(x=>x.pdf)||afv.fixtureServiceStatus().calls.some(x=>x==='fleetTake'))throw Error('PDF a réservé');
+   if(q('[data-service-pdf]')||q('[data-dayload]')||q('[data-service-import]')||afv.fixtureServiceStatus().calls.some(x=>x.pdf))throw Error('Boutons redondants ou PDF avant le choix');
    if(id('serviceAvailability').open)throw Error('Disponibilités non repliées');id('serviceAvailability').open=true;id('assignmentLoad').click();await wait(()=>!!id('assignDep'));
    const stamp=ms=>new Date(ms).toISOString().slice(0,16);id('assignDep').value='LFPG';id('assignStart').value=stamp(Date.now()+3600000);id('assignEnd').value=stamp(Date.now()+10800000);
    window.confirm=()=>false;q('[data-assign="available"]').click();await new Promise(r=>setTimeout(r,100));if(afv.fixtureAssignmentCalls().some(x=>x.action==='available'))throw Error('Disponibilité sans accord');
    window.confirm=()=>true;q('[data-assign="available"]').click();await wait(()=>afv.fixtureAssignmentCalls().some(x=>x.action==='available'));id('serviceAvailability').open=false;
    const prepare=q('[data-service-assigned]');if(!prepare||prepare.disabled)throw Error('Préparer affectation indisponible');prepare.click();await wait(()=>!S.serviceBusy&&afv.fixtureServiceStatus().own);
-   let chosen=afv.fixtureServiceStatus();if(chosen.calls.filter(x=>x==='fleetTake').length!==1||chosen.flight?.reg!=='F-ATRI'||chosen.flight?.number!=='LAT8201')throw Error('Réservation affectée incompatible');if(!chosen.calls.some(x=>x.pdf?.expected?.number==='LAT8201'&&x.pdf.expected.reg==='F-ATRI')||chosen.calls.findIndex(x=>x.pdf?.expected?.number==='LAT8201')<chosen.calls.indexOf('genPick'))throw Error('PDF automatique du secteur exact absent ou trop tôt : '+JSON.stringify({calls:chosen.calls,booking:serviceModel()?.current?.booking,current:serviceModel()?.current?.number,message:S.serviceMessage}));
+   let chosen=afv.fixtureServiceStatus();if(chosen.calls.filter(x=>x==='fleetTake').length!==1||chosen.flight?.reg!=='F-ATRI'||chosen.flight?.number!=='LAT8201')throw Error('Réservation affectée incompatible');if(chosen.calls.filter(x=>x.pdf).length!==1||q('[data-service-pdf]')||q('[data-dayload]')||!chosen.calls.some(x=>x.pdf?.expected?.number==='LAT8201'&&x.pdf.expected.reg==='F-ATRI')||chosen.calls.findIndex(x=>x.pdf?.expected?.number==='LAT8201')<chosen.calls.indexOf('genPick'))throw Error('PDF automatique du secteur exact absent ou trop tôt : '+JSON.stringify({calls:chosen.calls,booking:serviceModel()?.current?.booking,current:serviceModel()?.current?.number,message:S.serviceMessage}));
    afv.fixtureServiceReset();afv.fixtureAutoOfficial();S.gen.flight=null;S.hg.homeReadAt=0;S.plan2.book.at=0;
    afv.fixtureServiceForeign();await loadPlanning(true);if(!serviceModel()?.localConflict||serviceModel()?.current?.number!=='LAT8201'||id('pilotService').textContent.includes('LAT9999'))throw Error('Conflit local non signalé');
    afv.fixtureServiceReset();afv.fixtureAutoOfficial();afv.fixtureAutoMode('offline');S.gen.flight=null;S.hg.homeReadAt=0;await loadPlanning(true);if(serviceModel()?.current||serviceModel()?.available.length||q('[data-service-reserve]')||id('serviceLegacy').open)throw Error('Source inconnue remplacée par catalogue');
@@ -63,3 +62,4 @@ app.whenReady().then(async()=>{
  }
  assert.deepEqual(errors,[],'Exceptions renderer : '+errors.join(' | '));fs.writeFileSync(path.join(out,'PASS-service-auto.txt'),'Trois tailles Electron, fixtures locales exclusivement.\n');win.destroy();clearTimeout(timer);app.exit(0);
 }).catch(err=>{clearTimeout(timer);console.error(err);app.exit(1)});
+

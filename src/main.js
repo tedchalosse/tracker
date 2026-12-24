@@ -1301,6 +1301,27 @@ app.whenReady().then(() => {
   });
 
   let servicePdfBusy=false;
+  let servicePreview=null, servicePreviewSequence=0;
+  // A preview stays in memory; no PDF file is written until the pilot explicitly saves.
+  function previewService(document,who){
+    const previewId=String(++servicePreviewSequence);
+    servicePreview={id:previewId,who,document,expires:Date.now()+30*60000};
+    return {ok:true,previewId,previewHtml:servicePdf.html(document),previewMatricule:who};
+  }
+  handlePilot('pilot-service:save',async(_e,request)=>{
+    const p=servicePreview,who=serviceWho();
+    if(!p||!who||p.who!==who||request?.previewId!==p.id||Date.now()>p.expires)return {ok:false,error:'Aperçu expiré ou identité non confirmée.'};
+    if(request.discard===true){servicePreview=null;return {ok:true};}
+    if(servicePdfBusy)return {ok:false,error:'Enregistrement déjà en cours.'};
+    servicePdfBusy=true;
+    const still=()=>serviceWho()===who&&servicePreview===p;
+    try{
+      const saved=await servicePdf.saveLocal({document:p.document,documentsPath:app.getPath('documents'),BrowserWindow,stillAuthorized:still});
+      if(!still())return {ok:false,error:'Compte ou aperçu modifié.'};
+      if(saved.ok)servicePreview=null;
+      return saved.ok?{ok:true,file:saved.file}:saved;
+    }catch(_){return {ok:false,error:'Impossible d’enregistrer le PDF dans Documents.'};}finally{servicePdfBusy=false;}
+  });
   handlePilot('pilot-service:pdf', async (_e,request) => {
     if(servicePdfBusy)return {ok:false,error:'Une feuille est déjà en cours de génération.'};
     const who=serviceWho();if(!who)return {ok:false,error:'Identité pilote non confirmée.'};
@@ -1314,17 +1335,15 @@ app.whenReady().then(() => {
       if(!still())return {ok:false,error:'Compte modifié : aperçu indisponible.',dispatchOpened:false};
       const currentDocument=servicePdf.build(pdfInput());
       if(!currentDocument||JSON.stringify(currentDocument.rows.map(servicePdf.gateKey))!==JSON.stringify(document.rows.map(servicePdf.gateKey)))return {ok:false,error:'Le service a changé. Actualise Ma journée avant de préparer la feuille.'};
-      const saved=await servicePdf.saveLocal({document:enriched,documentsPath:app.getPath('documents'),BrowserWindow,stillAuthorized:still});if(!saved.ok)return saved;
+      const local=previewService(enriched,who);
       const denied=()=>({ok:false,error:'Compte modifié : aperçu indisponible.',dispatchOpened:false});
       if(!still())return denied();
-      // The exact saved sheet's source returns to the Tracker's sandboxed viewer.
-      // No shell.openPath: the only external opening is the verified SimBrief redirect.
-      const local={...saved};
+      // Only the verified SimBrief redirect opens externally. The preview is never written to disk here.
       if(!before)return {...local,dispatchOpened:false};
       const after=dispatch.candidate(pdfInput());if(!dispatch.same(before,after))return {...local,dispatchOpened:false};
       const link=dispatch.url(after);if(!link)return {...local,dispatchOpened:false};
       try{await shell.openExternal(link);return still()?{...local,dispatchOpened:true,dispatchFlight:after}:denied();}catch(_){return still()?{...local,dispatchOpened:false,dispatchError:true}:denied();}
-    }catch(_){return {ok:false,error:'Impossible de générer la feuille PDF dans Documents.'};}finally{servicePdfBusy=false;}
+    }catch(_){return {ok:false,error:'Impossible de générer l’aperçu de la feuille.'};}finally{servicePdfBusy=false;}
   });
 
   handlePilot('crew-roster:pdf', async (_e,day) => {
@@ -1334,7 +1353,7 @@ app.whenReady().then(() => {
       const document=servicePdf.buildRoster({data:r.data,day,who,pilot:store.settings.pilot});if(!document)return {ok:false,error:'Aucun service prévisionnel personnel confirmé pour cette date.'};
       const enriched=await servicePdf.withGates(document,{lookup:(route,timeout)=>sim.plannedServiceGates(route,timeout),stillAuthorized:still});
       if(!still())return {ok:false,error:'Compte modifié : aperçu indisponible.'};
-      const saved=await servicePdf.saveLocal({document:enriched,documentsPath:app.getPath('documents'),BrowserWindow,stillAuthorized:still});return still()?saved:{ok:false,error:'Compte modifié : aperçu indisponible.'};
+      return still()?previewService(enriched,who):{ok:false,error:'Compte modifié : aperçu indisponible.'};
     }catch(_){return {ok:false,error:'Impossible de générer la feuille prévisionnelle.'};}finally{servicePdfBusy=false;}
   });
 
@@ -1990,4 +2009,5 @@ app.whenReady().then(() => {
 });
 
 app.on('window-all-closed', () => { sim.stop(); discordStop(); app.quit(); });
+
 
