@@ -11,7 +11,7 @@ app.whenReady().then(async()=>{
  for(const [w,h] of [[1485,894],[1000,700],[700,620]]){
   win.setContentSize(w,h);
   for(const [mode,tab,name] of [['infos','infos','01-Accueil'],['service','planning','02-Service'],['calendar','planning','03-Planning'],['dispatch','vol','04-Dispatch'],['acars','vol','05-ACARS'],['company','hgc','06-Compagnie']]){
-   const check=await win.webContents.executeJavaScript(`(async()=>{
+   console.log('Checking '+mode+' at '+w);const check=await win.webContents.executeJavaScript(`(async()=>{try{
     const wait=async(f)=>{for(let i=0;i<160;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('Vue non chargée: '+${JSON.stringify(mode)});};
     const q=s=>document.querySelector(s),id=s=>document.getElementById(s),mode=${JSON.stringify(mode)},tab=${JSON.stringify(tab)};
     const tabs=[...document.querySelectorAll('.lat-primary-nav button')];
@@ -27,7 +27,7 @@ app.whenReady().then(async()=>{
     }
     if(mode==='service'){await wait(()=>id('pilotService').innerText.includes('LAT8201'));if(!q('[data-service-assigned]')||q('.identity-planning-switch [data-lat-open="service"]').getAttribute('aria-pressed')!=='true')throw Error('Ma journée ou préparation perdue');}
     if(mode==='calendar'){
-      await wait(()=>!id('crewRoster').hidden&&id('crewRoster').open&&document.querySelectorAll('[data-roster-day]').length===14&&id('rosterRegistered').textContent.includes('08:00Z'));
+      await wait(()=>!id('crewRoster').hidden&&id('crewRoster').open&&document.querySelectorAll('[data-roster-day]').length===14&&id('rosterRegistered')?.textContent.includes('08:00Z'));
       if(!id('rosterRegistered')||!q('[data-roster="declare"]')||!q('[data-roster="late-preview"]')||!id('serviceAvailability')||q('.identity-planning-switch [data-lat-open="calendar"]').getAttribute('aria-pressed')!=='true'||!id('identityPlanningTitle').textContent.includes('Mon calendrier'))throw Error('Disponibilités/continuité perdues');
     }
     if(mode==='dispatch'&&(!id('btnSimbrief')||!id('btnStart')||id('prep').hidden||getComputedStyle(id('prep').querySelector('.cards2')).display==='none'))throw Error('Préparation non disponible');
@@ -49,7 +49,7 @@ app.whenReady().then(async()=>{
     const pane=id('tab-'+tab),body=[...pane.children].find(x=>x.classList.contains('body')&&!x.hidden);if(body)body.scrollTop=0;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
     const main=q('.app .content').getBoundingClientRect(),top=q('.lat-topbar').getBoundingClientRect();
     return {width:innerWidth,mainWidth:main.width,ok:main.left>=-1&&main.right<=innerWidth+2&&top.right<=innerWidth+2&&top.bottom<innerHeight&&main.height>0};
-   })()`);
+   }catch(e){return {ok:false,mode:${JSON.stringify(mode)},error:String(e?.stack||e),roster:{hidden:document.getElementById('crewRoster').hidden,open:document.getElementById('crewRoster').open,count:document.querySelectorAll('[data-roster-day]').length,registered:document.getElementById('rosterRegistered')?.textContent},active:document.querySelector('.lat-primary-nav [aria-current="page"]')?.textContent};}})()`);
    assert.ok(check.ok,JSON.stringify(check));
    await new Promise(r=>setTimeout(r,450));
    const painted=await win.webContents.executeJavaScript(`document.querySelector('.tab.on')?.id`);assert.equal(painted,'tab-'+tab);
