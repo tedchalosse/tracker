@@ -1197,7 +1197,7 @@ afv.on('hangar:completion', (x) => {
 afv.on('flight:report', (r) => {
   if(r.recoveryId && (S.reports||[]).some(x=>x.recoveryId===r.recoveryId))return;
   S.reports = [r].concat(S.reports || []);
-  if($('tab-planning').classList.contains('on'))renderPlanningOperations();
+  if($('tab-planning')?.classList?.contains('on'))renderPlanningOperations();
   if(r.mode!=='demo'&&S.plan&&completedOfp(S.plan)){S.plan=null;S.rotationBlocked=true;S.pistes=null;}
   resetFlightUi({ completed: true });
   sideRefresh(); trayPush();
