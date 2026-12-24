@@ -17,6 +17,7 @@ jobs:
         env:
           ONNXRUNTIME_NODE_INSTALL: skip
       - run: npm test
+      - run: node test/gate-planner.js
       - name: PDF réel et vérification A4
         shell: bash
         run: |
