@@ -12,9 +12,10 @@ const debrief = require('./debrief');
 const hangarCompletion = require('./hangar-completion');
 const discordPlanning = require('./planning-discord');
 const boardPresence=require('./discord-board-presence'),boardSignal=new boardPresence.BoardPresence();
-function boardSend(t){const who=pilotAccess?.allowed?pilotAccess.state.matricule:'';
+function boardSend(t){try{const who=pilotAccess?.allowed?pilotAccess.state.matricule:'';
  const p=boardPresence.payload({flight,selected:store.genFlight,owner:store.genPilotMatricule,who,share:store.settings.liveShare!==false,discord:store.settings.discordFlights!==false,chat:store.settings.chat!==false,paused:flightPaused,telemetry:t});
  if(!chatRef)return;void boardSignal.tick(p,async data=>{await chatRef.session();if(!pilotAccess?.allowed||pilotAccess.state.matricule!==who)return {error:{code:'ACCESS'}};return chatRef.sb.rpc('lat_discord_observe',data);});
+ }catch(_){/* Discord must never block tracking or report completion. */}
 }
 const { advisory } = require('./paliers');
 const { fetchOfp } = require('./simbrief');
@@ -325,7 +326,7 @@ function handleTelemetry(t) {
     live.update({ cs: p.callsign || '', from: (p.origin || {}).icao || '', to: (p.destination || {}).icao || '', ac: p.aircraft || '', reg: flight.aircraft || p.registration || '',
       lat: t.lat, lon: t.lon, alt: Math.round(t.alt || 0), gs: Math.round(t.gs || 0), hdg: Math.round(t.hdg || 0), ph: flight.engine.phase });
   }
-  boardSend(t);
+  if(typeof boardSend==='function')boardSend(t);
   const now = Date.now();
   if (now - lastSent > 200) {
     lastSent = now;
@@ -498,7 +499,7 @@ function stopFlight(keep) {
   if (flight && flight.timer) clearInterval(flight.timer);
   if (keep) saveFlightState(true); else clearFlightState();
   if (live) live.update(null);
-  boardSend(null);flight = null;
+  if(typeof boardSend==='function')boardSend(null);flight = null;
 }
 
 // ---------- mises à jour automatiques (GitHub : air-france-virtuel/tracker) ----------
@@ -1768,7 +1769,7 @@ app.whenReady().then(() => {
     store.settings.wallpaper = { kind: 'photo', veil: (store.settings.wallpaper || {}).veil || 0.8 }; saveStore();
     return Object.assign({ ok: true }, store.settings.wallpaper, { photo: wallData(), hasPhoto: true });
   });
-  handlePilot('settings:set', (_e, s) => { const df = store.settings.discordFlights; if(s.voiceEngine!==undefined&&!['auto','piper','supertonic'].includes(s.voiceEngine)) delete s.voiceEngine; if(s.localVoice!==undefined&&!['M1','F1'].includes(s.localVoice)) delete s.localVoice; if((s.voiceEngine!==undefined&&s.voiceEngine!==store.settings.voiceEngine)||(s.localVoice!==undefined&&s.localVoice!==store.settings.localVoice)||s.maxVoice===false){localVoice.stop();voiceProc.stop();} store.settings = Object.assign({}, store.settings, s); saveStore(); if(store.settings.discordFlights===false||store.settings.liveShare===false||store.settings.chat===false)boardSend(null); if (store.settings.discordFlights !== df) onDayChanged(); discordApply(); trayRefresh(); chatUpdate(); try { batcApply(); } catch (e) { /* pas encore prêt */ } return store.settings; });
+  handlePilot('settings:set', (_e, s) => { const df = store.settings.discordFlights; if(s.voiceEngine!==undefined&&!['auto','piper','supertonic'].includes(s.voiceEngine)) delete s.voiceEngine; if(s.localVoice!==undefined&&!['M1','F1'].includes(s.localVoice)) delete s.localVoice; if((s.voiceEngine!==undefined&&s.voiceEngine!==store.settings.voiceEngine)||(s.localVoice!==undefined&&s.localVoice!==store.settings.localVoice)||s.maxVoice===false){localVoice.stop();voiceProc.stop();} store.settings = Object.assign({}, store.settings, s); saveStore(); if(typeof boardSend==='function'&&(store.settings.discordFlights===false||store.settings.liveShare===false||store.settings.chat===false))boardSend(null); if (store.settings.discordFlights !== df) onDayChanged(); discordApply(); trayRefresh(); chatUpdate(); try { batcApply(); } catch (e) { /* pas encore prêt */ } return store.settings; });
   handlePilot('fleet:set', (_e, fleet) => { store.fleet = Array.isArray(fleet) ? fleet : []; saveStore(); return store.fleet; });
   const servicePdf=require('./pilot-service-pdf');
   let serviceManual=null,serviceHangar=null,serviceBook=null;
