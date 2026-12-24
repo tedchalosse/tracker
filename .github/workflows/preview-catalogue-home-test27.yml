@@ -1,12 +1,31 @@
-name: Vérifier le catalogue et l’accueil Tracker 1.2.2-test.27
+name: Vérifier Tracker Test.27 intégré
 on:
   push:
-    branches: ['preview-bulk-availability-1.2.2-test.27']
+    branches: ['preview-integrated-1.2.2-test.27']
 permissions:
   contents: read
 jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_rotation
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester migration et calcul sur PostgreSQL 16 isolé
+        env:
+          PGPASSWORD: postgres
+          PGHOST: localhost
+          PGUSER: postgres
+          PGDATABASE: mock_rotation
+        run: psql -v ON_ERROR_STOP=1 -f test/late-service-forecast-postgres.sql
   test:
-    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-bulk-availability-1.2.2-test.27'
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-integrated-1.2.2-test.27'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -58,6 +77,27 @@ jobs:
       - name: Vérifier retrait groupé des disponibilités dans Electron
         timeout-minutes: 3
         run: npx --no-install electron test/bulk-availability-electron.cjs
+      - name: Vérifier suites de service et invitation nuit dans Electron
+        timeout-minutes: 3
+        run: npx --no-install electron test/crew-service-electron.cjs
+      - name: Vérifier sélection de portes et lecture SimConnect simulée
+        run: node test/gate-planner.js
+      - name: Vérifier le PDF réel et les pages A4
+        shell: bash
+        run: |
+          npx --no-install electron test/pilot-service-pdf-electron.cjs
+          python -m pip install pypdf==5.4.0
+          python test/pilot-service-pdf-check.py
+      - name: Vérifier l’aperçu PDF intégré depuis le vrai bouton du Tracker
+        timeout-minutes: 3
+        run: npx --no-install electron test/pilot-service-preview-electron.cjs
+      - name: Garder les captures du PDF intégré
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Feuille-PDF-Integree
+          path: ui-validation/service-preview/*.png
+          retention-days: 7
+          if-no-files-found: error
       - name: Fabriquer l'appli et l'installateur
         run: npm run dist
       - name: Vérifier installateur et manifeste Test

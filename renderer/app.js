@@ -2395,7 +2395,7 @@ S.gen = { cat: null, from: null, seed: 0, res: null, flight: null, msg: '', busy
 const GEN_CAT = { court: ['Court-courrier', 'moins de 1 500 km'], moyen: ['Moyen-courrier', '1 500 à 4 000 km'], long: ['Long-courrier', 'plus de 4 000 km'] };
 const GEN_CATS = { A319: ['court', 'moyen'], A320: ['court', 'moyen'], A321: ['court', 'moyen'], B738: ['court', 'moyen'], B38M: ['court', 'moyen'], B77W: ['moyen', 'long'], A359: ['long', 'moyen'] };
 async function loadPlanning(refresh,openDirection=false) {
-  S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;renderPilotService();
+  closeServicePreview();S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;renderPilotService();
   try { S.serviceAccess=await afv.pilotAccess(); } catch (_) { /* accès non confirmé */ }
   const serviceWho=S.serviceAccess?.status==='active'?S.serviceAccess.matricule:null;
   try { const g=await afv.genGet(); S.gen.flight=g.flight;S.gen.day=g.day;S.gen.sheetOwn=g.ownConfirmed===true;S.gen.known=true;S.gen.airports=g.airports;S.gen.hub=g.hub;S.gen.hubName=g.hubName; } catch (_) { S.gen.sheetOwn=false; }
@@ -2503,9 +2503,29 @@ window.addEventListener?.('lat:service-changed',()=>{if($('tab-planning')?.class
 const serviceExpected=f=>f?Object.fromEntries(['number','reg','from','to','type','depEst','arrEst'].map(k=>[k,f[k]])):null;
 const sameServiceExpected=(f,e)=>!!f&&!!e&&['number','reg','from','to','type','depEst','arrEst'].every(k=>f[k]===e[k]);
 function servicePreparedKey(f){return JSON.stringify([S.serviceAccess?.matricule,serviceExpected(f)]);}
+// The preview is the very HTML used for the saved PDF, rendered inside a sandbox.
+// It has no scripts, file access or external navigation, and is destroyed on close.
+function closeServicePreview(){const d=document.getElementById('servicePdfPreview');if(d){if(d.open)d.close();d.remove();}}
+async function showServicePreview(result,expectedWho){
+  if(!result?.ok||typeof result.previewHtml!=='string'||result.previewHtml.length>250000||!expectedWho||result.previewMatricule!==expectedWho)return false;
+  let access;try{access=await afv.pilotAccess();}catch(_){return false;}
+  if(access?.status!=='active'||access.matricule!==expectedWho||S.serviceAccess?.matricule!==expectedWho)return false;
+  closeServicePreview();
+  const dialog=document.createElement('dialog');dialog.id='servicePdfPreview';dialog.className='service-pdf-preview';
+  dialog.setAttribute('aria-labelledby','servicePdfPreviewTitle');
+  const bar=document.createElement('div');bar.className='service-pdf-toolbar';
+  const heading=document.createElement('div');heading.id='servicePdfPreviewTitle';heading.textContent='Aperçu de la feuille PDF · enregistrée dans Documents';
+  const close=document.createElement('button');close.type='button';close.className='btn ghost';close.textContent='Fermer';close.addEventListener('click',closeServicePreview);
+  bar.append(heading,close);dialog.append(bar);
+  const frame=document.createElement('iframe');frame.title='Feuille de service pilote';frame.setAttribute('sandbox','');frame.referrerPolicy='no-referrer';frame.srcdoc=result.previewHtml;
+  dialog.append(frame);dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  document.body.append(dialog);try{dialog.showModal();return true;}catch(_){dialog.remove();return false;}
+}
+window.addEventListener?.('lat:service-pdf-preview',ev=>{void showServicePreview(ev.detail,S.serviceAccess?.matricule);});
+window.addEventListener?.('pagehide',closeServicePreview);
 async function generateServiceSheet(expected=null,automatic=false){
-  const before=Date.now();const request={presentation:S.servicePresentation??45,...(expected?{expected}: {})};
-  try{const r=await afv.pilotServicePdf(request);const local=r?.pdfOpened?'Feuille enregistrée et ouverte dans ton lecteur PDF.':r?.pdfOpenError?'Feuille enregistrée dans Documents ; lecteur PDF indisponible.':'Feuille enregistrée dans Documents.';
+  const before=Date.now(),who=S.serviceAccess?.matricule;const request={presentation:S.servicePresentation??45,...(expected?{expected}: {})};
+  try{const r=await afv.pilotServicePdf(request);const opened=await showServicePreview(r,who);const local=opened?'Feuille enregistrée dans Documents et ouverte dans le Tracker.':'Feuille enregistrée dans Documents.';
     S.serviceMessage=r?.ok?(local+(r.dispatchOpened?' SimBrief est prérempli : clique sur Generate Flight.':r.dispatchError?' Ouverture SimBrief impossible.':' Aucun vol prêt à ouvrir.')):r?.canceled?'Enregistrement annulé.':r?.error||'PDF non généré.';
     if(automatic&&expected&&r?.ok&&r.dispatchOpened){S.serviceAutoKey=servicePreparedKey(expected);S.serviceAutoSince=before;}
     if(r?.ok&&r.dispatchOpened&&r.dispatchFlight?.booked&&S.gen?.sheetOwn===true&&S.gen.flight&&!S.gen.flight.doneAt&&['key','number','reg','from','to','type','depEst','arrEst'].every(k=>S.gen.flight[k]===r.dispatchFlight[k]))watchSimbrief(S.gen.flight,S.gen.flight.number,before,true);

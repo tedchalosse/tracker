@@ -4,7 +4,10 @@
     "date": "2026-12-24",
     "added": [
       "Catalogue Direction : A319, A320, A321, A350-900, 737-800, 737 MAX 8 et 777-300ER.",
-      "Accueil : prochain vol personnel confirmé et accès direct à Ma journée ; les missions restent dans Carrière."
+      "Accueil : prochain vol personnel confirmé et accès direct à Ma journée ; les missions restent dans Carrière.",
+      "Disponibilités volontaires : sélectionner plusieurs créneaux actifs et les retirer en une seule confirmation, sans effacer l’historique.",
+      "Feuille de service : aperçu intégré au Tracker avec PDF local et SimBrief prérempli ; porte observée ou proposée par MSFS si les données sont disponibles, jamais de disponibilité de porte supposée.",
+      "Voler maintenant : suites de rotation prévisionnelles et invitation de nuit si le module serveur est disponible ; chaque départ futur reste à confirmer."
     ],
     "fixed": [
       "Le tableau des vols affiche le vrai modèle enregistré."

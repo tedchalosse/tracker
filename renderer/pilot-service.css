@@ -41,3 +41,11 @@
 /* Test.23: options techniques explicitement repliées ; aucune suggestion en mode officiel/inconnu */
 #serviceLegacy[data-generation="disabled"] .service-legacy-inner>.row,#serviceLegacy[data-generation="disabled"] .service-legacy-inner>.flight-filter-card,#serviceLegacy[data-generation="disabled"] #genList,#serviceLegacy[data-generation="disabled"] .service-legacy-inner>p{display:none!important}
 #serviceDirection>.service-details{margin:.65rem 0}.service-portal{min-width:0;overflow-wrap:anywhere;margin-top:.7rem}.service-portal h3{margin:1rem 0 .45rem}.assignment-scroll,.auto-programme-scroll{overflow:auto;max-width:100%;margin:.5rem 0}.assignment-scroll table,.auto-programme-scroll table{border-collapse:collapse;min-width:560px;width:100%;font-size:.84rem}.assignment-scroll td,.assignment-scroll th,.auto-programme-scroll td,.auto-programme-scroll th{padding:.45rem;border-bottom:1px solid var(--line);text-align:left}.assign-fields,.auto-programme-fields{gap:.5rem}.assign-fields .field,.auto-programme-fields .field{min-width:0}.assign-fields input,.assign-fields select,.auto-programme-fields input,.auto-programme-fields select{max-width:100%;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 6px}.auto-programme-mode{border:1px solid var(--line);border-radius:10px;padding:.7rem;margin:.5rem 0}.auto-programme-excluded{margin:.6rem 0}
+
+/* Vue interne de la feuille PDF, indépendante du contenu imprimable. */
+.service-pdf-preview{width:min(920px,calc(100vw - 24px));height:min(92vh,1000px);max-width:calc(100vw - 24px);max-height:calc(100vh - 24px);padding:0;border:1px solid #9cadc3;border-radius:12px;background:#fff;color:#102849;overflow:hidden}
+.service-pdf-preview[open]{display:flex;flex-direction:column}
+.service-pdf-preview::backdrop{background:rgba(0,0,0,.62)}
+.service-pdf-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;flex-shrink:0;font-weight:600;background:#edf3f9;border-bottom:1px solid #c8d6e5}
+.service-pdf-toolbar button{flex-shrink:0}
+.service-pdf-preview iframe{width:100%;flex:1;min-height:0;border:0;background:#e8eef5}
