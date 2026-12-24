@@ -13,6 +13,8 @@ function args(action,p={}){
  case 'preview':return day(p.day)?['lat_auto_preview',{p_day:p.day}]:null;
  case 'generate':return day(p.day)?['lat_auto_generate',{p_day:p.day}]:null;
  case 'disable':return ['lat_auto_disable',{}];
+ case 'assign-mode':return typeof p.enabled==='boolean'?['lat_auto_set_assign_mode',{p_enabled:p.enabled}]:null;
+ case 'assign-day':return day(p.day)?['lat_auto_assign_day',{p_day:p.day}]:null;
  case 'confirm':{
   if(!day(p.day)||typeof p.enable!=='boolean'||!p.expected||typeof p.expected!=='object'||Array.isArray(p.expected)||p.expected.date!==p.day||p.expected.status!=='preview'||!Array.isArray(p.expected.rows)||p.expected.rows.length>2500)return null;
   try{const serial=JSON.stringify(p.expected);if(Buffer.byteLength(serial)>3000000)return null;return ['lat_auto_confirm',{p_day:p.day,p_expected:JSON.parse(serial),p_enable:p.enable}];}catch(_){return null;}
