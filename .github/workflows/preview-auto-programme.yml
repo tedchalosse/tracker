@@ -1,0 +1,28 @@
+# Isolated auto-programme PostgreSQL validation. No build, deployment or publication.
+name: Verify LAT dated auto-programme prototype
+on:
+  push:
+    branches: ['preview-auto-programme-test20', 'preview-auto-programme-test20-*']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    if: github.repository == 'tedchalosse/tracker'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_auto_programme
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate dated programme in disposable PostgreSQL
+        env:
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: mock_auto_programme
+        run: psql -v ON_ERROR_STOP=1 -f test/auto-programme-preview-postgres.sql
