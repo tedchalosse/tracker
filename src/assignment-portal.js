@@ -8,6 +8,16 @@ function args(action,p={}){
  if(!p||typeof p!=='object'||Array.isArray(p))return null;
  switch(action){
  case 'portal':return ['lat_assign_portal',{}];
+ case 'roster':return ['lat_roster_read',{}];
+ case 'calendar':{
+   if(!Array.isArray(p.slots)||p.slots.length<1||p.slots.length>14||p.slots.some(s=>!instant(s?.start)||!instant(s?.end)||Date.parse(s.end)<=Date.parse(s.start)||Date.parse(s.end)-Date.parse(s.start)>14*3600000||!matches(s.departure,/^[A-Z0-9]{4}$/)))return null;
+   return ['lat_roster_calendar',{p_slots:p.slots.map(({start,end,departure})=>({start,end,departure}))}];
+ }
+ case 'roster-preview':return day(p.first)&&day(p.last)&&p.last>=p.first&&Date.parse(p.last)-Date.parse(p.first)<=13*86400000?['lat_roster_preview',{p_first:p.first,p_last:p.last}]:null;
+ case 'roster-publish':{
+   if(!day(p.first)||!day(p.last)||p.last<p.first||Date.parse(p.last)-Date.parse(p.first)>13*86400000||!p.expected||p.expected.first!==p.first||p.expected.last!==p.last||p.expected.mode!=='forecast'||!Array.isArray(p.expected.rows)||p.expected.rows.length>1500)return null;
+   try{const serial=JSON.stringify(p.expected);if(Buffer.byteLength(serial)>2000000)return null;return ['lat_roster_publish',{p_first:p.first,p_last:p.last,p_expected:JSON.parse(serial)}];}catch(_){return null;}
+ }
  case 'available':return instant(p.start)&&instant(p.end)&&Date.parse(p.end)>Date.parse(p.start)&&matches(p.departure,/^[A-Z0-9]{4}$/)?['lat_assign_available',{p_start:p.start,p_end:p.end,p_departure:p.departure}]:null;
  case 'withdraw':return Number.isSafeInteger(p.id)&&p.id>0?['lat_assign_withdraw',{p_id:p.id}]:null;
  case 'qualify':return matches(p.pilot,/^LAT[0-9]{3,19}$/)&&TYPES.includes(p.type)&&typeof p.active==='boolean'?['lat_assign_qualify',{p_matricule:p.pilot,p_type:p.type,p_active:p.active}]:null;
@@ -34,3 +44,4 @@ async function request(chat,action,payload){
  catch(e){return {ok:false,error:message(e)};}
 }
 module.exports={TYPES,args,message,request};
+

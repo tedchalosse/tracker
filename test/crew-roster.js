@@ -1,0 +1,14 @@
+'use strict';
+const assert=require('node:assert/strict'),ui=require('../renderer/crew-roster'),api=require('../src/assignment-portal');
+const now=Date.parse('2026-12-24T12:20:00Z');
+assert.equal(ui.dates(now).length,14);assert.equal(ui.dates(now)[13],'2027-01-06');
+const days=['2026-12-25','2026-12-26','2027-01-01'];let slots=ui.slots(days,'LFPG','08:00','20:00',now);
+assert.equal(slots.length,3);assert.equal(api.args('calendar',{slots})[0],'lat_roster_calendar');
+assert.equal(ui.slots(days,'LFPG','06:00','22:00',now),null);assert.equal(ui.slots(['2026-12-24'],'LFPG','08:00','20:00',now),null);assert.equal(ui.slots(['2026-12-25','2026-12-25'],'LFPG','08:00','20:00',now),null);
+assert.equal(ui.slots(days,'LFPG','23:00','08:00',now),null);assert.equal(ui.slots(days,'LFPG','24:00','25:00',now),null);assert.equal(ui.slots(days,'<A>','08:00','20:00',now),null);
+assert.equal(api.args('calendar',{slots:[{...slots[0],end:'2028-01-01T10:00:00Z'}]}),null);
+assert.equal(api.args('roster-preview',{first:'2026-12-25',last:'2027-01-15'}),null);
+const p={first:'2026-12-25',last:'2026-12-26',mode:'forecast',rows:[{date:'2026-12-25',flight:'LAT101',departure:'LFPG',arrival:'LFMN',type:'A320',reg:'F-HLAT',pilot:'LAT001',dep_at:'2026-12-25T09:00:00Z',arr_at:'2026-12-25T10:30:00Z',presentation:'2026-12-25T08:15:00Z',release_at:'2026-12-25T11:00:00Z',status:'forecast'},{date:'2026-12-25',flight:'LAT102',departure:'LFMN',arrival:'LFPG',type:'A320',reg:'F-HLAT',pilot:'LAT001',dep_at:'2026-12-25T12:00:00Z',arr_at:'2026-12-25T13:30:00Z',presentation:'2026-12-25T08:15:00Z',release_at:'2026-12-25T14:00:00Z',status:'forecast'}]};
+assert.equal(api.args('roster-publish',{first:p.first,last:p.last,expected:p})[0],'lat_roster_publish');assert.equal(api.args('roster-publish',{first:p.first,last:p.last,expected:{...p,first:'2026-12-26'}}),null);
+const html=ui.table({...p,published:true});assert.match(html,/LAT101/);assert.match(html,/LAT102/);assert.match(html,/08:15Z – 14:00Z/);assert.match(html,/Aucun service publié/);assert.doesNotMatch(html,/LAT001/);assert.match(ui.table(p,true),/LAT001/);assert.match(ui.table({published:false}),/Aucun planning/);assert.doesNotMatch(ui.table({...p,published:true,rows:[{...p.rows[0],flight:'<script>'}]}),/<script>/);
+console.log('PASS calendar multi-day, validation, roster rotation, rest days, RPC whitelist and escaping');

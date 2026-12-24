@@ -25,7 +25,7 @@ function showTab(name) {
   if (name === 'infos' || name === 'ligne') loadLive();
   if (name === 'infos') { renderHomeActivity(); refreshHomeActivity(false); renderHomeHeadline(); }
   if (name === 'planning') loadPlanning(false,true);
-  else {window.AssignmentsUI?.deactivate();window.AutoProgrammeUI?.deactivate();const d=$('serviceDirection');if(d)d.open=false;const v=$('serviceAvailability');if(v)v.open=false;}
+  else {window.AssignmentsUI?.deactivate();window.AutoProgrammeUI?.deactivate();window.CrewRosterUI?.deactivate();const d=$('serviceDirection');if(d)d.open=false;const v=$('serviceAvailability');if(v)v.open=false;}
   if (name === 'hgc') loadHangar(true);
   if (name === 'sons') loadUa();
   if (name === 'carriere' || name === 'missions' || name === 'infos') refreshCareer();
@@ -970,7 +970,7 @@ $('btnDemo').addEventListener('click', () => { if (S.isAdmin) startFlight('demo'
 S.isAdmin = false;
 async function refreshDemoAccess() {
   let a = false; try { a = !!(await afv.isAdmin()); } catch (e) { a = false; }
-  S.isAdmin = a; const b = $('demoBox'); if (b) b.hidden = !a;if(!a){window.AssignmentsUI?.setDirectionAccess(false);window.AutoProgrammeUI?.setDirectionAccess(false);const d=$('serviceDirection');if(d){d.hidden=true;d.open=false;}}
+  S.isAdmin = a; const b = $('demoBox'); if (b) b.hidden = !a;if(!a){window.AssignmentsUI?.setDirectionAccess(false);window.AutoProgrammeUI?.setDirectionAccess(false);window.CrewRosterUI?.setAccess(false,false,'');const d=$('serviceDirection');if(d){d.hidden=true;d.open=false;}}
 }
 refreshDemoAccess();
 // simulateur fermé ou retour au menu : le tracker a annulé le vol
@@ -2339,7 +2339,7 @@ async function loadPlanning(refresh,openDirection=false) {
   await loadBookings(!!refresh);
   try {const access=await afv.pilotAccess();if(!serviceWho||access?.status!=='active'||access.matricule!==serviceWho){S.serviceAccess=null;S.gen.sheetOwn=false;S.plan2.data=null;}else S.serviceAccess=access;}catch(_){S.serviceAccess=null;S.gen.sheetOwn=false;S.plan2.data=null;}
   renderPlanning();
-  const direction=$('serviceDirection'),admin=S.serviceAccess?.status==='active'&&S.serviceAccess.admin===true&&S.plan2.data?.admin===true;window.AssignmentsUI?.setDirectionAccess(admin);window.AutoProgrammeUI?.setDirectionAccess(admin);if(direction){direction.hidden=!admin;if(!direction.hidden&&direction.open)renderFlightAdmin();}
+  const direction=$('serviceDirection'),admin=S.serviceAccess?.status==='active'&&S.serviceAccess.admin===true&&S.plan2.data?.admin===true;window.AssignmentsUI?.setDirectionAccess(admin);window.AutoProgrammeUI?.setDirectionAccess(admin);window.CrewRosterUI?.setAccess(S.serviceAccess?.status==='active'&&S.plan2.data?.service?.source?.autoEnabled===true,admin,S.serviceAccess?.matricule);if(direction){direction.hidden=!admin;if(!direction.hidden&&direction.open)renderFlightAdmin();}
   if($('serviceLegacy')?.open){if(refresh)S.gen.seed++;if(!S.gen.res&&!S.gen.dayRes||refresh)await genLoad();}
 }
 const genPlane = () => companyPlane(S.plan2.myReg) || (S.plan2.company || [])[0] || null;
@@ -4210,3 +4210,4 @@ $('btnJournalView').addEventListener('click', () => { $('journalDialog').showMod
 $('journalRefresh').addEventListener('click', refreshDiagnosticJournal);
 $('journalDialogExport').addEventListener('click', () => exportDiagnosticJournal($('journalDialogMsg')));
 $('btnJournal').addEventListener('click', () => exportDiagnosticJournal($('journalMsg')));
+
