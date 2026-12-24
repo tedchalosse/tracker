@@ -7,9 +7,12 @@
  const utc=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+':00Z'))&&new Date(v+':00Z').toISOString().slice(0,16)===v?v+':00Z':null;
  const btn=(action,label,extra='')=>'<button type="button" class="btn small ghost" data-assign="'+action+'" '+extra+'>'+esc(label)+'</button>';
  const table=(headers,rows)=>rows.length?'<div class="assignment-scroll"><table><thead><tr>'+headers.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(cols=>'<tr>'+cols.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p class="muted small">Aucune donnée enregistrée.</p>';
+ const activeSlot=x=>x?.active===true&&Number.isSafeInteger(Number(x.id))&&Number(x.id)>0;
  function own(p){
+  const active=arr(p.availability).filter(activeSlot);
   return '<h3>Mes disponibilités volontaires (UTC)</h3><p class="muted small">Indique le créneau pendant lequel tu souhaites piloter et l’aéroport où tu peux commencer. Tu peux retirer ta disponibilité.</p><div class="row wrap assign-fields"><label class="field">Départ OACI<input id="assignDep" maxlength="4" placeholder="LFPG"></label><label class="field">Début UTC<input type="datetime-local" id="assignStart"></label><label class="field">Fin UTC<input type="datetime-local" id="assignEnd"></label>'+btn('available','Déclarer volontairement')+'</div>'+
-    table(['Aéroport','Début UTC','Fin UTC','État',''],arr(p.availability).map(x=>[esc(x.departure),esc(stamp(x.starts_at)),esc(stamp(x.ends_at)),x.active?'Déclaré':'Retiré',x.active?btn('withdraw','Retirer','data-id="'+esc(x.id)+'"'):'']))+
+    (active.length?'<div class="row wrap assign-fields"><label><input type="checkbox" id="assignSelectAll"> Tout sélectionner</label>'+btn('withdraw-selected','Retirer les créneaux sélectionnés','disabled')+'<span class="muted small" id="assignSelectedCount" aria-live="polite">0 sélectionné</span></div>':'')+
+    table(['Sélection','Aéroport','Début UTC','Fin UTC','État',''],arr(p.availability).map(x=>[activeSlot(x)?'<input type="checkbox" data-assign-slot="'+esc(x.id)+'" aria-label="'+esc('Sélectionner '+x.departure+' du '+stamp(x.starts_at)+' au '+stamp(x.ends_at))+'">':'',esc(x.departure),esc(stamp(x.starts_at)),esc(stamp(x.ends_at)),x.active?'Déclaré':'Retiré',activeSlot(x)?btn('withdraw','Retirer','data-id="'+esc(x.id)+'"'):'']))+
     '<h3>Mes qualifications validées</h3><p>'+esc(arr(p.qualifications).filter(x=>x.active).map(x=>x.type).join(', ')||'Aucune qualification confirmée par la Direction')+'</p>'+
     '<h3>Mes affectations enregistrées</h3><p class="muted small">La préparation d’une affectation personnelle vérifiée se fait depuis Ma journée. Aucun avion n’est réservé ici.</p>'+table(['Vol','Trajet','Départ UTC','Arrivée UTC','Avion','État'],arr(p.assignments).map(x=>[esc(x.flight),esc(x.departure)+' → '+esc(x.arrival),esc(stamp(x.dep_at)),esc(stamp(x.arr_at)),esc(x.reg+' · '+x.type),esc(x.state==='released'?'Retirée':x.review===true?'À revoir · planifiée':'Planifiée · vol non observé')]));
  }
@@ -35,6 +38,37 @@
   let p=null,plan=null,busy=false,epoch=0,admin=false,wantDirection=false;
   const msg=s=>{const el=$(wantDirection?'assignmentDirectionStatus':'assignmentStatus');if(el)el.textContent=s;};
   const paint=()=>{$('assignmentBody').innerHTML=p&&!wantDirection?own(p):'';const d=$('assignmentDirectionBody');if(d)d.innerHTML=p&&admin&&wantDirection?direction(p):'';if(plan&&$('assignPreview'))$('assignPreview').innerHTML=preview(plan);};
+  const slotBoxes=()=>Array.from($('assignmentBody').querySelectorAll('[data-assign-slot]'));
+  function updateSelection(){const boxes=slotBoxes(),n=boxes.filter(b=>b.checked).length,all=$('assignSelectAll'),count=$('assignSelectedCount'),button=$('assignmentBody').querySelector('[data-assign="withdraw-selected"]');if(all){all.checked=boxes.length>0&&n===boxes.length;all.indeterminate=n>0&&n<boxes.length;all.disabled=busy;}if(count)count.textContent=n+' sélectionné'+(n>1?'s':'');if(button)button.disabled=busy||!n;}
+  $('assignmentBody').addEventListener('change',ev=>{if(busy)return;if(ev.target===$('assignSelectAll'))for(const b of slotBoxes())b.checked=ev.target.checked;if(ev.target===$('assignSelectAll')||ev.target.matches?.('[data-assign-slot]'))updateSelection();});
+  async function withdrawSelected(){
+   if(busy||wantDirection||!p)return;
+   const availableIds=new Set(arr(p.availability).filter(activeSlot).map(x=>Number(x.id)));
+   const ids=[...new Set(slotBoxes().filter(b=>b.checked).map(b=>Number(b.dataset.assignSlot)).filter(id=>availableIds.has(id)))];
+   if(!ids.length||!w.confirm('Retirer les '+ids.length+' créneau(x) sélectionné(s) ? Les créneaux resteront dans l’historique. Une affectation existante devra être revue ; aucune réservation ne sera annulée.'))return;
+   busy=true;const e=++epoch;
+   $('assignmentLoad').disabled=true;if($('assignmentDirectionLoad'))$('assignmentDirectionLoad').disabled=true;
+   for(const node of $('assignmentBody').querySelectorAll('button,input,select'))node.disabled=true;
+   let confirmed=0,unconfirmed=0;
+   try{
+    for(const id of ids){
+     if(e!==epoch)return;
+     msg('Retrait des créneaux… '+(confirmed+unconfirmed)+' / '+ids.length);
+     try{const r=await w.afv?.assignmentRequest?.('withdraw',{id});if(e!==epoch)return;if(r?.ok&&r.data===true)confirmed++;else unconfirmed++;}
+     catch(_){if(e!==epoch)return;unconfirmed++;}
+    }
+    msg('Actualisation des créneaux…');
+    let fresh=null;
+    try{const r=await w.afv?.assignmentRequest?.('portal',{});if(r?.ok&&r.data&&Array.isArray(r.data.availability))fresh=r.data;}catch(_){}
+    if(e!==epoch)return;
+    p=fresh;plan=null;paint();
+    if(typeof w.CustomEvent==='function'&&w.dispatchEvent)w.dispatchEvent(new w.CustomEvent('lat:availability-refreshed',{detail:fresh}));
+    const result=confirmed+' retrait(s) confirmé(s) sur '+ids.length+'.'+(unconfirmed?' '+unconfirmed+' retrait(s) non confirmé(s) ; vérifie les états avant de réessayer.':'');
+    msg(result+(fresh?' Créneaux actualisés.':' Actualisation indisponible : consulte de nouveau tes disponibilités.'));
+   }finally{
+    if(e===epoch){busy=false;$('assignmentLoad').disabled=false;if($('assignmentDirectionLoad'))$('assignmentDirectionLoad').disabled=false;updateSelection();changed();}
+   }
+  }
   async function rpc(action,payload={}){
    if(busy)return null;busy=true;const e=++epoch;$('assignmentLoad').disabled=true;if($('assignmentDirectionLoad'))$('assignmentDirectionLoad').disabled=true;msg('Consultation…');
    try{const r=await w.afv?.assignmentRequest?.(action,payload);if(e!==epoch)return null;if(!r?.ok){msg(r?.error||'Module d’affectation indisponible.');return null;}return {data:r.data};}
@@ -49,7 +83,8 @@
   const click=async ev=>{
    const b=ev.target.closest?.('[data-assign]');if(!b||busy||!p)return;const a=b.dataset.assign;
    if(a==='available'){const departure=($('assignDep')?.value||'').trim().toUpperCase(),start=utc($('assignStart')?.value),end=utc($('assignEnd')?.value);if(!start||!end||!/^[A-Z0-9]{4}$/.test(departure)){msg('Renseigne ton aéroport et tes deux heures UTC.');return;}return change(a,{departure,start,end},'Déclarer volontairement ce créneau à la Direction ?');}
-   if(a==='withdraw')return change(a,{id:Number(b.dataset.id)},'Retirer la disponibilité ? Une affectation existante devra être revue.');
+   if(a==='withdraw-selected')return withdrawSelected();
+   if(a==='withdraw'&&!wantDirection&&arr(p.availability).some(x=>activeSlot(x)&&Number(x.id)===Number(b.dataset.id)))return change(a,{id:Number(b.dataset.id)},'Retirer la disponibilité ? Une affectation existante devra être revue.');
    if(!admin||!wantDirection||p.admin!==true)return;
    if(a==='qualify'||a==='disqualify')return change('qualify',{pilot:$('assignPilot')?.value,type:$('assignType')?.value,active:a==='qualify'},a==='qualify'?'Confirmer la qualification vérifiée du pilote ?':'Retirer la qualification ?');
    if(a==='preview'){plan=null;$('assignPreview').innerHTML='';const day=$('assignDay')?.value;const r=await rpc(a,{day});if(r?.data?.date===day&&p?.admin===true){plan=r.data;$('assignPreview').innerHTML=preview(plan);msg('Aperçu seulement · rien enregistré.');}return;}

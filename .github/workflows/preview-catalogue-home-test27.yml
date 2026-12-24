@@ -1,12 +1,12 @@
 name: Vérifier le catalogue et l’accueil Tracker 1.2.2-test.27
 on:
   push:
-    branches: ['preview-catalogue-home-1.2.2-test.27']
+    branches: ['preview-bulk-availability-1.2.2-test.27']
 permissions:
   contents: read
 jobs:
   test:
-    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-catalogue-home-1.2.2-test.27'
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-bulk-availability-1.2.2-test.27'
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -55,6 +55,9 @@ jobs:
       - name: Vérifier calendrier et continuité de service dans Electron
         timeout-minutes: 3
         run: npx --no-install electron test/crew-roster-electron.cjs
+      - name: Vérifier retrait groupé des disponibilités dans Electron
+        timeout-minutes: 3
+        run: npx --no-install electron test/bulk-availability-electron.cjs
       - name: Fabriquer l'appli et l'installateur
         run: npm run dist
       - name: Vérifier installateur et manifeste Test
