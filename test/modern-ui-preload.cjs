@@ -113,12 +113,12 @@ let fixtureCatalogue=[];
 let fixtureHomeMode='manual',fixtureHomeReads=0;
 function fixtureHomeSnapshot(){
  fixtureHomeReads++;const t=Date.now(),d=new Date(t).toISOString().slice(0,10),access=serviceAccess();
- const flight=(number,from,to,type,reg,offset,mins)=>({key:number+'-home-fixture',number,from,to,type,model:type,depEst:t+offset*60000,arrEst:t+(offset+mins)*60000,scheduled:true,official:true,review:false,plannedReg:reg});
+ const flight=(number,from,to,type,reg,offsetMs,mins)=>({key:number+'-home-fixture',number,from,to,type,model:type,depEst:t+offsetMs,arrEst:t+offsetMs+mins*60000,scheduled:true,official:true,review:false,plannedReg:reg});
  // The welcome screen lists only departures today UTC. In a late-night
  // test run, keep the upcoming fixture before midnight rather than expecting
  // a next-day occurrence to appear as today's flight.
- const remaining=(Date.parse(d+'T00:00:00Z')+86400000-t)/60000,firstOffset=Math.min(60,remaining/2),foreignOffset=Math.min(30,firstOffset/2);
- const late=flight('LAT8801','LFPG','LFMN','A321','T-A321',180,95),first=flight('LAT8802','LFPG','EDDF','A359','F-ATRI',firstOffset,65),foreign=flight('LAT8803','LFPG','LFRS','B738','T-B738',foreignOffset,65);
+ const remainingMs=Date.parse(d+'T00:00:00Z')+86400000-t,firstOffset=Math.max(1,Math.min(60*60000,Math.floor(remainingMs/2))),foreignOffset=Math.max(1,Math.min(30*60000,Math.floor(firstOffset/2)));
+ const late=flight('LAT8801','LFPG','LFMN','A321','T-A321',180*60000,95),first=flight('LAT8802','LFPG','EDDF','A359','F-ATRI',firstOffset,65),foreign=flight('LAT8803','LFPG','LFRS','B738','T-B738',foreignOffset,65);
  const planned=x=>({flight:x.number,date:new Date(x.depEst).toISOString().slice(0,10),departure:x.from,arrival:x.to,type:x.type,reg:x.plannedReg,dep_at:new Date(x.depEst).toISOString(),arr_at:new Date(x.arrEst).toISOString(),state:'planned',review:false});
  // Non-overlapping personal assignments; the earlier foreign programme row has no personal match.
  late.depEst=t+240*60000;late.arrEst=t+335*60000;
