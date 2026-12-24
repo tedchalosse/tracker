@@ -8,7 +8,7 @@ app.whenReady().then(async()=>{
  const errors=[];win.webContents.on('console-message',(_e,level,message)=>{if(level===3&&!/ERR_BLOCKED_BY_CLIENT|Failed to load resource|Content Security Policy/.test(message))errors.push(message);});
  await win.loadFile(path.join(__dirname,'../renderer/index.html'));
  await win.webContents.executeJavaScript(`(async()=>{const f=afv.modernFixture();S.store={settings:{...f.settings,maxVoice:false},fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.career=f.c;S.infos=f.info;setSim(false);await loadCompanyFleet();await loadHangar(true);await refreshDemoAccess();window.confirm=()=>true;})()`);
- for(const [w,h] of [[1485,894],[1000,700],[700,620]]){
+ for(const [w,h] of [[1920,1080],[1485,894],[1000,700],[700,620]]){
   win.setContentSize(w,h);
   const check=await win.webContents.executeJavaScript(`(async()=>{
    const q=s=>document.querySelector(s),id=x=>document.getElementById(x),box=id('dayFlight'),wait=async(fn,msg)=>{for(let i=0;i<120;i++){if(fn())return;await new Promise(r=>setTimeout(r,25));}throw Error(msg+' : '+box.innerText);};
@@ -19,11 +19,18 @@ app.whenReady().then(async()=>{
    if(!/Bienvenue|Bonjour|Bonsoir/.test(id('homeWelcome').textContent)||!id('infoTitle').textContent.includes('Bienvenue')||!id('liveCard')||!id('homeEventsPanel')||!q('.home-shortcuts [data-gotab="planning"]').textContent.includes('14 jours'))throw Error('Home shell or planning shortcut lost');
    if(id('homeHeadline')||q('#tab-infos .home-headline')||q('#tab-infos [data-gotab="maj"]'))throw Error('Redundant version summary remains');
    const daily=q('#tab-infos .home-daily'),activity=q('#tab-infos .home-activity');
-   if(daily.children.length!==1||Math.abs(daily.getBoundingClientRect().width-activity.getBoundingClientRect().width)>2||activity.querySelectorAll('.home-kpis > div').length!==3)throw Error('Activity card does not fill the freed width');
+   if(daily.children.length!==1||Math.abs(daily.getBoundingClientRect().width-activity.getBoundingClientRect().width)>2||activity.querySelectorAll('.home-kpis > div').length!==4)throw Error('Activity card does not fill the freed width');
    const map=id('liveCard'),mapRect=map.getBoundingClientRect(),primaryRect=box.getBoundingClientRect(),directionRect=id('infoTitle').closest('section').getBoundingClientRect();
-   if(directionRect.bottom>q('#tab-infos .home-shortcuts').getBoundingClientRect().top+1||mapRect.top<directionRect.bottom-1||primaryRect.top<mapRect.bottom-1||Math.abs(mapRect.width-directionRect.width)>2||!box.closest('.home-secondary'))throw Error('Direction above shortcuts and next assignment in lower former Direction slot');
+   if(directionRect.bottom>q('#tab-infos .home-shortcuts').getBoundingClientRect().top+1||mapRect.top<directionRect.bottom-1||primaryRect.top<mapRect.bottom-1||!box.closest('.home-secondary'))throw Error('Direction above shortcuts and next assignment below the map');
+   const activityRect=activity.getBoundingClientRect(),large=innerWidth>=1100&&innerHeight>=790,body=q('#tab-infos .home-body');
+   if(large&&(Math.abs(mapRect.top-activityRect.top)>3||Math.abs(mapRect.right+12-activityRect.left)>3||Math.abs(activityRect.right-directionRect.right)>3||body.scrollHeight>body.clientHeight+3||primaryRect.bottom>innerHeight+2))throw Error('Compact desktop bounds: '+JSON.stringify({body:[body.scrollHeight,body.clientHeight],direction:directionRect.toJSON(),map:mapRect.toJSON(),activity:activityRect.toJSON(),flight:primaryRect.toJSON(),height:innerHeight}));
+   if(id('homeAssigned').textContent!=='1')throw Error('Confirmed assignment summary is wrong');
+   id('homeDirectionRead').click();if(!id('homeNewsDialog').open||id('homeNewsMessageText').textContent!==id('infoText').textContent||!id('homeEventsPanel').closest('dialog'))throw Error('Full direction message/notices unavailable');id('homeNewsClose').click();
+   id('homeNoticeOpen').click();if(!id('homeNewsDialog').open)throw Error('Bonus and alerts unavailable');id('homeNewsClose').click();
+   const picture=q('.home-hero-image img');await picture.decode();if(!picture.src.endsWith('identity-panorama-777.webp')||picture.naturalWidth!==2172)throw Error('Panoramic hero missing');
+
    if(!id('liveMapToggle')||!id('liveMap')||!id('homeMapOptions'))throw Error('Live map controls lost');
-   const toggle=id('liveMapToggle');toggle.click();if(toggle.getAttribute('aria-expanded')!=='true'||!map.classList.contains('map-expanded'))throw Error('Map expand broke');toggle.click();if(toggle.getAttribute('aria-expanded')!=='false'||map.classList.contains('map-expanded'))throw Error('Map collapse broke');
+   const toggle=id('liveMapToggle'),svg=id('liveMap');await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const vb=svg.getAttribute('viewBox');id('homeZoomIn').click();await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));if(svg.getAttribute('viewBox')===vb)throw Error('Zoom in did not change map');id('homeMapCenter').click();q('#homeMapOptions summary').click();if(!id('homeMapOptions').open)throw Error('Map layers unavailable');q('#homeMapOptions summary').click();toggle.click();if(toggle.getAttribute('aria-expanded')!=='true'||!map.classList.contains('map-expanded'))throw Error('Map expand broke');toggle.click();if(toggle.getAttribute('aria-expanded')!=='false'||map.classList.contains('map-expanded'))throw Error('Map collapse broke');
    id('homeWelcome').closest('.home-hero').scrollIntoView({block:'start'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
    const rect=box.getBoundingClientRect();
    return {scroll:box.scrollWidth<=box.clientWidth+2,bounds:rect.left>=0&&rect.right<=innerWidth+2,width:innerWidth,height:innerHeight};
@@ -36,6 +43,7 @@ app.whenReady().then(async()=>{
    for(const [mode,expected] of [['empty','Aucun vol affecté'],['manual','Mode manuel'],['pending','pas encore généré'],['review','Affectation à vérifier'],['mismatch','Affectation à vérifier'],['old','Affectations non vérifiées'],['stale-portal','Affectations non vérifiées'],['offline','Affectations non vérifiées'],['other-account','Affectations non vérifiées'],['denied','Affectations non vérifiées'],['confirmed','LAT8802']]){
     afv.fixtureHomeMode(mode);const before=afv.fixtureHomeReads();q('#dayFlight [data-home-assignment-refresh]').click();
     await wait(()=>afv.fixtureHomeReads()>before&&!S.homeAssignmentBusy&&box.innerText.includes(expected),'Incorrect '+mode);
+    if(document.getElementById('homeAssigned').textContent!==(mode==='confirmed'?'1':mode==='empty'?'0':'—'))throw Error('Unverified assignment summary '+mode);
     if(mode!=='confirmed'&&/LAT880[123]|F-ATRI|Points doublés/.test(box.innerText))throw Error('Stale or fictitious assignment '+mode);
     if(mode==='empty'&&getComputedStyle(box.querySelector('h2')).color!=='rgb(247, 250, 255)')throw Error('Empty assignment heading lacks high contrast');
    }
@@ -50,7 +58,7 @@ app.whenReady().then(async()=>{
    return true;
   })()`);assert.equal(cases,true);
  }
- assert.deepEqual(errors,[],'Renderer exceptions: '+errors.join(' | '));console.log('PASS home confirmed/empty/manual/pending/review/mismatch/stale/offline/foreign/access-denied, read-only, real navigation and career missions at three viewport widths');
+ assert.deepEqual(errors,[],'Renderer exceptions: '+errors.join(' | '));console.log('PASS home confirmed/empty/manual/pending/review/mismatch/stale/offline/foreign/access-denied, read-only, real navigation and career missions at four viewport widths');
  clearTimeout(timer);app.exit(0);
 }).catch(err=>{clearTimeout(timer);console.error(err);app.exit(1);});
 

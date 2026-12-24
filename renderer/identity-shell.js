@@ -69,7 +69,7 @@
     // calendar / service panel below the previous scroll offset.
     const body=[...pane.children].find(el=>el.classList.contains('body')&&!el.hidden);
     if(body)body.scrollTop=0;
-    if(request==='company-info')id('infoTitle')?.scrollIntoView({block:'start'});
+    if(request==='company-info')id('homeDirectionRead')?.click();
     trackerViewport.schedule();
   }
   document.addEventListener('click',e=>{

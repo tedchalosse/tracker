@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="home-live-map.css">
 <link rel="stylesheet" href="report-modal.css">
 <link rel="stylesheet" href="identity.css">
+<link rel="stylesheet" href="home-compact.css">
 </head>
 <body class="lat-identity">
 <header class="lat-topbar" aria-label="Espace équipage">
@@ -71,7 +72,7 @@
       <header class="top home-top"><div><h1>Accueil</h1><div class="sub">Les Ailes Tricolores · Espace pilote</div></div></header>
       <div class="body home-body">
         <section class="home-hero" aria-labelledby="homeWelcome">
-          <div class="home-hero-image"><img src="assets/identity-envol-777.webp" alt="Illustration de la flotte Les Ailes Tricolores, Boeing 777-300ER F-HLAU"></div>
+          <div class="home-hero-image"><img src="assets/identity-panorama-777.webp" alt="Illustration de la flotte Les Ailes Tricolores, Boeing 777-300ER F-HLAU"></div>
           <div class="home-hero-shade" aria-hidden="true"></div>
           <div class="identity-home-date" id="infosDate"></div>
           <div class="home-hero-copy">
@@ -84,18 +85,39 @@
         </section>
         <div class="home-grid identity-direction">
           <section class="card home-welcome" aria-labelledby="infoTitle">
-            <div class="home-eyebrow">MESSAGE DE LA DIRECTION</div>
-            <h2 id="infoTitle">Bienvenue à bord</h2>
-            <p id="infoText" aria-live="polite"></p>
-            <p class="home-author" id="infoAuthor"></p>
-            <p class="home-source" id="homeInfoSource"></p>
+            <div class="home-direction-copy">
+              <div class="home-eyebrow">MESSAGE DE LA DIRECTION</div>
+              <h2 id="infoTitle">Bienvenue à bord</h2>
+              <p id="infoText" aria-live="polite"></p>
+              <p class="home-author home-direction-meta" id="infoAuthor"></p>
+              <p class="home-source home-direction-meta" id="homeInfoSource"></p>
+            </div>
+            <button type="button" class="btn ghost small" id="homeDirectionRead" aria-haspopup="dialog">Lire le message →</button>
           </section>
         </div>
-        <h2 class="identity-shortcuts-title">À ton poste.</h2>
         <div class="home-shortcuts" role="group" aria-label="Accès rapides">
           <button type="button" class="home-shortcut" data-gotab="planning" data-lat-open="calendar"><span class="identity-shortcut-photo"><img src="assets/identity-envol-a320.webp" alt=""><small>01 / ORGANISATION</small></span><span class="identity-shortcut-copy"><b>Mon planning</b><small>Disponibilités · 14 jours · services publiés</small><em>Ouvrir mon planning →</em></span></button>
           <button type="button" class="home-shortcut" data-gotab="hgc" data-lat-open="company"><span class="identity-shortcut-photo"><img src="assets/identity-flotte-a350.webp" alt=""><small>02 / COMPAGNIE</small></span><span class="identity-shortcut-copy"><b>La flotte LAT</b><small>Consulter les appareils et les livrées</small><em>Accéder au hangar →</em></span></button>
           <button type="button" class="home-shortcut" data-gotab="vol" data-lat-open="dispatch"><span class="identity-shortcut-photo"><img src="assets/identity-prestige-a350.webp" alt=""><small>03 / OPÉRATIONS</small></span><span class="identity-shortcut-copy"><b>Espace de vol</b><small>Préparation IFR · suivi ACARS</small><em>Ouvrir mon espace de vol →</em></span></button>
+        </div>
+        <div class="home-bottom-grid">
+        <div class="card map-card" id="liveCard">
+          <div class="row between wrap home-live-header"><div><h2 style="margin:0">Pilotes en vol · réseau LAT</h2><div class="muted small" id="liveSub">Présences volontaires des pilotes LAT</div></div>
+            <div class="row wrap home-map-controls">
+              <details class="home-map-options" id="homeMapOptions"><summary>Couches ▾</summary><div class="home-map-options-content">
+              <div class="row wrap"><button class="tag" data-liveview="monde">Monde</button><button class="tag" data-liveview="europe">Europe</button><button class="tag on" data-liveview="atlantique">Atlantique</button></div>
+              <div class="row wrap"><button class="tag on" data-layer="ligne:plan" aria-pressed="true">Plan</button><button class="tag" data-layer="ligne:sat" aria-pressed="false">Satellite</button><button class="tag" data-layer="ligne:radar" aria-pressed="false">Radar météo</button><button class="tag" data-layer="ligne:traffic" aria-pressed="false" title="Interroger adsb.lol sur le centre approximatif de la carte">Trafic réel</button></div>
+              <div class="home-map-technical"><div class="muted small" id="homeMapMode">Plan · Atlantique</div><div class="muted small" id="liveTrafic"></div><div class="muted small" id="liveTrafficDetail"></div><div class="muted small" id="livePresenceDetail"></div><p class="muted small home-map-privacy">Ta position est partagée seulement pendant un vol suivi par le tracker, et disparaît dès que le vol s’arrête. Tu peux ne pas apparaître : Réglages › « Me montrer aux autres pilotes quand je vole ».</p></div></div></details>
+              <button type="button" class="tag home-map-square" id="homeZoomOut" aria-label="Dézoomer">−</button><button type="button" class="tag home-map-square" id="homeZoomIn" aria-label="Zoomer">+</button><button type="button" class="tag home-map-square" id="homeMapCenter" aria-label="Recentrer la carte Atlantique">◎</button>
+              <button type="button" class="tag" id="liveMapToggle" aria-expanded="false" aria-controls="liveMap">Agrandir ↗</button>
+            </div></div>
+          <div class="home-radar-key"><span class="home-radar-led" aria-hidden="true"></span><span id="liveMapStatus" role="status">Connexion aux pilotes…</span><span class="home-radar-types">● LAT volontaire · ADS-B distinct si activé</span></div>
+          <div class="live-layout">
+            <svg id="liveMap" viewBox="0 0 360 360" role="img" aria-label="Carte des pilotes de la compagnie en vol"></svg>
+            <div class="map-legend"><span>Clique sur un avion pour voir le vol. Molette : zoom · glisser : déplacer.</span><span id="liveCredit">Fond : Natural Earth</span></div>
+            <div id="liveList" aria-live="polite" aria-label="Vols LAT partagés" hidden></div>
+          </div>
+          <p class="muted small home-map-privacy home-map-privacy-short" id="livePrivacyShort">Présences volontaires uniquement.</p>
         </div>
         <div class="home-grid identity-activity">
         <div class="home-daily">
@@ -105,34 +127,25 @@
               <div><span>Pilotes en vol</span><strong id="homeAirborne">—</strong><small id="homeAirborneNote">Présences volontaires</small></div>
               <div><span>Vols consignés</span><strong id="homeLogged">—</strong><small id="homeLoggedNote">Aujourd’hui UTC · journal partagé</small></div>
               <div><span>Avions disponibles</span><strong id="homeAvailable">—</strong><small id="homeAvailableNote">Selon hangar et réservations</small></div>
+              <div><span>Mon affectation</span><strong id="homeAssigned">—</strong><small id="homeAssignedNote">Programme officiel · prochain vol</small></div>
             </div>
+            <div class="home-activity-links"><button type="button" class="btn small ghost" data-gotab="operations" data-lat-open="operations">Opérations →</button><button type="button" class="btn small ghost" data-gotab="vols" data-lat-open="vols">Mes vols →</button><button type="button" class="btn small ghost" id="homeNoticeOpen" aria-haspopup="dialog">Bonus et alertes →</button></div>
           </section>
         </div>
         </div>
-        <div class="home-bottom-grid">
-        <div class="card map-card" id="liveCard">
-          <div class="row between wrap home-live-header"><div><div class="home-eyebrow">RÉSEAU LAT</div><h2 style="margin:0">Pilotes en vol</h2><div class="muted small" id="liveSub">Présences volontaires des pilotes LAT</div></div>
-            <div class="row wrap"><button class="tag" data-liveview="monde">Monde</button><button class="tag on" data-liveview="europe">Europe</button><button class="tag" data-liveview="atlantique">Atlantique</button>
-            <button type="button" class="tag" id="liveMapToggle" aria-expanded="false" aria-controls="liveMap">Agrandir la carte</button><details class="home-map-options" id="homeMapOptions"><summary>Options carte</summary><div class="row wrap"><button class="tag on" data-layer="ligne:plan" aria-pressed="true">Plan</button><button class="tag" data-layer="ligne:sat" aria-pressed="false">Satellite</button><button class="tag" data-layer="ligne:radar" aria-pressed="false">Radar météo</button><button class="tag" data-layer="ligne:traffic" aria-pressed="false" title="Interroger adsb.lol sur le centre approximatif de la carte">Trafic réel</button></div>
-              <div class="home-map-technical"><div class="muted small" id="homeMapMode">Plan · Europe</div><div class="muted small" id="liveTrafic"></div><div class="muted small" id="liveTrafficDetail"></div><div class="muted small" id="livePresenceDetail"></div><p class="muted small home-map-privacy">Ta position est partagée seulement pendant un vol suivi par le tracker, et disparaît dès que le vol s’arrête. Tu peux ne pas apparaître : Réglages › « Me montrer aux autres pilotes quand je vole ».</p></div>
-            </details></div></div>
-          <div class="home-radar-key"><span class="home-radar-led" aria-hidden="true"></span><span id="liveMapStatus" role="status">Connexion aux pilotes…</span><span class="home-radar-types">● LAT volontaire · ADS-B distinct si activé</span></div>
-          <div class="live-layout">
-            <svg id="liveMap" viewBox="0 0 360 360" role="img" aria-label="Carte des pilotes de la compagnie en vol"></svg>
-            <div class="map-legend"><span>Clique sur un avion pour voir le vol. Molette : zoom · glisser : déplacer.</span><span id="liveCredit">Fond : Natural Earth</span></div>
-            <div id="liveList" aria-live="polite" aria-label="Vols LAT partagés" hidden></div>
-          </div>
-          <p class="muted small home-map-privacy home-map-privacy-short" id="livePrivacyShort">Présences volontaires uniquement.</p>
-        </div>
-
         </div>
         <div class="home-grid home-secondary">
           <section class="card home-feature" id="dayFlight" aria-label="Prochain vol affecté" aria-live="polite"><div class="home-eyebrow">PROCHAIN VOL · AUJOURD’HUI UTC</div><h2>Vérification des affectations…</h2><p class="muted">Lecture personnelle du programme officiel.</p></section>
+        </div>
+        <dialog id="homeNewsDialog" class="home-news-dialog" aria-labelledby="homeNewsTitle">
+          <div class="home-news-head"><h2 id="homeNewsTitle">Informations de la compagnie</h2><button class="btn ghost small" type="button" id="homeNewsClose">Fermer</button></div>
+          <section class="card home-news-direction"><div class="home-eyebrow">MESSAGE DE LA DIRECTION</div><h2 id="homeNewsMessageTitle"></h2><p id="homeNewsMessageText"></p><p id="homeNewsMessageAuthor"></p><p class="muted small" id="homeNewsMessageSource"></p></section>
           <div class="home-notices" id="homeNotices">
             <section class="card home-events" id="homeEventsPanel" aria-labelledby="homeEventsTitle"><div class="home-eyebrow">VIE DE LA COMPAGNIE</div><h2 id="homeEventsTitle">Bonus et événements</h2><div id="infoEvents"></div></section>
             <section class="card home-alerts" id="homeAlertsPanel" aria-labelledby="homeAlertsTitle"><div class="home-eyebrow">À SURVEILLER</div><h2 id="homeAlertsTitle">Alertes</h2><div id="infoAlerts"></div></section>
           </div>
-        </div>
+          <p id="homeNewsEmpty" class="muted" hidden>Aucun bonus, événement ou alerte annoncé.</p>
+        </dialog>
         <!-- Conservé dans le DOM pour la compatibilité des scripts, mais retiré de la page Infos du jour. -->
         <div class="card" style="display:none" aria-hidden="true">
           <div class="row between"><h2 id="infoNextT">Ton prochain vol</h2><button class="btn small ghost" data-gotab="planning" id="infoNextBtn">Planning équipage</button></div>
@@ -683,6 +696,7 @@
 <script src="pilot-access-admin.js"></script>
 <script src="modern-shell.js"></script>
 <script src="identity-shell.js"></script>
+<script src="home-compact.js"></script>
 </body>
 </html>
 

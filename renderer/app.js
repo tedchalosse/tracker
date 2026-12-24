@@ -1982,6 +1982,9 @@ function clearHomeFlight(){
 function renderHomeFlight(){
  const box=$('dayFlight');if(!box)return;
  const m=S.homeAssignmentBusy?{state:'loading'}:window.PilotService?.homeAssignment(S.homeAssignmentSnapshot,S.reports,Date.now())||{state:'unavailable'};
+ const metric=$('homeAssigned'),metricNote=$('homeAssignedNote');
+ if(metric)metric.textContent=m.state==='confirmed'?'1':m.state==='empty'?'0':'—';
+ if(metricNote)metricNote.textContent=m.state==='confirmed'?'Prochain secteur confirmé':m.state==='empty'?'Aucune affectation à venir':'Affectation à vérifier';
  const action='<button type="button" class="btn red" data-gotab="planning">Ma journée</button>';
  const refresh='<button type="button" class="btn ghost small" data-home-assignment-refresh'+(m.state==='loading'?' disabled':'')+'>Actualiser</button>';
  const heading='<div class="home-eyebrow">PROCHAIN VOL · AUJOURD’HUI UTC</div>';
@@ -3498,7 +3501,7 @@ setTimeout(loadUa, 3000);
 // ---------------- pilotes en vol (les autres pilotes de la compagnie, en direct) ----------------
 S.live = { list: [], error: '', ready: false, share: true, sel: null };
 let liveVB = null;
-let liveViewName = 'europe';
+let liveViewName = 'atlantique';
 // Limite les redessins de la carte en temps reel a une fois par image.
 // Les changements de zoom/deplacement sont immediats dans liveVB mais ne
 // declenchent plus plusieurs reconstructions SVG dans la meme image.
@@ -3606,7 +3609,7 @@ function fitLiveRegion(vb,ratio){
   button.addEventListener('click', () => {
     const expanded = card.classList.toggle('map-expanded');
     button.setAttribute('aria-expanded', String(expanded));
-    button.textContent = expanded ? 'Réduire la carte' : 'Agrandir la carte';
+    button.textContent = expanded ? 'Réduire la carte' : 'Agrandir ↗';
     requestAnimationFrame(() => renderLiveMap());
   });
 })();
@@ -3615,7 +3618,7 @@ function renderLiveMap() {
   mapSkeleton(svg);
   const ratio = (svg.clientHeight || 420) / (svg.clientWidth || 1000);
   if(liveViewName)liveVB=fitLiveRegion(VIEWS[liveViewName],ratio);
-  else if(!liveVB)liveVB=fitLiveRegion(VIEWS.europe,ratio);
+  else if(!liveVB)liveVB=fitLiveRegion(VIEWS.atlantique,ratio);
   else {const [x,y,w,h]=liveVB,hh=w*ratio;liveVB=[x,y+h/2-hh/2,w,hh];}
   const [x,yy,w,hh]=liveVB;
   svg.setAttribute('viewBox', liveVB.join(' '));
@@ -3628,12 +3631,13 @@ function renderLiveMap() {
   let grid=svg.querySelector('.home-gridlines');
   if(!grid){grid=document.createElementNS('http://www.w3.org/2000/svg','g');grid.setAttribute('class','home-gridlines');grid.setAttribute('aria-hidden','true');svg.insertBefore(grid,svg.querySelector('.radar'));}
   if(night){
-    ocean.setAttribute('fill','#0b1c30');land.setAttribute('fill','#193751');land.setAttribute('stroke','#51728f');
+    ocean.setAttribute('fill','#102b3c');land.setAttribute('fill','#203b3e');land.setAttribute('stroke','#688480');
     // Méridiens et parallèles géographiques, calculés dans la même projection que la carte.
     const spacing=w>=100?30:w>=40?10:w>=10?5:w>=2?1:0.25,lines=[];
     for(let lon=-180;lon<=180;lon+=spacing){const px=MX(lon);if(px>=x&&px<=x+w)lines.push('M'+px+' '+yy+'V'+(yy+hh));}
     for(let lat=-80;lat<=80;lat+=spacing){const py=MY(lat);if(py>=yy&&py<=yy+hh)lines.push('M'+x+' '+py+'H'+(x+w));}
-    grid.innerHTML='<path d="'+lines.join(' ')+'" fill="none" stroke="#719ebc" stroke-opacity=".20" stroke-width=".6" vector-effect="non-scaling-stroke"/>';
+    const geographicLabels=w>=70?[[-97,47,'AMÉRIQUE DU NORD'],[-58,36,'ATLANTIQUE NORD'],[8,54,'EUROPE'],[13,19,'AFRIQUE'],[-64,8,'AMÉRIQUE DU SUD']].filter(([lon,lat])=>MX(lon)>x&&MX(lon)<x+w&&MY(lat)>yy&&MY(lat)<yy+hh).map(([lon,lat,name])=>'<text x="'+MX(lon)+'" y="'+MY(lat)+'" text-anchor="middle" fill="#91a9b5" opacity=".8" font-size="'+(10/Math.max(ppu,.01))+'">'+name+'</text>').join(''):'';
+    grid.innerHTML='<path d="'+lines.join(' ')+'" fill="none" stroke="#719ebc" stroke-opacity=".27" stroke-width=".6" vector-effect="non-scaling-stroke"/>'+geographicLabels;
   }else grid.innerHTML='';
   $('homeMapMode').textContent=sat?'Satellite':night?'Plan nuit · repères géographiques':'Plan détaillé';
   const unit=1/Math.max(ppu,.01),ink=sat||night?'#f0f8ff':'#0A1E4A',halo=sat||night?'#071727':'#fff';
