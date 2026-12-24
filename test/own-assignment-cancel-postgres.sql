@@ -9,7 +9,14 @@ insert into public.pilots(id,pseudo,is_admin,banned,created_at) values
  ('00000000-0000-0000-0000-000000000007','Cancel fixture B',false,false,now());
 insert into public.tracker_pilots(pilot_id,state) values ('00000000-0000-0000-0000-000000000006','active'),('00000000-0000-0000-0000-000000000007','active');
 insert into public.aircraft_state(reg,type,location,condition,updated_at) values('F-CANC','A320','ZZCA',100,now());
-select set_config('fixture.cancel_dep',date_trunc('minute',now()+interval '3 hours')::text,false);
+-- Prefer a future occurrence on today's UTC date whenever a same-day
+-- dispatch/restore window is still possible. The previous +3h fixture crossed
+-- midnight at evening CI runs, while assertions queried a different date.
+select set_config('fixture.cancel_dep',date_trunc('minute',case
+ when ((now()+interval '2 hours') at time zone 'UTC')::date=(now() at time zone 'UTC')::date then now()+interval '2 hours'
+ when ((now()+interval '70 minutes') at time zone 'UTC')::date=(now() at time zone 'UTC')::date then now()+interval '70 minutes'
+ when ((now()+interval '55 minutes') at time zone 'UTC')::date=(now() at time zone 'UTC')::date then now()+interval '55 minutes'
+ else now()+interval '3 hours' end)::text,false);
 select set_config('fixture.cancel_day',((current_setting('fixture.cancel_dep')::timestamptz at time zone 'UTC')::date)::text,false);
 insert into public.company_flights(number,dep_airport,arr_airport,dep_utc,block_min,aircraft_type,days) values
  ('LAT9788','ZZCA','ZZCB',to_char(current_setting('fixture.cancel_dep')::timestamptz at time zone 'UTC','HH24:MI'),60,'A320',array[1,2,3,4,5,6,7]::smallint[]);

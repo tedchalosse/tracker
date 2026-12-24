@@ -59,7 +59,7 @@ end $$;
 reset role;
 do $$begin
  if exists(select 1 from public.lat_auto_occurrences where flight_number='LAT9788') or exists(select 1 from public.lat_late_dispatches where flight_number='LAT9788')
- or not exists(select 1 from public.lat_programme_cancellations where flight_number='LAT9788' and occurrence->>'reg'='F-CANC' and assignment->>'state'='released' and dispatch->>'flight_number'='LAT9788' and reason='future')
+ or not exists(select 1 from public.lat_programme_cancellations where flight_number='LAT9788' and departure_date=current_setting('fixture.cancel_day')::date and occurrence->>'reg'='F-CANC' and assignment->>'state'='released' and dispatch->>'flight_number'='LAT9788' and reason='future')
  or not (select public.lat_late_aircraft_idle(s) from public.aircraft_state s where reg='F-CANC')
  or (select md5(to_jsonb(s)::text) from public.aircraft_state s where reg='F-CANC')<>current_setting('fixture.replan_aircraft')
  or (select md5(string_agg(to_jsonb(x)::text,E'\n' order by flight_number,departure_date)) from public.lat_assignments x)<>current_setting('fixture.replan_assignments')
@@ -71,7 +71,12 @@ end $$;
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000006',false);
 do $$declare t timestamptz:=date_trunc('minute',now()+interval '50 minutes');r jsonb;begin
- if (t at time zone 'UTC')::date=(now() at time zone 'UTC')::date then r:=public.lat_late_preview('ZZCA',t);if exists(select 1 from jsonb_array_elements(r->'rows') x where x->>'flight'='LAT9788') then raise exception 'cancelled occurrence reoffered';end if;end if;
+ -- A cancellation excludes only its archived UTC date, never another
+ -- recurrence of the same catalogue flight. The RPC only previews today.
+ if (t at time zone 'UTC')::date=(now() at time zone 'UTC')::date and (t at time zone 'UTC')::date=current_setting('fixture.cancel_day')::date then
+   r:=public.lat_late_preview('ZZCA',t);
+   if exists(select 1 from jsonb_array_elements(r->'rows') x where x->>'flight'='LAT9788') then raise exception 'cancelled occurrence reoffered';end if;
+ end if;
 end $$;
 reset role;
 -- Old invalid programme with no assignment/booking. No completed flight or position is fabricated.
