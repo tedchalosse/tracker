@@ -22,5 +22,16 @@ assert.equal(ui.utc('2026-02-31T22:00'),null);
 await api.request(chat,'injection',{});assert.equal(calls.length,0);
 assert.equal((await api.request(chat,'portal')).ok,true);assert.equal(calls[0][0],'lat_assign_portal');
 chat.sb.rpc=async()=>({error:{code:'PGRST202',message:'private detail'}});const missing=await api.request(chat,'portal');assert.match(missing.error,/non installé/);assert.doesNotMatch(missing.error,/private/);
-console.log('PASS assignment portal RPC allowlist, UTC, preview, privacy and rendering');
+// Actual mounted UI action entry: no implicit read, pilot not permitted to preview,
+// Direction preview is only read and cancel does not confirm; exact JSON returned is used.
+const nodes={},events={},uiCalls=[];let admin=false,confirmed=false;
+const node=id=>nodes[id]??={innerHTML:'',textContent:'',disabled:false,value:'',addEventListener:(ev,cb)=>{events[id+':'+ev]=cb;}};
+const win={document:{getElementById:node},confirm:()=>confirmed,afv:{assignmentRequest:async(action,payload)=>{uiCalls.push([action,payload]);if(action==='portal')return {ok:true,data:{admin,availability:[],qualifications:[],assignments:[],pilots:[],opted_in:[],planned:[]}};if(action==='preview')return {ok:true,data:plan};if(action==='commit')return {ok:true,data:{assigned:1}};return {ok:true,data:true};}}};
+ui.mount(win);assert.equal(uiCalls.length,0);await events['assignmentLoad:click']();assert.equal(uiCalls.length,1);
+const click=(action,extra={})=>events['assignmentPortal:click']({target:{closest:()=>({dataset:{assign:action,...extra}})}});
+await click('preview');assert.equal(uiCalls.length,1);admin=true;await events['assignmentLoad:click']();node('assignDay').value=plan.date;
+await click('preview');assert.equal(uiCalls.at(-1)[0],'preview');assert.match(node('assignPreview').innerHTML,/Confirmer 1 affectation/);
+await click('commit');assert.equal(uiCalls.at(-1)[0],'preview');confirmed=true;await click('commit');assert.equal(uiCalls.at(-2)[0],'commit');assert.deepEqual(uiCalls.at(-2)[1].expected,plan);assert.equal(uiCalls.at(-1)[0],'portal');
+ui.setDirectionAccess(false);assert.equal(node('assignmentBody').innerHTML,'');
+console.log('PASS assignment portal RPC allowlist, UTC, preview, privacy, rendering and mounted click flow');
 })().catch(err=>{console.error(err);process.exitCode=1;});
