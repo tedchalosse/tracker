@@ -22,4 +22,19 @@ function url(f){if(!f||!/^LAT[0-9]{2,4}[A-Z]?$/.test(f.number)||!/^[-A-Z0-9]{3,1
 }
 function same(a,b){return !!a&&!!b&&['key','number','reg','from','to','type','depEst','arrEst','kind','booked'].every(k=>a[k]===b[k]);}
 function matchesExpected(f,e){return !!f&&!!e&&typeof e==='object'&&['number','reg','from','to','type','depEst','arrEst'].every(k=>f[k]===e[k]);}
-module.exports={candidate,url,same,matchesExpected};
+// Reuse a recent, unflown OFP only for the exact dated sector.
+function reusablePlan(p,f,now,reports=[]){
+ if(!p||!f||p.demo||p.latDispatch||!Number.isFinite(now)||!Number.isFinite(p.generatedAt)||p.generatedAt>now+120000||now-p.generatedAt>6*3600000||!Number.isFinite(p.schedOut)||!Number.isFinite(f.depEst))return false;
+ if(new Date(p.schedOut).toISOString().slice(0,10)!==new Date(f.depEst).toISOString().slice(0,10)||Math.abs(p.schedOut-f.depEst)>30*60000)return false;
+ const reg=x=>normalize(x).replace(/-/g,'');
+ const num=normalize(f.number),pn=normalize(p.flightNumber),cs=normalize(p.callsign);
+ if(!/^LAT[0-9]{2,4}[A-Z]?$/.test(num)||(pn!==num&&cs!==num)||reg(f.reg).length<3||reg(p.registration)!==reg(f.reg)||normalize(p.aircraft)!==normalize(f.type)||normalize(p.origin?.icao)!==normalize(f.from)||normalize(p.destination?.icao)!==normalize(f.to))return false;
+ const identity=JSON.stringify([p.generatedAt||null,p.callsign||'',p.origin?.icao||'',p.destination?.icao||'',p.route||'']);
+ return !reports.some(r=>r.mode!=='demo'&&r.ofpIdentity===identity);
+}
+async function lookupExisting(f,id,fetcher,now,reports,budget=5000){
+ if(!id)return null;
+ let timer;
+ try{const p=await Promise.race([Promise.resolve().then(()=>fetcher(id)),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),budget);})]);return reusablePlan(p,f,now,reports)?p:null;}catch(_){return null;}finally{clearTimeout(timer);}
+}
+module.exports={candidate,url,same,matchesExpected,reusablePlan,lookupExisting};

@@ -1367,8 +1367,14 @@ app.whenReady().then(() => {
       // Only the verified SimBrief redirect opens externally. The preview is never written to disk here.
       if(!before)return {...local,dispatchOpened:false};
       const after=dispatch.candidate(pdfInput());if(!dispatch.same(before,after))return {...local,dispatchOpened:false};
-      const link=dispatch.url(after);if(!link)return {...local,dispatchOpened:false};
-      try{await shell.openExternal(link);return still()?{...local,dispatchOpened:true,dispatchFlight:after}:denied();}catch(_){return still()?{...local,dispatchOpened:false,dispatchError:true}:denied();}
+      // Check the configured pilot's existing OFP before opening a generation form.
+      const simbriefId=store.settings.simbrief;
+      const existing=simbriefId?await dispatch.lookupExisting(after,simbriefId,fetchOfp,Date.now(),allReports()):null;
+      if(!still()||simbriefId!==store.settings.simbrief)return denied();
+      const verified=dispatch.candidate(pdfInput());if(!dispatch.same(after,verified))return {...local,dispatchOpened:false};
+      if(existing&&dispatch.reusablePlan(existing,verified,Date.now(),allReports()))return {...local,dispatchOpened:false,dispatchExisting:true,dispatchFlight:verified,...(verified.booked?{dispatchPlan:existing}:{})};
+      const link=dispatch.url(verified);if(!link)return {...local,dispatchOpened:false};
+      try{await shell.openExternal(link);return still()?{...local,dispatchOpened:true,dispatchFlight:verified}:denied();}catch(_){return still()?{...local,dispatchOpened:false,dispatchError:true}:denied();}
     }catch(_){return {ok:false,error:'Impossible de générer l’aperçu de la feuille.'};}finally{servicePdfBusy=false;}
   });
 
