@@ -13,11 +13,11 @@ assert.equal(api.args('rule',{departure:'LFPG',arrival:'LFPG',type:'A359',block:
 assert.equal(api.args('rule',{departure:'LFPG',arrival:'LFMN',type:'A359',block:100,turn:44,active:true}),null);
 assert.equal(api.args('limits',{max_legs:9,max_block:360,min_turn:45}),null);
 assert.equal(api.args('limits',{max_legs:6,max_block:600,min_turn:60})[0],'lat_auto_set_limits');
-const plan={date:'2026-12-24',status:'preview',limits:{max_legs:4,max_block:500,min_turn:60},ready_aircraft:1,selected_count:1,rows:[{flight:'LAT0101',status:'candidate',dep_at:'2026-12-24T05:00:00Z',arr_at:'2026-12-24T06:00:00Z',departure:'LFPG',arrival:'LFMN',source_type:'B77W',type:'A359',reg:'F-ATRI',block_min:60,turn_min:65},{flight:'LAT0102',status:'unassigned',reason:'<img>',departure:'LFMN',arrival:'LFPG'}]};
+const plan={date:'2026-12-24',status:'preview',limits:{max_legs:4,max_block:500,min_turn:60},ready_aircraft:1,selected_count:1,rows:[{flight:'LAT0101',status:'candidate',dep_at:'2026-12-24T05:00:00Z',arr_at:'2026-12-24T06:00:00Z',departure:'LFPG',arrival:'LFMN',source_type:'B77W',type:'A359',reg:'F-ATRI',block_min:60,turn_min:65,rotation_order:2},{flight:'LAT0102',status:'unassigned',reason:'<img>',departure:'LFMN',arrival:'LFPG'}]};
 assert.deepEqual(api.args('confirm',{day:plan.date,expected:plan,enable:true})[1],{p_day:plan.date,p_expected:plan,p_enable:true});
 assert.equal(api.args('confirm',{day:'2026-12-25',expected:plan,enable:true}),null);assert.equal(api.args('confirm',{day:plan.date,expected:plan}),null);
 assert.equal(api.args('confirm',{day:plan.date,expected:{...plan,status:'official'},enable:true}),null);
-assert.match(ui.preview(plan),/Valider ce jour et activer le mode auto/);assert.match(ui.preview(plan),/LAT0101/);assert.match(ui.preview(plan),/B77W \/ A359/);
+assert.match(ui.preview(plan),/Valider ce jour et activer le mode auto/);assert.match(ui.preview(plan),/LAT0101/);assert.match(ui.preview(plan),/Rotation 2 · après arrivée planifiée/);assert.match(ui.preview(plan),/B77W \/ A359/);
 assert.match(ui.preview(plan),/&lt;img&gt;/);assert.match(ui.preview(plan),/<details class="auto-programme-excluded"><summary>Catalogue non retenu/);assert.doesNotMatch(ui.preview(plan),/<details class="auto-programme-excluded" open/);assert.doesNotMatch(ui.preview(plan,true),/data-auto-programme="enable"/);
 assert.doesNotMatch(ui.preview({...plan,status:'official'}),/data-auto-programme="confirm"/);
 assert.doesNotMatch(ui.preview({...plan,selected_count:3}),/data-auto-programme="confirm"/);
