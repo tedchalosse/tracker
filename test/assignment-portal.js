@@ -24,6 +24,8 @@ assert.doesNotMatch(ui.own({availability:[],assignments:[],pilots:[{pseudo:'secr
 assert.match(ui.direction({admin:true,pilots:[{matricule:'LAT002',pseudo:'<img>'}]}),/&lt;img&gt;/);
 assert.equal(ui.utc('2026-12-24T22:00'),'2026-12-24T22:00:00Z');
 assert.equal(ui.utc('2026-02-31T22:00'),null);
+assert.match(ui.own({assignments:[{flight:'LAT101',date:new Date(Date.now()+3600000).toISOString().slice(0,10),dep_at:new Date(Date.now()+3600000).toISOString(),state:'planned',reg:'F-HLAT',type:'A320',review:false}]}),/data-assign="prepare"/);
+assert.doesNotMatch(ui.own({assignments:[{flight:'LAT101',date:'2020-01-01',dep_at:'2020-01-01T10:00:00Z',state:'planned',reg:'F-HLAT',type:'A320',review:true}]}),/data-assign="prepare"/);
 (async()=>{let calls=[];const chat={session:async()=>{},sb:{rpc:async(...a)=>{calls.push(a);return {data:{admin:false}}}}};
 await api.request(chat,'injection',{});assert.equal(calls.length,0);
 assert.equal((await api.request(chat,'portal')).ok,true);assert.equal(calls[0][0],'lat_assign_portal');

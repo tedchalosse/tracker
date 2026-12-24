@@ -25,7 +25,7 @@ function showTab(name) {
   if (name === 'infos' || name === 'ligne') loadLive();
   if (name === 'infos') { renderHomeActivity(); refreshHomeActivity(false); renderHomeHeadline(); }
   if (name === 'planning') { loadPlanning(false); if(!$('planningOperationsView').hidden) refreshPlanningOperations(); }
-  else { planningOpsRead++; planningOpsBusy=false; S.plan2 && (S.plan2.board=null); }
+  else { planningOpsRead++; planningOpsBusy=false; S.plan2 && (S.plan2.board=null); window.AssignmentsUI?.deactivate?.(); }
   if (name === 'hgc') loadHangar(true);
   if (name === 'sons') loadUa();
   if (name === 'carriere' || name === 'missions' || name === 'infos') refreshCareer();
@@ -2447,12 +2447,30 @@ function planningView(mode){
   for(const [id,on] of [['planningOpsTab',board],['planningPrepareTab',!board]]){const el=$(id);el.setAttribute('aria-pressed',String(on));el.classList.toggle('red',on);el.classList.toggle('ghost',!on);}
   $('btnPlanRefresh').hidden=board;
   if(board){$('planSub').textContent='Programme, rotations et état enregistré de la flotte · UTC';renderPlanningOperations();refreshPlanningOperations();}
-  else{planningOpsRead++;planningOpsBusy=false;$('planOpsRefresh').disabled=false;renderPlanning();}
+  else{planningOpsRead++;planningOpsBusy=false;$('planOpsRefresh').disabled=false;window.AssignmentsUI?.deactivate?.();renderPlanning();}
 }
 $('planningOpsTab').addEventListener('click',()=>planningView('ops'));
 $('planningPrepareTab').addEventListener('click',()=>planningView('prepare'));
 $('planOpsRefresh').addEventListener('click',refreshPlanningOperations);
 $('planOpsFilter').addEventListener('input',renderPlanningOperations);
+window.addEventListener('lat:assignment-prepare',async e=>{
+  const x=e.detail||{},status=$('assignmentStatus');
+  if(!$('tab-planning').classList.contains('on')||$('planningOperationsView').hidden)return;
+  if(S.gen.flight&&!S.gen.flight.doneAt){if(status)status.textContent='Un vol est déjà sélectionné. Termine-le ou annule-le explicitement avant de choisir cette affectation.';return;}
+  const own=companyPlane(x.reg);if(!own||own.type!==x.type){if(status)status.textContent='Immatriculation ou modèle non disponible dans la flotte consultée.';return;}
+  const before=planningOpsRead;
+  try{
+    const program=await afv.getPlanning(true);
+    if(before!==planningOpsRead||!$('tab-planning').classList.contains('on')||$('planningOperationsView').hidden)return;
+    const matches=window.PlanningOperations.confirmedProgram(program,Date.now()).filter(f=>f.number===x.flight&&f.from===x.departure&&f.to===x.arrival&&f.type===x.type&&f.depEst===Date.parse(x.dep_at)&&f.arrEst===Date.parse(x.arr_at)&&new Date(f.depEst).toISOString().slice(0,10)===x.date&&f.depEst>=Date.now());
+    if(matches.length!==1){if(status)status.textContent='Ce vol ne correspond pas encore au programme frais du jour. Vérifie auprès de la Direction ou reviens au jour UTC concerné.';return;}
+    const f=matches[0];S.plan2.data=program;S.plan2.myReg=own.reg;S.gen.mode='vol';S.gen.from=f.from;S.gen.cat=f.cat;S.gen.dayKeys=[];
+    $('genDuration').value='0';planningView('prepare');
+    const card=[...$('genList').querySelectorAll('[data-gentake]')].find(b=>b.dataset.gentake===f.key);
+    if(card){card.scrollIntoView({block:'nearest'});if(!card.disabled)card.focus();}
+  }catch(err){if(status)status.textContent='Programme indisponible : aucune réservation effectuée.';}
+});
+
 $('planOpsManage').addEventListener('click',()=>{$('flightAdmin')?.scrollIntoView?.({block:'start'});});
 document.addEventListener('click',e=>{const el=e.target.closest('[data-planops-prepare]');if(!el)return;const reg=el.dataset.planopsPrepare;if(!companyPlane(reg))return;planningView('prepare');const btn=[...$('genPlanes').querySelectorAll('[data-genreg]')].find(x=>x.dataset.genreg===reg);btn?.click();});
 

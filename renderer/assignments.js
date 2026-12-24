@@ -11,7 +11,7 @@
   return '<h3>Mes disponibilités volontaires (UTC)</h3><p class="muted small">Indique le créneau pendant lequel tu souhaites piloter et l’aéroport où tu peux commencer. Tu peux retirer ta disponibilité.</p><div class="row wrap assign-fields"><label class="field">Départ OACI<input id="assignDep" maxlength="4" placeholder="LFPG"></label><label class="field">Début UTC<input type="datetime-local" id="assignStart"></label><label class="field">Fin UTC<input type="datetime-local" id="assignEnd"></label>'+btn('available','Déclarer volontairement')+'</div>'+
     table(['Aéroport','Début UTC','Fin UTC','État',''],arr(p.availability).map(x=>[esc(x.departure),esc(stamp(x.starts_at)),esc(stamp(x.ends_at)),x.active?'Déclaré':'Retiré',x.active?btn('withdraw','Retirer','data-id="'+esc(x.id)+'"'):'']))+
     '<h3>Mes qualifications validées</h3><p>'+esc(arr(p.qualifications).filter(x=>x.active).map(x=>x.type).join(', ')||'Aucune qualification confirmée par la Direction')+'</p>'+
-    '<h3>Mes affectations planifiées</h3><p class="muted small">Pour piloter une affectation non bloquée, ouvre Préparer / réserver un vol, choisis exactement l’immatriculation et le numéro, la route et les horaires du programme ci-dessous, puis réserve normalement. L’affectation ne réserve rien. Si elle est à revoir, contacte la Direction.</p>'+btn('prepare','Ouvrir Préparer / réserver un vol')+table(['Vol','Trajet','Départ UTC','Arrivée UTC','Avion','État'],arr(p.assignments).map(x=>[esc(x.flight),esc(x.departure)+' → '+esc(x.arrival),esc(stamp(x.dep_at)),esc(stamp(x.arr_at)),esc(x.reg+' · '+x.type),esc(x.state==='released'?'Retirée':x.review===true?'À revoir · planifiée':'Planifiée · vol non observé')]));
+    '<h3>Mes affectations planifiées</h3><p class="muted small">Préparer un vol ouvre le programme confirmé de ce jour avec cet avion ; la réservation reste une action séparée.</p>'+table(['Vol','Trajet','Départ UTC','Arrivée UTC','Avion','État',''],arr(p.assignments).map(x=>[esc(x.flight),esc(x.departure)+' → '+esc(x.arrival),esc(stamp(x.dep_at)),esc(stamp(x.arr_at)),esc(x.reg+' · '+x.type),esc(x.state==='released'?'Retirée':x.review===true?'À revoir · planifiée':'Planifiée · vol non observé'),x.state==='planned'&&x.review!==true&&Date.parse(x.dep_at)>Date.now()?btn('prepare','Préparer le vol','data-flight="'+esc(x.flight)+'" data-day="'+esc(x.date)+'"'):'']));
  }
  function direction(p){
   if(p.admin!==true)return '';
@@ -24,7 +24,7 @@
  function preview(p){
   if(!p||!Array.isArray(p.rows))return '';
   const count=p.rows.filter(x=>x.status==='candidate').length;
-  const why={PROGRAMME_AMBIGU:'Numéro de vol ambigu dans le programme, à vérifier par la Direction',CRENEAU_DEJA_COMMENCE:'Créneau de préparation commencé',AVION_NON_CONFIRME:'Aucun avion admissible à la position et à l’état confirmés',PILOTE_NON_CONFIRME:'Aucun pilote qualifié et volontaire confirmé'};
+  const why={CRENEAU_DEJA_COMMENCE:'Créneau de préparation commencé',AVION_NON_CONFIRME:'Aucun avion admissible à la position et à l’état confirmés',PILOTE_NON_CONFIRME:'Aucun pilote qualifié et volontaire confirmé'};
   return '<h3>Aperçu du '+esc(p.date)+' · '+count+' affectation(s) à confirmer</h3>'+
    table(['Vol programmé','Trajet','Départ / arrivée UTC','Modèle','Avion / pilote','État'],p.rows.map(x=>[esc(x.flight),esc(x.departure)+' → '+esc(x.arrival),esc(stamp(x.dep_at)+' → '+stamp(x.arr_at)),esc(x.type),esc((x.reg||'—')+' · '+(x.pilot||'—')),esc(x.status==='candidate'?'À confirmer':x.status==='planned'?(x.review?'Planifiée · à revoir':'Déjà planifiée'):why[x.reason]||'Non affecté')]))+
    (count?btn('commit','Confirmer '+count+' affectation(s) planifiée(s)'):'<p class="muted small">Aucune affectation admissible.</p>')+'<p class="muted small">La confirmation recalcule et vérifie atomiquement le programme, les créneaux, la flotte et les réservations. Aucun avion n’est réservé automatiquement.</p>';
@@ -47,7 +47,11 @@
   $('assignmentPortal').addEventListener('click',async ev=>{
    const b=ev.target.closest?.('[data-assign]');if(!b||busy||!p)return;const a=b.dataset.assign;
    if(a==='available'){const departure=($('assignDep')?.value||'').trim().toUpperCase(),start=utc($('assignStart')?.value),end=utc($('assignEnd')?.value);if(!start||!end||!/^[A-Z0-9]{4}$/.test(departure)){msg('Renseigne ton aéroport et tes deux heures UTC.');return;}return change(a,{departure,start,end},'Déclarer volontairement ce créneau à la Direction ?');}
-   if(a==='prepare'){w.document.getElementById('planningPrepareTab')?.click();return;}
+   if(a==='prepare'){
+     const x=arr(p.assignments).find(x=>x.flight===b.dataset.flight&&x.date===b.dataset.day&&x.state==='planned'&&x.review!==true&&Date.parse(x.dep_at)>Date.now());
+     if(x&&typeof w.CustomEvent==='function'&&w.dispatchEvent)w.dispatchEvent(new w.CustomEvent('lat:assignment-prepare',{detail:{flight:x.flight,date:x.date,departure:x.departure,arrival:x.arrival,reg:x.reg,type:x.type,dep_at:x.dep_at,arr_at:x.arr_at}}));
+     return;
+   }
    if(a==='withdraw')return change(a,{id:Number(b.dataset.id)},'Retirer la disponibilité ? Une affectation existante devra être revue.');
    if(p.admin!==true)return;
    if(a==='qualify'||a==='disqualify')return change('qualify',{pilot:$('assignPilot')?.value,type:$('assignType')?.value,active:a==='qualify'},a==='qualify'?'Confirmer la qualification vérifiée du pilote ?':'Retirer la qualification ?');
@@ -55,7 +59,8 @@
    if(a==='commit'){if(!plan||plan.date!==$('assignDay')?.value){msg('Recalcule l’aperçu du jour UTC.');return;}if(!w.confirm('Enregistrer ces affectations planifiées, sans modifier le programme ni réserver un avion ?'))return;const expected=plan;plan=null;$('assignPreview').innerHTML='';const r=await rpc('commit',{day:expected.date,expected});if(r)await load();return;}
    if(a==='release')return change(a,{flight:b.dataset.flight,day:b.dataset.day},'Retirer uniquement cette affectation future, sans annuler le vol ni modifier une réservation ?');
   });
-  controller={setDirectionAccess:a=>{if(a!==true&&p?.admin===true){epoch++;busy=false;p=null;plan=null;$('assignmentLoad').disabled=false;paint();msg('Accès Direction à vérifier. Consulte de nouveau le portail.');}}};
+  function clear(){epoch++;busy=false;p=null;plan=null;$('assignmentLoad').disabled=false;paint();msg('Consulte de nouveau les affectations.');}
+  controller={deactivate:clear,setDirectionAccess:a=>{if(a!==true&&(p?.admin===true||busy)){clear();msg('Accès Direction à vérifier. Consulte de nouveau le portail.');}}};
  }
- return {mount,own,direction,preview,utc,setDirectionAccess:a=>controller?.setDirectionAccess(a)};
+ return {mount,own,direction,preview,utc,setDirectionAccess:a=>controller?.setDirectionAccess(a),deactivate:()=>controller?.deactivate()};
 });

@@ -21,3 +21,4 @@ Prévisualisation sans écriture ; confirmation compare le JSON recalculé en tr
 La Test.19 reste un prototype tant qu'un essai réel du partage/réservation sur staging, puis une validation Electron/Windows distincte, n'ont pas été autorisés et validés.
 
 Parcours pilote : ouvrir Préparer / réserver un vol, vérifier le même numéro, la route, l'horaire et l'immatriculation, puis réserver soi-même. Le bouton de navigation ne réserve rien et ne sélectionne aucun autre vol.
+Le bouton « Préparer le vol » d'une affectation personnelle à venir vérifie une correspondance exacte avec le programme partagé frais (numéro, route, horaires UTC, type, immatriculation), puis ouvre la préparation existante sans réserver. Si aucune correspondance n'est confirmée, le pilote reste dans le portail. Les données Direction sont effacées de la vue lorsqu'on quitte le Planning ou passe en préparation.

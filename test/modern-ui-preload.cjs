@@ -14,6 +14,22 @@ const info={fetchedAt:now,data:{message:{title:'Bienvenue chez Les Ailes Tricolo
 let fixtureAdmin=false,fixtureProgramMode='live',generationCalls=0;
 const official=()=>{const t=Date.now();const mk=(number,from,to,depEst,blockMin,type='A320')=>({key:number+'-fixture',number,callsign:number,from,to,type,depEst,arrEst:depEst+blockMin*60000,blockMin,scheduled:true,cat:'court',model:type,distKm:200,fromName:from,toName:to});return [mk('LAT7601','LFPG','LFQQ',t+60*60000,60),mk('LAT7602','LFQQ','LFPG',t+180*60000,60),mk('LAT7603','LFPG','LFBD',t+280*60000,75)];};
 const scheduleFixture=official();
+// Isolated in-memory assignment service; never a production RPC.
+let assignmentMode='missing',assignmentCalls=[],declared=[],assigned=false,previewPlan=null,qualified=false;
+function assignmentFixture(action,payload={}){
+ assignmentCalls.push({action,payload});if(assignmentMode==='missing')return {ok:false,error:'Module d’affectation non installé sur le serveur.'};
+ const f=scheduleFixture[0],day=new Date(f.depEst).toISOString().slice(0,10);
+ const planned={flight:f.number,date:day,departure:f.from,arrival:f.to,dep_at:new Date(f.depEst).toISOString(),arr_at:new Date(f.arrEst).toISOString(),reg:'F-HLAT',type:'A320',pilot:person.matricule,state:'planned',review:false};
+ if(action==='portal')return {ok:true,data:{admin:fixtureAdmin,availability:declared.map(x=>({...x})),qualifications:qualified?[{type:'A320',active:true}]:[],assignments:assigned?[planned]:[],...(fixtureAdmin?{pilots:[{matricule:person.matricule,pseudo:person.pilot,qualified:qualified?['A320']:[]}],opted_in:declared.filter(x=>x.active).map(x=>({...x,matricule:person.matricule})),planned:assigned?[planned]:[]}:{})}};
+ if(action==='available'){declared.push({id:declared.length+1,departure:payload.departure,starts_at:payload.start,ends_at:payload.end,active:true});return {ok:true,data:declared.length};}
+ if(action==='withdraw'){const x=declared.find(a=>a.id===payload.id);if(x)x.active=false;return {ok:true,data:!!x};}
+ if(!fixtureAdmin)return {ok:false,error:'Accès Direction non confirmé.'};
+ if(action==='qualify'){qualified=payload.active===true;return {ok:true,data:true};}
+ if(action==='preview'){previewPlan={date:payload.day,rows:[{...planned,date:payload.day,status:assigned?'planned':'candidate'},{flight:'LAT7602',date:payload.day,departure:'LFQQ',arrival:'LFPG',type:'A320',dep_at:new Date(scheduleFixture[1].depEst).toISOString(),arr_at:new Date(scheduleFixture[1].arrEst).toISOString(),status:'unassigned',reason:'AVION_NON_CONFIRME'}]};return {ok:true,data:previewPlan};}
+ if(action==='commit'){if(JSON.stringify(payload.expected)!==JSON.stringify(previewPlan))return {ok:false,error:'Aperçu modifié.'};assigned=true;return {ok:true,data:{assigned:1,date:payload.day}};}
+ if(action==='release'){assigned=false;return {ok:true,data:true};}
+ return {ok:false,error:'Action indisponible.'};
+}
 const settings={pilot:person.pilot,simbrief:'',announcements:true,volume:.7,hard1:600,hard2:900,maxVoice:true,voiceEngine:'supertonic',localVoice:'F1',maxVolume:.9,chat:true,liveShare:false,discordFlights:false};
 contextBridge.exposeInMainWorld('afv',{
  on:()=>{},init:()=>new Promise(()=>{}),getCareer:async()=>c,getInfos:async()=>info,getMetar:async()=>null,getRadar:async()=>null,mapTraffic:async()=>({status:'unavailable'}),getAchievements:async()=>ach.compute(reports,c),achievementDiscord:async()=>({enabled:false}),
@@ -21,9 +37,9 @@ contextBridge.exposeInMainWorld('afv',{
  fleetBookings:async()=>({ok:true,list:[]}),getPlanning:async()=>({airports:lat.BUNDLED.airports,admin:fixtureAdmin,flights:fixtureProgramMode==='empty'?[]:scheduleFixture,mine:[],source:{name:fixtureProgramMode==='offline'?'programme intégré au tracker':'programme de la compagnie',generatedAt:Date.now()},error:fixtureProgramMode==='offline'?'Hors ligne':''}),fixtureSetProgram:v=>{fixtureProgramMode=v},fixtureGenerationCalls:()=>generationCalls,flightRows:async()=>({admin:fixtureAdmin,rows:[]}),hangarGet:async()=>({ok:true,fleet,bookings:[],bookingsKnown:true,admin:false,log:[]}),
  listLiveries:async()=>({community:'C:\\Fixture\\Community',communityAuto:true,livrees:[{id:'fhlat-fixture',reg:'F-HLAT',type:'A320',name:'Les Ailes Tricolores – A320 IAE',aircraft:'A320',engine:'IAE',image:'assets/livrees/lat-a320-iae-fhlat.jpg',installed:true,version:'1.0'}]}),
  logbookData:async()=>logbook.summary(reports,person,{now,includeDemo:false}),getStats:async()=>({ok:true,stats}),liveGet:async()=>live,
- getUpdate:async()=>({state:'uptodate'}),getChangelog:async()=>[{version:'1.2.2-test.18',date,added:['Carte et rapport (fixture)'],fixed:[],removed:[]}],
+ getUpdate:async()=>({state:'uptodate'}),getChangelog:async()=>[{version:'1.2.2-test.19',date,added:['Carte et rapport (fixture)'],fixed:[],removed:[]}],
  chatGet:async()=>({status:{configured:true,state:'ready',me:{id:'local-me',pseudo:person.pilot,admin:false},online:[{id:'local-me',pseudo:person.pilot,grade:'Pilote'}]},messages:[{id:1,user_id:'local-admin',pseudo:'Direction test',admin:true,created_at:date,body:'Exemple de message local.'},{id:2,user_id:'local-me',pseudo:person.pilot,created_at:new Date(now).toISOString(),body:'Exemple de réponse.'}],rules:'Simulation de test, sans réseau.'}),
- chatStart:async()=>{},isAdmin:async()=>fixtureAdmin,fixtureSetAdmin:v=>{fixtureAdmin=v===true;},wallGet:async()=>null,voicePreload:()=>{},trayStatus:()=>{},voiceStatus:async()=>({installed:true,name:'Pierre'}),voiceLocalStatus:async()=>({ready:true,supported:true}),uaGet:async()=>({running:false,dir:'C:\\Fixture\\Announcements',auto:false}),uaFiles:async()=>({}),rotationGet:async()=>null,
+ chatStart:async()=>{},isAdmin:async()=>fixtureAdmin,fixtureSetAdmin:v=>{fixtureAdmin=v===true;},assignmentRequest:async(action,payload)=>assignmentFixture(action,payload),fixtureAssignmentMode:v=>{assignmentMode=v},fixtureAssignmentCalls:()=>assignmentCalls.slice(),fixtureAssignmentReset:()=>{assignmentCalls=[];declared=[];assigned=false;qualified=false;previewPlan=null;},wallGet:async()=>null,voicePreload:()=>{},trayStatus:()=>{},voiceStatus:async()=>({installed:true,name:'Pierre'}),voiceLocalStatus:async()=>({ready:true,supported:true}),uaGet:async()=>({running:false,dir:'C:\\Fixture\\Announcements',auto:false}),uaFiles:async()=>({}),rotationGet:async()=>null,
  operationsGet:async factsOnly=>operations.snapshot({now:Date.now(),hangar:{ok:true,fleet},bookings:{ok:true,list:[]},live:{...live,list:live.list.map(x=>({...x,at:Date.now()}))},stats:{ok:true,stats},program:{source:'serveur',list:lat.BUNDLED.flights},includeRotations:factsOnly!==true}),operationsHistory:async()=>({ok:true,list:[]}),
  scenesStatus:async()=>({community:null,libs:[],linked:[]}),modernFixture:()=>({c,info,settings,reports}),pilotAccess:async()=>({allowed:true,status:'active',matricule:person.matricule,admin:false})
 });
