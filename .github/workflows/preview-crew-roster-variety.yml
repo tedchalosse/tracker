@@ -1,0 +1,48 @@
+name: Valider la diversité du planning équipage LAT
+on:
+  push:
+    branches: ['preview-crew-roster-variety']
+permissions:
+  contents: read
+jobs:
+  roster:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_crew_roster
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester rotations, qualifications, continuité et diversité sans production
+        env:
+          PGPASSWORD: postgres
+          PGHOST: localhost
+          PGUSER: postgres
+          PGDATABASE: mock_crew_roster
+        run: |
+          psql -v ON_ERROR_STOP=1 -f test/crew-roster-variety-postgres.sql
+  regression:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_crew_regression
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester tous les scénarios existants avec le nouveau moteur
+        env:
+          PGPASSWORD: postgres
+          PGHOST: localhost
+          PGUSER: postgres
+          PGDATABASE: mock_crew_regression
+        run: |
+          python -c "from pathlib import Path; p=Path('test/crew-roster-postgres.sql'); s=p.read_text(); Path('test/crew-roster-regression-generated.sql').write_text(s.replace('delete from public.aircraft_state;',chr(92)+'ir ../supabase/crew-roster-variety-preview.sql\\ndelete from public.aircraft_state;',1))"
+          psql -v ON_ERROR_STOP=1 -f test/crew-roster-regression-generated.sql
