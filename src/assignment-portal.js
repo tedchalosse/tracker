@@ -9,11 +9,18 @@ function args(action,p={}){
  switch(action){
  case 'portal':return ['lat_assign_portal',{}];
  case 'roster':return ['lat_roster_read',{}];
+ case 'roster-all':return ['lat_roster_read_direction',{}];
  case 'calendar':{
    if(!Array.isArray(p.slots)||p.slots.length<1||p.slots.length>14||p.slots.some(s=>!instant(s?.start)||!instant(s?.end)||Date.parse(s.end)<=Date.parse(s.start)||Date.parse(s.end)-Date.parse(s.start)>16*3600000||!matches(s.departure,/^[A-Z0-9]{4}$/)))return null;
    return ['lat_roster_calendar',{p_slots:p.slots.map(({start,end,departure})=>({start,end,departure}))}];
  }
  case 'roster-preview':return day(p.first)&&day(p.last)&&p.last>=p.first&&Date.parse(p.last)-Date.parse(p.first)<=13*86400000?['lat_roster_preview',{p_first:p.first,p_last:p.last}]:null;
+ case 'late-preview':return matches(p.departure,/^[A-Z0-9]{4}$/)&&instant(p.after)?['lat_late_preview',{p_departure:p.departure,p_after:p.after}]:null;
+ case 'late-confirm':{
+   if(!matches(p.departure,/^[A-Z0-9]{4}$/)||!instant(p.after)||!p.expected||typeof p.expected!=='object'||Array.isArray(p.expected))return null;
+   try{const serial=JSON.stringify(p.expected);if(Buffer.byteLength(serial)>100000)return null;return ['lat_late_confirm',{p_departure:p.departure,p_after:p.after,p_expected:JSON.parse(serial)}];}catch(_){return null;}
+ }
+ case 'park-confirm':return matches(p.reg,/^[A-Z0-9-]{3,10}$/)&&matches(p.airport,/^[A-Z0-9]{4}$/)&&matches(p.stateAt,/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/)&&Number.isFinite(Date.parse(p.stateAt))?['lat_late_confirm_parked',{p_reg:p.reg,p_airport:p.airport,p_state_at:p.stateAt}]:null;
  case 'roster-publish':{
    if(!day(p.first)||!day(p.last)||p.last<p.first||Date.parse(p.last)-Date.parse(p.first)>13*86400000||!p.expected||p.expected.first!==p.first||p.expected.last!==p.last||p.expected.mode!=='forecast'||!Array.isArray(p.expected.rows)||p.expected.rows.length>1500)return null;
    try{const serial=JSON.stringify(p.expected);if(Buffer.byteLength(serial)>2000000)return null;return ['lat_roster_publish',{p_first:p.first,p_last:p.last,p_expected:JSON.parse(serial)}];}catch(_){return null;}

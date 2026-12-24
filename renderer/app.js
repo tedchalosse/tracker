@@ -979,13 +979,13 @@ refreshDemoAccess();
 afv.on('flight:cancelled', (d) => {
   if (!S.flight) return;
   resetFlightUi();
-  cancelPlanned().catch(() => {}); // le vol du Planning du jour est annulé aussi
+  cancelPlanned().catch(() => {}); // le vol du planning équipage est annulé aussi
   if (S.volDetached) afv.briefAction({ kind: 'vol', type: 'close' }); // tracker de vol détaché fermé aussi
-  const txt = 'Vol annulé : ' + ((d && d.why) || 'simulateur fermé') + '. Aucun rapport n’est enregistré, et il est retiré de ton Planning du jour.';
+  const txt = 'Vol annulé : ' + ((d && d.why) || 'simulateur fermé') + '. Aucun rapport n’est enregistré, et il est retiré de ton planning équipage.';
   addAlert('Vol annulé', txt, 'red');
   $('flightSub').textContent = txt;
 });
-// Annule le vol (ou la journée) choisi dans le Planning du jour et libère l'avion réservé
+// Annule le vol (ou la journée) choisi dans le planning équipage et libère l'avion réservé
 async function cancelPlanned() {
   const g = S.gen && S.gen.flight;
   if (!g) return;
@@ -1006,8 +1006,8 @@ $('btnStop').addEventListener('click', async () => {
   const stopped=await afv.stopFlight();
   if(stopped?.ok===false){addAlert('Rapport sauvegardé',stopped.error,'red');return;}
   resetFlightUi();
-  try { await cancelPlanned(); } catch (e) { /* planning indisponible */ } // le vol du Planning du jour est annulé aussi
-  addAlert('Vol annulé', 'Tu as annulé le vol : aucun rapport n’est enregistré, et il est retiré de ton Planning du jour.', 'red');
+  try { await cancelPlanned(); } catch (e) { /* planning indisponible */ } // le vol du planning équipage est annulé aussi
+  addAlert('Vol annulé', 'Tu as annulé le vol : aucun rapport n’est enregistré, et il est retiré de ton planning équipage.', 'red');
   $('flightSub').textContent = 'Vol annulé. Prépare ton vol pour recommencer';
 });
 function resetFlightUi({ completed = false } = {}) {
@@ -1249,7 +1249,7 @@ async function offerNextLeg(rep) {
     const i = S.gen.day.findIndex((l) => l.key === gl.key) + 1;
     const text = 'Bien arrivé à ' + rep.to + ' ! Vol suivant de ta journée, ' + i + ' sur ' + S.gen.day.length + ' : ' + gl.number + ', ' + gl.from + ' vers ' + gl.to + ', départ prévu ' + sayTime(gl.depEst) + '. Je prépare le plan de vol sur SimBrief ?';
     maxSays(text);
-    setPrompt({ text: 'Préparer ' + gl.number + ' ' + gl.from + ' → ' + gl.to + ' sur SimBrief ?', yes: 'Oui, prépare-le', no: 'Plus tard', onYes: () => loadNextPlan(gl, gl.number), onNo: () => maxSays('D’accord. Il t’attend dans le Planning du jour.') });
+    setPrompt({ text: 'Préparer ' + gl.number + ' ' + gl.from + ' → ' + gl.to + ' sur SimBrief ?', yes: 'Oui, prépare-le', no: 'Plus tard', onYes: () => loadNextPlan(gl, gl.number), onNo: () => maxSays('D’accord. Il t’attend dans le planning équipage.') });
     return;
   }
   const g = S.gen && S.gen.flight;
@@ -1260,7 +1260,7 @@ async function offerNextLeg(rep) {
     const text = 'Bien arrivé à ' + rep.to + ' ! ' + (atHub ? 'Te voilà de retour au hub. ' : '') + (g.reg ? sayPlane(g.reg, g.type, true) + ' reste à ' + rep.to + '. ' : '') +
       (S.gen.hub && !atHub ? 'On est loin de ton hub (' + (S.gen.hubName || S.gen.hub) + ') : je te propose en premier le vol de retour. ' : '') + 'Je te propose d’autres vols au départ de ' + rep.to + ' ?';
     maxSays(text);
-    setPrompt({ text: 'Voir les vols au départ de ' + rep.to + ' ?', yes: 'Oui, montre-moi', no: 'Plus tard', onYes: () => { showTab('planning'); $('serviceLegacy').open=true; genLoad(); }, onNo: () => maxSays('D’accord. Ils t’attendent dans le Planning du jour.') });
+    setPrompt({ text: 'Voir les vols au départ de ' + rep.to + ' ?', yes: 'Oui, montre-moi', no: 'Plus tard', onYes: () => { showTab('planning'); $('serviceLegacy').open=true; genLoad(); }, onNo: () => maxSays('D’accord. Ils t’attendent dans le planning équipage.') });
     return;
   }
   try { S.plan2.data = await afv.getPlanning(false); } catch (e) { /* hors ligne : on garde la dernière journée connue */ }
@@ -1317,7 +1317,7 @@ async function autoSimbrief() {
     if (S.flight || completedOfp(p)) return;
     const same = S.plan && !S.plan.demo && planKey(S.plan) === planKey(p) && S.plan.generatedAt === p.generatedAt;
     if (same) return; // déjà chargé (bouton, journée de vols…)
-    if (!planFitsPlanning(p).ok) return; // pas le vol choisi dans le Planning du jour : pas chargé
+    if (!planFitsPlanning(p).ok) return; // pas le vol choisi dans le planning équipage : pas chargé
     // au lancement du tracker : seulement un plan récent (moins de 3 h) et s'il n'y en a pas déjà un
     if (first && (S.plan || !p.generatedAt || Date.now() - p.generatedAt > 3 * 3600000)) return;
     S.rotationBlocked=false; S.plan = p; renderPlan(); renderMissionHint(); renderDayNext(false); try { renderPlanning(); } catch (e) { /* rien */ }
@@ -1531,7 +1531,7 @@ function renderStats(st) {
   const pp = st.punctual_pilots || [];
   $('stPonct').innerHTML = m.rated ? '<div class="st-donut" style="--p:' + Math.round(m.on_time / m.rated * 100) + '"><span>' + pct(m) + '</span></div><div class="muted small" style="text-align:center;margin:6px 0 10px">' + m.on_time + ' vols à l’heure sur ' + m.rated + ' vols du programme</div>' +
     (pp.length ? '<div class="st-list">' + pp.map((p) => '<div><span>' + esc(p.pseudo) + '</span><b>' + Math.round(p.on_time / p.rated * 100) + ' %</b><small>' + p.on_time + '/' + p.rated + '</small></div>').join('') + '</div>' : '<div class="muted small">Classement des pilotes ponctuels dès 3 vols du programme dans le mois.</div>')
-    : '<div class="muted">Pas encore de vol du programme ce mois-ci. Prends un vol dans le Planning du jour pour être noté.</div>';
+    : '<div class="muted">Pas encore de vol du programme ce mois-ci. Prends un vol dans le planning équipage pour être noté.</div>';
   const tp = st.top_pilots || [], tmax = Math.max(1, ...tp.map((p) => p.block_min));
   $('stPilots').innerHTML = tp.length ? '<div class="st-bars">' + tp.map((p, i) => '<div><span class="r">' + (i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1) + '</span><span class="l">' + esc(p.pseudo) + '</span><span class="b"><i style="width:' + (p.block_min / tmax * 100) + '%"></i></span><span class="v">' + hmin(p.block_min) + ' · ' + p.flights + ' vol' + (p.flights > 1 ? 's' : '') + '</span></div>').join('') + '</div>' : '<div class="muted">Personne n’a encore volé ce mois-ci : à toi de jouer !</div>';
   const bl = st.best_landing;
@@ -2171,7 +2171,7 @@ function pushCompact() {
   });
 }
 
-// ---------------- infos du jour : ton prochain vol (pris dans le Planning du jour) ----------------
+// ---------------- infos du jour : ton prochain vol (pris dans le planning équipage) ----------------
 async function loadInfosNext() {
   if (!$('infoNext')) return;
   try { if (!S.gen.flight) {const g=await afv.genGet();S.gen.flight=g.flight;S.gen.sheetOwn=g.ownConfirmed===true;} S.gen.known = true; } catch (e) { /* rien */ }
@@ -2180,7 +2180,7 @@ async function loadInfosNext() {
   const flying = S.flight && S.flight.mode !== 'demo';
   const cur = flying && g && !g.doneAt && pl && samePlan(pl, g) ? g : null;
   $('infoNextT').textContent = flying ? (S.paused ? 'Ton vol en pause' : 'Ton vol en cours') : 'Ton prochain vol';
-  $('infoNextBtn').textContent = flying ? 'Voir le vol' : 'Planning du jour';
+  $('infoNextBtn').textContent = flying ? 'Voir le vol' : 'Planning équipage';
   $('infoNextBtn').dataset.gotab = flying ? 'vol' : 'planning';
   if (flying) {
     const o = S.ops, num = cur ? cur.number : (pl && pl.callsign) || 'Vol libre';
@@ -2194,7 +2194,7 @@ async function loadInfosNext() {
   $('infoNext').innerHTML = g && !g.doneAt
     ? '<div class="gen-big"><b>' + esc(g.number) + '</b> ' + esc(g.from) + ' → ' + esc(g.to) + ' <span class="muted">' + esc((g.fromName || '') + ' – ' + (g.toName || '')) + '</span></div>' +
       '<div class="muted small">' + esc(g.reg || '') + ' · ' + esc(g.model || g.type) + ' · départ prévu ' + hhZ(g.depEst) + ' · ' + hm(g.blockMin) + '</div>'
-    : '<p class="muted">Pas de vol prévu. Choisis ton avion et ton type de vol dans le Planning du jour : Max te propose des vols à faire.</p>' +
+    : '<p class="muted">Pas de vol prévu. Choisis ton avion et ton type de vol dans le planning équipage : Max te propose des vols à faire.</p>' +
       '<button class="btn small red" data-gotab="planning">Choisir un vol</button>';
 }
 // en vol : la carte se met à jour (phase, distance restante)
@@ -2268,10 +2268,10 @@ function legDone(f) {
   return (S.reports || []).some((r) => r.mode !== 'demo' && r.from === f.from && r.to === f.to && new Date(r.date).toDateString() === today && (!f.depEst || Date.parse(r.date) > f.depEst - 3 * 3600000));
 }
 // Prochain vol de « Ma journée » (premier vol pas encore fait)
-// Le tracker de vol suit le Planning du jour : un plan SimBrief n'est chargé que s'il correspond au vol choisi
+// Le tracker de vol suit le Planning équipage : un plan SimBrief n'est chargé que s'il correspond au vol choisi
 function planFitsPlanning(p) {
   const nx = nextDayLeg();
-  if (!nx) return { ok: false, why: 'Choisis d’abord ton vol dans « Planning du jour » : le tracker chargera alors ton plan SimBrief.' };
+  if (!nx) return { ok: false, why: 'Choisis d’abord ton vol dans « Planning équipage » : le tracker chargera alors ton plan SimBrief.' };
   if (!p || !p.origin || !p.destination || p.origin.icao !== nx.f.from || p.destination.icao !== nx.f.to) {
     return { ok: false, why: 'Ton dernier plan SimBrief' + (p && p.origin ? ' (' + p.origin.icao + ' → ' + p.destination.icao + ')' : '') + ' ne correspond pas à ton vol ' + (nx.f.number || '') + ' ' + nx.f.from + ' → ' + nx.f.to + '. Prépare ce vol dans SimBrief.' };
   }
@@ -2346,7 +2346,7 @@ function planSimbrief(f) {
   const p = Object.assign({ orig: f.from, dest: f.to, airline: 'LAT', fltnum: (f.number || '').replace(/\D/g, '') }, f.type ? { type: f.type } : {}, own ? { reg: own.reg } : {});
   return 'https://dispatch.simbrief.com/options/custom?' + new URLSearchParams(p).toString();
 }
-// ---------------- Planning du jour : générateur de vols ----------------
+// ---------------- Planning équipage : générateur de vols ----------------
 // Le pilote choisit l'avion de la compagnie (A320 F-HLAT ou 777 F-HLAU) et court, moyen ou long-courrier :
 // Max propose des vols au hasard au départ de l'aéroport où se trouve l'avion (règle du hangar).
 S.gen = { cat: null, from: null, seed: 0, res: null, flight: null, msg: '', busy: false, mode: 'vol', day: null, dayRes: null };
@@ -2371,7 +2371,7 @@ const genFromOf = (p) => { const h = p && hangarState(p.reg); return S.gen.from 
 // Discord : la rotation du jour de chaque avion de la compagnie, refaite par le tracker
 let fleetSent = '';
 function sendFleet() {
-  const list = (S.hg?.fleet || []).filter(x => x.active === true && Object.hasOwn(GEN_CATS,x.type) && /^[A-Z0-9]{3,4}$/.test(x.location||'')).map((x) => ({reg:x.reg,seed:S.gen.seed||0})); // même graine que Planning du jour : mêmes rotations
+  const list = (S.hg?.fleet || []).filter(x => x.active === true && Object.hasOwn(GEN_CATS,x.type) && /^[A-Z0-9]{3,4}$/.test(x.location||'')).map((x) => ({reg:x.reg,seed:S.gen.seed||0})); // même graine que Planning équipage : mêmes rotations
   const k = JSON.stringify(list); if (!list.length || k === fleetSent) return;
   fleetSent = k; afv.genFleet(list).catch(() => { fleetSent = ''; });
 }
@@ -2628,7 +2628,7 @@ async function genTakeDay(legs, opts) {
     if (!(opts && opts.quiet)) loadNextPlan(f, f.number); // nouvelle journée automatique : SimBrief ne s'ouvre pas tout seul
   } finally { S.gen.busy = false; renderPlanning(); }
 }
-// prendre un vol (générateur du Planning du jour) : l'avion de la compagnie est réservé, puis SimBrief s'ouvre déjà rempli
+// prendre un vol (générateur du planning équipage) : l'avion de la compagnie est réservé, puis SimBrief s'ouvre déjà rempli
 async function genTake(f,exactReg='') {
   if(!exactReg&&(!serviceModel()?.authorized||!window.PilotService?.manualMode(serviceModel()?.mode)))return;
   const own = exactReg?companyPlane(exactReg):planeFor(f) || genPlane();

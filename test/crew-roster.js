@@ -17,3 +17,11 @@ const p={first:'2026-12-25',last:'2026-12-26',mode:'forecast',rows:[{date:'2026-
 assert.equal(api.args('roster-publish',{first:p.first,last:p.last,expected:p})[0],'lat_roster_publish');assert.equal(api.args('roster-publish',{first:p.first,last:p.last,expected:{...p,first:'2026-12-26'}}),null);
 const html=ui.table({...p,published:true});assert.match(html,/LAT101/);assert.match(html,/LAT102/);assert.match(html,/08:15Z – 14:00Z/);assert.match(html,/Aucun service publié/);assert.doesNotMatch(html,/LAT001/);assert.match(ui.table(p,true),/LAT001/);assert.match(ui.table({published:false}),/Aucun planning/);assert.doesNotMatch(ui.table({...p,published:true,rows:[{...p.rows[0],flight:'<script>'}]}),/<script>/);
 console.log('PASS elapsed portion clipped, ended dates skipped without blocking other days, explicit saved slots, calendar and roster validation');
+
+assert.match(ui.calendar(now),/Voler maintenant/);
+assert.match(ui.table({...p,published:true},true,true),/tous les pilotes/);
+assert.equal(api.args('roster-all')[0],'lat_roster_read_direction');
+assert.equal(api.args('late-preview',{departure:'LFPG',after:'2026-12-24T13:30:00Z'})[0],'lat_late_preview');
+assert.equal(api.args('late-preview',{departure:'<bad>',after:'2026-12-24T13:30:00Z'}),null);
+assert.equal(api.args('park-confirm',{reg:'F-ATRC',airport:'LFPG',stateAt:'2026-12-23T09:30:01.123456+00:00'})[0],'lat_late_confirm_parked');
+assert.equal(api.args('late-confirm',{departure:'LFPG',after:'2026-12-24T13:30:00Z',expected:[]}),null);
