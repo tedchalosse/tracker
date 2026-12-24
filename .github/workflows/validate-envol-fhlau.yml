@@ -1,0 +1,36 @@
+name: Valider livrée Envol F-HLAU 1.0.7
+on:
+  push:
+    branches: ['livree-envol-fhlau-1.0.7']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier fichiers exacts et accès public
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir raw
+          for p in lat-b77w-envol-fhlau-1.0.7.zip.* lat-b77w-envol-fhlau-1.0.7.webp; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/tedchalosse/tracker/$GITHUB_SHA/$p" -o "raw/$p"
+            cmp "$p" "raw/$p"
+          done
+          cat raw/lat-b77w-envol-fhlau-1.0.7.zip.* > raw/livery.zip
+          echo '26ac12aa8e51b2c8c146c7d06e9e6ae767efd3ff46a9ac43389032a16dff4caa  raw/livery.zip' | sha256sum -c
+          python - <<'PY'
+          import zipfile,json,pathlib
+          p=pathlib.Path('raw/livery.zip')
+          assert p.stat().st_size==8808281
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None
+              pref='lat-livery-pmdg-777-300er-envol/'
+              manifest=json.loads(z.read(pref+'manifest.json'))
+              assert manifest['package_version']=='1.0.7' and 'F-HLAU' in manifest['title']
+              layout=json.loads(z.read(pref+'layout.json'))
+              assert all(z.getinfo(pref+x['path']).file_size==x['size'] for x in layout['content'])
+          assert pathlib.Path('raw/lat-b77w-envol-fhlau-1.0.7.webp').read_bytes()[:4]==b'RIFF'
+          print('PASS archive exacte Envol F-HLAU, 15 parties, 24 entrées layout et illustration')
+          PY
