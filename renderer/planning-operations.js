@@ -32,9 +32,10 @@ function confirmedProgram(program,now=Date.now()){
     if(!l||!l.key||!l.type||!Number.isInteger(l.blockMin))continue;
     const out={key:l.key,number:l.number,callsign:l.number,from:l.from,to:l.to,type:l.type,
       depEst:l.estimatedDep,arrEst:l.estimatedArr,blockMin:l.blockMin,block:l.blockMin,dep:new Date(l.estimatedDep).toISOString().slice(11,16),scheduled:true,
-      fromName:clean(x.fromName,100),toName:clean(x.toName,100),model:clean(x.model,32),cat:clean(x.cat,20),distKm:Number.isFinite(x.distKm)&&x.distKm>=0?x.distKm:null};
+      fromName:clean(x.fromName,100),toName:clean(x.toName,100),model:clean(x.model,32),cat:clean(x.cat,20),plannedReg:reg(x.plannedReg),review:x.review===true,official:x.official===true,turnMin:Number.isSafeInteger(x.turnMin)&&x.turnMin>=45?x.turnMin:null,rotationOrder:Number.isSafeInteger(x.rotationOrder)?x.rotationOrder:null,distKm:Number.isFinite(x.distKm)&&x.distKm>=0?x.distKm:null};
     const identity=[nkey(out.number),out.depEst].join('|');
-    const exact=[out.key,nkey(out.number),out.from,out.to,out.type,out.depEst,out.arrEst].join('|');
+    if(out.official&&!out.plannedReg)continue;
+    const exact=[out.key,nkey(out.number),out.from,out.to,out.type,out.depEst,out.arrEst,out.plannedReg,out.review,out.turnMin].join('|');
     const previous=byKey.get(out.key),occ=byOccurrence.get(identity);
     if(previous&&previous.exact!==exact){conflicts.add(previous.out.key);conflicts.add(out.key);}
     if(occ&&occ.exact!==exact){conflicts.add(occ.out.key);conflicts.add(out.key);}
@@ -44,10 +45,10 @@ function confirmedProgram(program,now=Date.now()){
   return [...byKey.values()].filter(x=>!conflicts.has(x.out.key)).map(x=>x.out).sort((a,b)=>a.depEst-b.depEst||a.number.localeCompare(b.number));
 }
 function selectProgram(program,key,now=Date.now()){
-  return typeof key==='string'?confirmedProgram(program,now).find(x=>x.key===key)||null:null;
+  return typeof key==='string'?confirmedProgram(program,now).find(x=>x.key===key&&!x.review)||null:null;
 }
-function programMatch(program,l,exact,observedAt,now){
-  const found=confirmedProgram(program,now).filter(x=>nkey(x.number)===nkey(l.number)&&x.from===l.from&&x.to===l.to&&x.type===l.type&&
+function programMatch(program,l,exact,observedAt,now,regn){
+  const found=confirmedProgram(program,now).filter(x=>!x.review&&(!x.plannedReg||x.plannedReg===regn)&&nkey(x.number)===nkey(l.number)&&x.from===l.from&&x.to===l.to&&x.type===l.type&&
       (exact?x.depEst===l.estimatedDep&&x.arrEst===l.estimatedArr:observedAt!=null&&observedAt>=x.depEst-3*3600000&&observedAt<=x.arrEst+6*3600000));
   return found.length===1?{scheduledDep:found[0].depEst,scheduledArr:found[0].arrEst}:null;
 }
@@ -147,7 +148,7 @@ function build({now=Date.now(),snapshot,program,book,hg,gen,ownConfirmed=false,r
         const kind=rep?'completed':'booked';
         const r=row({...l,kind,status:rep?'completed':l.doneAt?'completion-unknown':'booked',
           source:rep?'Rapport local exact (fin enregistrée)':'Rotation locale + réservation serveur',pilot:confirmed?pilot:'',pilotSource:confirmed?'Réservation serveur':''});
-        const sch=programMatch(program,l,true,null,now);if(sch)Object.assign(r,sch);
+        const sch=programMatch(program,l,true,null,now,k);if(sch)Object.assign(r,sch);
         if(rep){r.reportAt=time(rep.date);r.delayMin=reportDelay(rep,l);if(r.delayMin!==null){r.delaySource='Ponctualité du rapport';if(r.delayMin>15)r.irregularities.push('Retard enregistré au rapport');}}
         rows.push(r);
       }
@@ -156,7 +157,7 @@ function build({now=Date.now(),snapshot,program,book,hg,gen,ownConfirmed=false,r
     if(contacts.length===1){
       const c=contacts[0],matches=rows.filter(r=>r.kind==='booked'&&r.from===c.from&&r.to===c.to&&r.type===c.type&&nkey(r.number)===nkey(c.callsign)&&bk?.mine===true&&c.mine===true);
       if(matches.length===1){const r=matches[0];r.status='observed';r.observedAt=time(c.at);r.phase=Number.isInteger(c.phase)?c.phase:null;}
-      else if(c.type===acType){const r=row({kind:'observed',status:'observed',number:c.callsign,from:c.from,to:c.to,type:c.type,observedAt:time(c.at),phase:Number.isInteger(c.phase)?c.phase:null,pilot:clean(c.pilot,32),pilotSource:'Présence partagée',source:'Présence partagée récente · route déclarée'});const sch=programMatch(program,r,false,time(c.at),now);if(sch)Object.assign(r,sch);rows.push(r);}
+      else if(c.type===acType){const r=row({kind:'observed',status:'observed',number:c.callsign,from:c.from,to:c.to,type:c.type,observedAt:time(c.at),phase:Number.isInteger(c.phase)?c.phase:null,pilot:clean(c.pilot,32),pilotSource:'Présence partagée',source:'Présence partagée récente · route déclarée'});const sch=programMatch(program,r,false,time(c.at),now,k);if(sch)Object.assign(r,sch);rows.push(r);}
     }
     if(!rows.length&&status==='reserved')rows.push(row({kind:'reservation',status:'reserved',pilot,pilotSource:pilot?'Réservation serveur':'',source:'Avion réservé · trajet et horaires inconnus'}));
     // A non-verified local selection is not a displayed flight; it may only show a verification status.
@@ -173,7 +174,7 @@ function build({now=Date.now(),snapshot,program,book,hg,gen,ownConfirmed=false,r
   // Catalogue schedule rows without a verified registration stay unassigned; ignore clock-derived f.status.
   const programFresh=programAvailable(program,now);
   const assigned=fleet.flatMap(a=>a.rows).filter(r=>r.scheduledDep!==null&&['booked','completed','observed'].includes(r.kind));
-  const unassigned=confirmedProgram(program,now).filter(x=>!assigned.some(r=>nkey(r.number)===nkey(x.number)&&r.from===x.from&&r.to===x.to&&r.type===x.type&&r.scheduledDep===x.depEst&&r.scheduledArr===x.arrEst)).map(x=>row({key:x.key,number:x.number,from:x.from,to:x.to,type:x.type,blockMin:x.blockMin,kind:'program',status:'scheduled',scheduledDep:x.depEst,scheduledArr:x.arrEst,source:'Programme de la compagnie · serveur'}));
+  const unassigned=confirmedProgram(program,now).filter(x=>!assigned.some(r=>nkey(r.number)===nkey(x.number)&&r.from===x.from&&r.to===x.to&&r.type===x.type&&r.scheduledDep===x.depEst&&r.scheduledArr===x.arrEst)).map(x=>row({key:x.key,number:x.number,from:x.from,to:x.to,type:x.type,blockMin:x.blockMin,kind:'program',status:'scheduled',scheduledDep:x.depEst,scheduledArr:x.arrEst,source:x.official?'Programme officiel auto · avion planifié '+x.plannedReg:'Programme de la compagnie · serveur',irregularities:x.review?['Source du programme à revoir']:[]}));
   let summary=null;
   if(direction===true){
     const validLog=hFresh&&Array.isArray(hg.log);
