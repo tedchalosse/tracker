@@ -21,7 +21,7 @@ app.whenReady().then(async()=>{
  const canceled=await pdf.save({document:pdf.build(input),dialog:{showSaveDialog:async()=>({canceled:true})},BrowserWindow,stillAuthorized:()=>true});assert.equal(canceled.canceled,true);
  const os=require('node:os'),docs=fs.mkdtempSync(path.join(os.tmpdir(),'lat-crew-documents-'));try{
  const doc=pdf.build(input),one=await pdf.saveLocal({document:doc,documentsPath:docs,BrowserWindow,stillAuthorized:()=>true}),two=await pdf.saveLocal({document:doc,documentsPath:docs,BrowserWindow,stillAuthorized:()=>true});
- assert.ok(one.ok&&two.ok);assert.notEqual(one.file,two.file);assert.equal(path.dirname(one.file),path.join(docs,'Les Ailes Tricolores','Feuilles de service'));assert.ok(fs.readFileSync(one.file).subarray(0,4).equals(Buffer.from('%PDF')));assert.ok(fs.readFileSync(two.file).subarray(0,4).equals(Buffer.from('%PDF')));console.log('PASS automatic local saving, exclusive filenames and real PDF bytes');
+ assert.ok(one.ok&&two.ok);assert.equal(one.previewHtml,pdf.html(doc));assert.equal(one.previewMatricule,who);assert.notEqual(one.file,two.file);assert.equal(path.dirname(one.file),path.join(docs,'Les Ailes Tricolores','Feuilles de service'));assert.ok(fs.readFileSync(one.file).subarray(0,4).equals(Buffer.from('%PDF')));assert.ok(fs.readFileSync(two.file).subarray(0,4).equals(Buffer.from('%PDF')));console.log('PASS automatic local saving, exclusive filenames and real PDF bytes');
  }finally{fs.rmSync(docs,{recursive:true,force:true});}
  assert.equal(fs.readdirSync(out).length,4);clearTimeout(timer);app.exit(0);
 }).catch(err=>{clearTimeout(timer);console.error(err);app.exit(1)});

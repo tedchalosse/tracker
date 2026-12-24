@@ -1,0 +1,35 @@
+name: Vérifier feuille PDF intégrée Tracker
+on:
+  push:
+    branches: ['preview-service-pdf-in-tracker-1.2.2-test.27']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - run: npm test
+      - name: PDF réel et vérification A4
+        shell: bash
+        run: |
+          npx --no-install electron test/pilot-service-pdf-electron.cjs
+          python -m pip install pypdf==5.4.0
+          python test/pilot-service-pdf-check.py
+      - name: Aperçu intégré depuis le vrai bouton du Tracker
+        run: npx --no-install electron test/pilot-service-preview-electron.cjs
+      - name: Régression planning et continuité
+        run: npx --no-install electron test/crew-roster-electron.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Feuille-PDF-Integree
+          path: ui-validation/service-preview/*.png
+          retention-days: 7
+          if-no-files-found: error

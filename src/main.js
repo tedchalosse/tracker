@@ -1310,14 +1310,15 @@ app.whenReady().then(() => {
     if(request?.expected&&!dispatch.matchesExpected(before,request.expected))return {ok:false,error:'Le secteur confirmé a changé. Actualise Ma journée avant de préparer le vol.'};
     servicePdfBusy=true;try{
       const saved=await servicePdf.saveLocal({document,documentsPath:app.getPath('documents'),BrowserWindow,stillAuthorized:still});if(!saved.ok)return saved;
-      if(!still())return {...saved,pdfOpened:false,dispatchOpened:false};
-      // Open only the exact file we just generated, then the official redirect.
-      let pdfOpened=false;try{pdfOpened=await shell.openPath(saved.file)==='';}catch(_){}
-      const local={...saved,pdfOpened,pdfOpenError:!pdfOpened};
-      if(!still()||!before)return {...local,dispatchOpened:false};
+      const denied=()=>({ok:false,error:'Compte modifié : aperçu indisponible.',dispatchOpened:false});
+      if(!still())return denied();
+      // The exact saved sheet's source returns to the Tracker's sandboxed viewer.
+      // No shell.openPath: the only external opening is the verified SimBrief redirect.
+      const local={...saved};
+      if(!before)return {...local,dispatchOpened:false};
       const after=dispatch.candidate(pdfInput());if(!dispatch.same(before,after))return {...local,dispatchOpened:false};
       const link=dispatch.url(after);if(!link)return {...local,dispatchOpened:false};
-      try{await shell.openExternal(link);return {...local,dispatchOpened:true,dispatchFlight:after};}catch(_){return {...local,dispatchOpened:false,dispatchError:true};}
+      try{await shell.openExternal(link);return still()?{...local,dispatchOpened:true,dispatchFlight:after}:denied();}catch(_){return still()?{...local,dispatchOpened:false,dispatchError:true}:denied();}
     }catch(_){return {ok:false,error:'Impossible de générer la feuille PDF dans Documents.'};}finally{servicePdfBusy=false;}
   });
 
@@ -1326,7 +1327,7 @@ app.whenReady().then(() => {
     const who=serviceWho(),still=()=>serviceWho()===who;if(!who)return {ok:false,error:'Identité pilote non confirmée.'};
     servicePdfBusy=true;try{chatProfile();const r=await opWithin(()=>assignmentPortal.request(chat,'roster',{}),null);if(!r?.ok||!still())return {ok:false,error:'Planning publié indisponible.'};
       const document=servicePdf.buildRoster({data:r.data,day,who,pilot:store.settings.pilot});if(!document)return {ok:false,error:'Aucun service prévisionnel personnel confirmé pour cette date.'};
-      return await servicePdf.saveLocal({document,documentsPath:app.getPath('documents'),BrowserWindow,stillAuthorized:still});
+      const saved=await servicePdf.saveLocal({document,documentsPath:app.getPath('documents'),BrowserWindow,stillAuthorized:still});return still()?saved:{ok:false,error:'Compte modifié : aperçu indisponible.'};
     }catch(_){return {ok:false,error:'Impossible de générer la feuille prévisionnelle.'};}finally{servicePdfBusy=false;}
   });
 
