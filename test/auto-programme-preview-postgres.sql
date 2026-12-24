@@ -97,6 +97,9 @@ do $$begin
  if (select count(*) from public.company_flights)<>8 or (select count(*) from public.lat_auto_occurrences)<>3 then raise exception 'template deletion or duplicate';end if;
  if exists(select 1 from public.aircraft_state where reg in ('F-A320','F-A350') and location<>'LFPG') then raise exception 'programme faked aircraft position';end if;
  if (select count(*) from public.aircraft_bookings)<>1 or exists(select 1 from public.lat_assignments) then raise exception 'programme booked an aircraft or assigned a pilot';end if;
+ begin insert into public.lat_auto_occurrences(departure_date,flight_number,departure,arrival,dep_at,arr_at,occupied_from,occupied_until,aircraft_type,source_type,source_at,rule_at,reg,initial_location,initial_state_at,block_min,turn_min,rotation_order)
+  select departure_date,'LAT999',departure,arrival,dep_at,arr_at,occupied_from,occupied_until,aircraft_type,source_type,source_at,rule_at,reg,initial_location,initial_state_at,block_min,turn_min,8 from public.lat_auto_occurrences where flight_number='LAT202';
+ raise exception 'overlapping official aircraft occupancy accepted';exception when exclusion_violation then null;end;
 end$$;
 -- Effective programme consumed by .19 assignments, own opt-in still required.
 set role authenticated;

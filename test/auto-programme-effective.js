@@ -18,7 +18,9 @@ const chat={session:async()=>{},sb:{rpc:async(name,args)=>{calls.push(name);if(n
  const pick={...f,reg:'F-HLAT'},report={date:today+'T08:35:00Z',from:'LFPG',to:'LFMN',flightNumber:'LAT101',companyReg:'F-HLAT',blockMinutes:90};
  assert.equal(api.punctuality(report,pick,r.evidence).arrDelay,5);assert.equal(api.punctuality({...report,companyReg:'F-OTHER'},pick,r.evidence),null);
  assert.equal(api.punctuality(report,{...pick,key:'unselected'},r.evidence),null);
- chat.sb.rpc=async()=>({error:{code:'PGRST202'}});assert.equal((await api.read(chat,now)).legacy,true);
- chat.sb.rpc=async()=>({error:{code:'42501'}});const bad=await api.read(chat,now);assert.equal(bad.ok,false);assert.equal(bad.legacy,undefined);
+ chat.sb.rpc=async()=>({error:{code:'PGRST202'}});assert.equal((await api.read(chat,now)).legacy,true);assert.equal(await api.discordMode(chat,now),'legacy');
+ chat.sb.rpc=async()=>({data:{...data(today,'manual_catalogue',[]),enabled:false,auto_assign_enabled:false}});assert.equal(await api.discordMode(chat,now),'legacy');
+ chat.sb.rpc=async()=>({data:data(today,'auto_official',[row(today)])});assert.equal(await api.discordMode(chat,now),'official');
+ chat.sb.rpc=async()=>({error:{code:'42501'}});const bad=await api.read(chat,now);assert.equal(bad.ok,false);assert.equal(bad.legacy,undefined);assert.equal(await api.discordMode(chat,now),'unknown');
  console.log('PASS dated official reader, UTC overnight, no catalogue fallback, authorized one-shot auto generation and assignment, dated punctuality');
 })().catch(err=>{console.error(err);process.exitCode=1;});

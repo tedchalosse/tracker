@@ -25,7 +25,9 @@ jobs:
           PGUSER: postgres
           PGPASSWORD: postgres
           PGDATABASE: mock_auto_programme
-        run: psql -v ON_ERROR_STOP=1 -f test/auto-programme-preview-postgres.sql
+        run: |
+          psql -v ON_ERROR_STOP=1 -f test/auto-programme-preview-postgres.sql
+          bash test/auto-programme-concurrency.sh
       - name: Validate portal, dated reader and existing assignment/planning regressions
         run: |
           node --check src/main.js

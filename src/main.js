@@ -1032,7 +1032,11 @@ app.whenReady().then(() => {
         opWithin(()=>program(false),null)
       ]);
       if(!opStill(who))return null;
-      return operations.snapshot({hangar,bookings,stats,program:progNow,live:live.status(),now:Date.now(),includeRotations:factsOnly!==true});
+      const mode=factsOnly===true?'official':await opWithin(()=>autoProgrammeEffective.discordMode(chat),'unknown');
+      if(!opStill(who))return null;
+      const view=operations.snapshot({hangar,bookings,stats,program:progNow,live:live.status(),now:Date.now(),includeRotations:factsOnly!==true&&mode==='legacy'});
+      if(factsOnly!==true&&mode!=='legacy')view.rotations={ok:false,list:[],reason:'Programme daté : consulter Planning du jour. Aucune suggestion de vol.'};
+      return view;
     })();
     opBusy={who,promise,factsOnly:factsOnly===true};
     try{return await promise;}finally{if(opBusy?.promise===promise)opBusy=null;}
@@ -1137,12 +1141,13 @@ app.whenReady().then(() => {
     saveStore(); regenShown(false); return true;
   });
   async function regenShown(force=false) {
-    // The automatic official programme must not coexist with legacy synthetic Discord rotations.
-    if(!autoProgrammeEvidence||autoProgrammeEvidence.dated!==false){genShown=null;return;}
     if(!pilotAccess.allowed||store.settings.chat===false)return;
     const who=pilotAccess.state.matricule, epoch=++genRefreshEpoch;
     try {
-      chatProfile();const actual=await chat.planningFleet();
+      chatProfile();
+      const mode=await opWithin(()=>autoProgrammeEffective.discordMode(chat),'unknown');
+      if(mode!=='legacy'){genShown=null;return;} // keep previous Discord publication, no synthetic update
+      const actual=await chat.planningFleet();
       if(epoch!==genRefreshEpoch||!pilotAccess.allowed||pilotAccess.state.matricule!==who)return;
       if(!actual.ok){genShown=null;return;} // do not announce a guessed/stale fleet
       const list=discordPlanning.fleet(actual.list,store.genFleet),signature=JSON.stringify(list);
@@ -1156,8 +1161,8 @@ app.whenReady().then(() => {
     }catch(e){if(epoch===genRefreshEpoch)genShown=null;jlog('planning','Actualisation hangar indisponible : '+e.message);}
   }
   setInterval(()=>regenShown(false),60*1000); // ajout, déplacement, retrait, nouvelle rotation
-  handlePilot('gen:flights', async (_e, o) => { const p = await program(false); return shown(o, generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'vol'); });
-  handlePilot('gen:day', async (_e, o) => { const p = await program(false); return shown(o, generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'jour'); });
+  handlePilot('gen:flights', async (_e, o) => { if(await opWithin(()=>autoProgrammeEffective.discordMode(chat),'unknown')!=='legacy')return {ok:false,error:'Programme daté : aucun vol suggéré.'};const p = await program(false); return shown(o, generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'vol'); });
+  handlePilot('gen:day', async (_e, o) => { if(await opWithin(()=>autoProgrammeEffective.discordMode(chat),'unknown')!=='legacy')return {ok:false,error:'Programme daté : aucune suggestion.'};const p = await program(false); return shown(o, generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'jour'); });
   // date locale du PC (AAAA-MM-JJ)
   const localDate = (t) => { const d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   handlePilot('scenes:status', () => {
@@ -1195,9 +1200,10 @@ app.whenReady().then(() => {
   function discordDayList() { return discordPlanning.dayList(store,genShown); }
   function discordDayPush() {
     clearTimeout(dayTimer);
-    if(!autoProgrammeEvidence||autoProgrammeEvidence.dated!==false)return;
     dayTimer=setTimeout(async()=>{
-      if(!autoProgrammeEvidence||autoProgrammeEvidence.dated!==false||!pilotAccess.allowed||store.settings.chat===false)return;
+      if(!pilotAccess.allowed||store.settings.chat===false)return;
+      if(await opWithin(()=>autoProgrammeEffective.discordMode(chat),'unknown')!=='legacy')return; // preserve existing message; never post synthetic official programme
+      if(!pilotAccess.allowed||store.settings.chat===false)return;
       if(dayBusy){dayDirty=true;return;}
       const d=discordDayList();if(!d)return;
       const key=discordPlanning.fingerprint(d);if(key===daySent)return;

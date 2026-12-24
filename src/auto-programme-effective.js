@@ -31,12 +31,13 @@ function normalize(data,wanted){
  return {source:data.source,enabled:data.enabled,autoAssign:data.auto_assign_enabled,rows};
 }
 async function read(chat,now=Date.now(),opts={}){
- const today=day(now),yesterday=day(now-DAY);
+ const today=day(now),yesterday=day(now-DAY);let initialRead=true;
  try{
   await chat.session();
   const rpc=(name,args)=>chat.sb.rpc(name,args);
   let t=await rpc('lat_auto_program',{p_day:today});
   if(t?.error&&missing(t.error))return {legacy:true,notice:'Module de programme auto non installé.'};
+  initialRead=false;
   let current=t?.error?null:normalize(t?.data,today);
   if(!current)return {ok:false,error:'Programme daté indisponible ou incohérent ; aucun catalogue supposé.'};
   let notice='';
@@ -59,12 +60,23 @@ async function read(chat,now=Date.now(),opts={}){
   const prev=await rpc('lat_auto_program',{p_day:yesterday});
   const previous=prev?.error?null:normalize(prev?.data,yesterday);
   if(!previous)return {ok:false,error:'Programme de la veille indisponible ; rotations nocturnes non vérifiées.'};
+  if(current.source!=='manual_catalogue')notice+=(notice?' ':'')+'Planning Discord existant conservé, non actualisé automatiquement en mode officiel.';
   const evidence=[...previous.rows,...current.rows];
   return {ok:true,flights:[...previous.rows.filter(f=>f.arrEst>now),...current.rows].sort((a,b)=>a.depEst-b.depEst||a.number.localeCompare(b.number)),
     evidence,mode:current.source,enabled:current.enabled,autoAssign:current.autoAssign,notice,
     // Any dated official/auto-pending source requires dated scoring, never old recurrence.
     dated:current.source!=='manual_catalogue'||previous.source!=='manual_catalogue'};
- }catch(e){if(missing(e))return {legacy:true,notice:'Module de programme auto non installé.'};return {ok:false,error:'Programme daté indisponible ; aucune route supposée.'};}
+ }catch(e){if(initialRead&&missing(e))return {legacy:true,notice:'Module de programme auto non installé.'};return {ok:false,error:'Programme daté indisponible ; aucune route supposée.'};}
+}
+// Read-only gate for existing legacy publication. Missing migration or manual mode
+// preserves prior behavior; official/unknown never posts hypothetical routes.
+async function discordMode(chat,now=Date.now()){
+ try{await chat.session();const today=day(now),r=await chat.sb.rpc('lat_auto_program',{p_day:today});
+  if(r?.error)return missing(r.error)?'legacy':'unknown';
+  const d=r?.data;if(d?.date!==today)return 'unknown';
+  if(d.source==='manual_catalogue'&&d.enabled===false)return 'legacy';
+  return ['auto_official','auto_not_generated'].includes(d.source)?'official':'unknown';
+ }catch(e){return missing(e)?'legacy':'unknown';}
 }
 function punctuality(report,pick,evidence){
  if(!pick||!Array.isArray(evidence))return null;
@@ -78,4 +90,4 @@ function punctuality(report,pick,evidence){
  const arrDelay=Math.round((inAt-f.arrEst)/MIN);
  return {number:f.number,from:f.from,to:f.to,schedDep:f.depEst,schedArr:f.arrEst,actualOut:outAt,actualIn:inAt,depDelay:outAt==null?null:Math.round((outAt-f.depEst)/MIN),arrDelay,onTime:arrDelay<=15};
 }
-module.exports={normalize,read,punctuality};
+module.exports={normalize,read,punctuality,discordMode};
