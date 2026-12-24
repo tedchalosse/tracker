@@ -28,14 +28,14 @@ revoke all on public.lat_programme_cancellations from public,anon,authenticated;
 -- Company journal is optional in the isolated legacy stack; production uses it.
 -- Fail closed if its expected structure changed. Never ignore a recorded arrival.
 create or replace function public.lat_replan_company_logged(o public.lat_auto_occurrences) returns boolean
-language plpgsql stable security definer set search_path='' as $
+language plpgsql stable security definer set search_path='' as $$
 declare found_log boolean:=false;
 begin
  if to_regclass('public.company_flight_log') is not null then
   execute 'select exists(select 1 from public.company_flight_log l where l.dep=$1 and l.arr=$2 and regexp_replace(upper(btrim(l.flight_number)),''^LAT0+'',''LAT'')=regexp_replace($3,''^LAT0+'',''LAT'') and l.flown_at>=$4)' into found_log using o.departure,o.arrival,o.flight_number,o.occupied_from-interval '2 hours';
  end if;
  return found_log;
-end $;
+end $$;
 revoke all on function public.lat_replan_company_logged(public.lat_auto_occurrences) from public,anon,authenticated;
 
 -- Return a reason, never an assertion a flight is actually underway/completed.
