@@ -1,0 +1,192 @@
+{
+  "repo": "tedchalosse/tracker",
+  "base": "fe7d3caa65f119dcbac000a330fe930d540cddba",
+  "tree": "40f29ff4126ec2467c6c06521311f24b4ae053dd",
+  "deleteBranches": [
+    {
+      "name": "preview-achievements-discord-1.2.2-test.8",
+      "sha": "73bb744ecf69be84d5c0d898f4fbd10deb4adc06"
+    },
+    {
+      "name": "preview-affectations-1.2.2-test.19",
+      "sha": "9d4f03517840257c642445427b9e2204573c60ea"
+    },
+    {
+      "name": "preview-assignment-prototype-1.2.2-test19-final",
+      "sha": "5040983e6951025e231a0069c4145768e775f423"
+    },
+    {
+      "name": "preview-assignment-prototype-1.2.2-test19-final-qa",
+      "sha": "4a08399f44ea1ff8aaa95334e255f46f1773d483"
+    },
+    {
+      "name": "preview-assignment-prototype-1.2.2-test19-merged",
+      "sha": "daf97d478747f2498e5a18f2168b4b81989cac52"
+    },
+    {
+      "name": "preview-assignment-prototype-1.2.2-test19-merged-guards",
+      "sha": "ec9b7c5a6b1824f980be209ba876261d71137759"
+    },
+    {
+      "name": "preview-assignment-prototype-1.2.2-test19-ui",
+      "sha": "feadb3138a802d4ab132a61efc932d634be18e7c"
+    },
+    {
+      "name": "preview-assignment-prototype-1.2.2-test19-ui-qa",
+      "sha": "f96a9ac9d9053b563a192aca8a1f708f0405c0ec"
+    },
+    {
+      "name": "preview-assignment-prototype-1.2.2-test19",
+      "sha": "97fc221f7ec380a530fb4f6251aadec26f6f8cf3"
+    },
+    {
+      "name": "preview-atc-synchro-1.2.1-test.16",
+      "sha": "a1d9a4e40d89ec409abd588b56d6b1dc1c818c93"
+    },
+    {
+      "name": "preview-auto-programme-test20-autoassign",
+      "sha": "3cb706ea3bd6fe915f948556e77f9751f53adaa6"
+    },
+    {
+      "name": "preview-auto-programme-test20-final",
+      "sha": "fb3d8c4d71772d29774dfa1dc09fb538d4b0526e"
+    },
+    {
+      "name": "preview-auto-programme-test20-integrated",
+      "sha": "14b440db644bd1850f13aa63d1b363e42cce0b2d"
+    },
+    {
+      "name": "preview-auto-programme-test20",
+      "sha": "d048013f190479fb152d643298d1771db135b079"
+    },
+    {
+      "name": "preview-carnet-suite-1.2.2-test.16",
+      "sha": "8088191fd329b13ae14cd5fc7232f1d195bf29f3"
+    },
+    {
+      "name": "preview-carte-debrief-1.2.2-test.15",
+      "sha": "05bfce97ae06cf4da9eae6062a90602f07feb3dc"
+    },
+    {
+      "name": "preview-exploitation-1.2.2-test.17",
+      "sha": "e5018b566520a1ca8ca731eb44870cf0c9c6008a"
+    },
+    {
+      "name": "preview-fenetres-reduites-1.2.2-test.2",
+      "sha": "50bb40d0b1cdecd46e491d80cc306f43436ce23e"
+    },
+    {
+      "name": "preview-feuille-service-1.2.2-test.22",
+      "sha": "bdd8f2313824b3a704ab9749da9ad0392c0153be"
+    },
+    {
+      "name": "preview-hangar-a350-1.2.2-test.5",
+      "sha": "d8bd3a4d618e93e7a16a33eb5fa9b2515afb8006"
+    },
+    {
+      "name": "preview-hangar-flotte-1.2.2-test.5",
+      "sha": "399a16ea9ad78cd967bc77d4fc203e72dde09282"
+    },
+    {
+      "name": "preview-home-premium-1.2.2-test.13",
+      "sha": "af580e61e9be90695c98a06a9aae874e4521cfa8"
+    },
+    {
+      "name": "preview-max-annonces-1.2.2-test.1",
+      "sha": "e3792330d1ba107791907f865905d9d37dc78de5"
+    },
+    {
+      "name": "preview-menu-1.2.2-test.14",
+      "sha": "e08428c187aeea2046244c4b3a88c44a1feff530"
+    },
+    {
+      "name": "preview-modern-ui-1.2.2-test.12",
+      "sha": "170cb82f1fe322072129925fd60aea79b5dc41e0"
+    },
+    {
+      "name": "preview-natural-voice-1.2.2-test.10",
+      "sha": "a629323eff0f128b517e85ce023cdcbdc6797aad"
+    },
+    {
+      "name": "preview-operations-1.2.2-test.11",
+      "sha": "facb873e99080f0c144f035ae0060a2e68404274"
+    },
+    {
+      "name": "preview-planning-a350-1.2.1-test.15",
+      "sha": "b7262727d81c5d5f7cdf6222296b56a6c332715c"
+    },
+    {
+      "name": "preview-planning-discord-1.2.2-test.7",
+      "sha": "52a6ee1befd4d2905e2ac1326884db49760b2c7f"
+    },
+    {
+      "name": "preview-planning-exploitation-1.2.2-test.18",
+      "sha": "654a6f5d0b90d683e1765189fb5ef365ba8e11fa"
+    },
+    {
+      "name": "preview-planning-retour-1.2.2-test.21",
+      "sha": "8cf3514693ecbacd2b75f03f6b7f82af0eb55edf"
+    },
+    {
+      "name": "preview-programme-automatique-1.2.2-test.20",
+      "sha": "da5645cab721bac9a345b6dc361dfbd8fd0e2948"
+    },
+    {
+      "name": "preview-rotation-debrief-1.2.2-test.9",
+      "sha": "7e08a09f243da387247d2134162c154ababe006d"
+    },
+    {
+      "name": "preview-taxi-repere-1.2.2-test.4",
+      "sha": "48cb5f479b18fb7c7cea9713dddcb3eec4c903f3"
+    },
+    {
+      "name": "preview-taxi-scene-depart-1.2.2-test.3",
+      "sha": "1e40bc30b378646cac9187a4e62a255ff7950f78"
+    },
+    {
+      "name": "preview-tracker-complet-1.2.2-test.6",
+      "sha": "62962796d0a6d8e64ea2261eac61324d7a6154c9"
+    },
+    {
+      "name": "qa-home-premium-test13",
+      "sha": "cdb59e2e9abc5f4cb2149b6b91a56ea46b1a5713"
+    },
+    {
+      "name": "qa-modern-ui-1.2.2-test.12",
+      "sha": "7bfb6e503f3630bcf151bcf6b0b0af4903c917a4"
+    },
+    {
+      "name": "qa-modern-ui-test12-b",
+      "sha": "1615b291a553cea263920bba3098f1f23d73b52f"
+    },
+    {
+      "name": "qa-modern-ui-test12-c",
+      "sha": "1d492346410c29190ed787955df59f69e46b658a"
+    },
+    {
+      "name": "qa-modern-ui-test12-complete-fixture",
+      "sha": "782f376903589eea392c60a0899386d8b1189a23"
+    },
+    {
+      "name": "qa-operations-1.2.2-test.11",
+      "sha": "45ae5cff45238f4b55dc2feb9790fd6a28258544"
+    }
+  ],
+  "deleteReleases": [],
+  "keepBranches": [
+    {
+      "name": "main",
+      "sha": "62066e24781f902db9a75f23bb1eefeacc9f7e56"
+    },
+    {
+      "name": "preview-feuille-service-auto-1.2.2-test.23",
+      "sha": "7ebddc2d242eef60bc7c564cc69669ad5419332f"
+    },
+    {
+      "name": "preview-crew-roster-1.2.2-test.24",
+      "sha": "fe7d3caa65f119dcbac000a330fe930d540cddba"
+    }
+  ],
+  "keepReleases": [],
+  "explanation": "Tous les anciens tips sont parents de l’archive. Les anciens fichiers d’installation Test ne restent pas publiés ; sources, tags et Stable conservés."
+}
