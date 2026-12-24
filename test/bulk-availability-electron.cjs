@@ -23,7 +23,7 @@ app.whenReady().then(async()=>{
   batch().click();check(confirms===1&&calls().length===0&&reads()===initialReads,'Cancellation made a request');
   window.confirm=m=>{confirms++;questions.push(m);return true;};batch().click();
   await wait(()=>id('assignmentStatus').textContent.includes('1 retrait(s) confirmé(s) sur 3')&&!id('assignmentLoad').disabled);
-  check(confirms===2&&calls().map(x=>x.payload.id).join(',')==='1,3,4'&&reads()===initialReads+1,'Wrong selected ids, duplicate confirmation or refresh');
+  check(confirms===2&&calls().map(x=>x.payload.id).join(',')==='1,3,4'&&reads()===initialReads+1,'Wrong selected ids, duplicate confirmation or refresh: '+JSON.stringify({confirms,withdrawals:calls(),reads:reads(),initialReads,all:afv.fixtureAssignmentCalls()}));
   check(id('assignmentStatus').textContent.includes('2 retrait(s) non confirmé(s)')&&box(2)&&box(3)&&box(4)&&!box(1)&&!box(5)&&batch().disabled,'Partial result or refreshed slots wrong');
   check([2,3,4].every(i=>!box(i).checked),'Unconfirmed slots silently selected for retry');
   q('[data-assign="withdraw"][data-id="2"]').click();await wait(()=>!box(2)&&!!box(3)&&!id('assignmentLoad').disabled);
