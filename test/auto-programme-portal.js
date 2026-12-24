@@ -18,7 +18,7 @@ assert.deepEqual(api.args('confirm',{day:plan.date,expected:plan,enable:true})[1
 assert.equal(api.args('confirm',{day:'2026-12-25',expected:plan,enable:true}),null);assert.equal(api.args('confirm',{day:plan.date,expected:plan}),null);
 assert.equal(api.args('confirm',{day:plan.date,expected:{...plan,status:'official'},enable:true}),null);
 assert.match(ui.preview(plan),/Valider ce jour et activer le mode auto/);assert.match(ui.preview(plan),/LAT0101/);assert.match(ui.preview(plan),/B77W \/ A359/);
-assert.match(ui.preview(plan),/&lt;img&gt;/);assert.doesNotMatch(ui.preview(plan,true),/data-auto-programme="enable"/);
+assert.match(ui.preview(plan),/&lt;img&gt;/);assert.match(ui.preview(plan),/<details class="auto-programme-excluded"><summary>Catalogue non retenu/);assert.doesNotMatch(ui.preview(plan),/<details class="auto-programme-excluded" open/);assert.doesNotMatch(ui.preview(plan,true),/data-auto-programme="enable"/);
 assert.doesNotMatch(ui.preview({...plan,status:'official'}),/data-auto-programme="confirm"/);
 assert.doesNotMatch(ui.preview({...plan,selected_count:3}),/data-auto-programme="confirm"/);
 (async()=>{let calls=[];const chat={session:async()=>{},sb:{rpc:async(...a)=>{calls.push(a);return {data:{enabled:false}}}}};
