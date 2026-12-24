@@ -122,7 +122,7 @@
 #tab-infos .home-flight-actions .x2{background:#533042;color:#ffd9df;border:1px solid #915063}
 #tab-infos .home-feature .btn.red{background:#c82747;border:1px solid #dc5e73;color:#fff}
 #tab-infos .home-feature .btn.ghost{color:#e9f5ff;background:#18364f;border-color:#5786b2}
-#tab-infos .home-bottom-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:12px;align-items:start}
+#tab-infos .home-bottom-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
 #tab-infos .home-notices{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 #tab-infos .home-notices h2,#tab-infos #liveCard h2{color:#f5f8ff;font-weight:720;font-size:17px}
 #tab-infos .home-notices .ev{background:#0f2238;border-radius:6px;margin:6px 0;padding:7px 9px;border-left:3px solid #60b5ef}
@@ -187,9 +187,6 @@
  #tab-infos .home-notices{grid-template-columns:1fr}
 }
 
-#tab-infos .home-bottom-grid:has(#liveCard.map-expanded){grid-template-columns:1fr}
-#tab-infos .home-bottom-grid:has(#liveCard.map-expanded) .home-notices{grid-template-columns:repeat(2,minmax(0,1fr))}
-@container(max-width:590px){#tab-infos .home-bottom-grid:has(#liveCard.map-expanded) .home-notices{grid-template-columns:1fr}}
 #tab-infos #liveMap .pl:focus-visible{outline:none}
 #tab-infos #liveMap .pl:focus-visible path{stroke:#fff!important;stroke-width:1.5!important}
 
@@ -209,7 +206,7 @@
 }
 
 /* Activité, actualités et options carte : aucune donnée simulée dans l'application. */
-#tab-infos .home-daily{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:10px}
+#tab-infos .home-daily{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
 #tab-infos .home-daily>.card{background:linear-gradient(145deg,#132b44,#10243a);color:var(--home-fg);border:1px solid var(--home-line);border-radius:11px;padding:10px 13px;min-width:0;box-shadow:0 3px 14px #020b1642}
 #tab-infos .home-daily .home-eyebrow{margin:0;font-size:10px}
 #tab-infos .home-refresh{background:#173651;color:#d9ecff;border:1px solid #456884;font-size:10px;min-height:25px;padding:3px 8px}
@@ -217,9 +214,6 @@
 #tab-infos .home-kpis>div{background:#0b1d30;border:1px solid #2b4a64;border-radius:8px;padding:8px 9px;min-width:0}
 #tab-infos .home-kpis span,#tab-infos .home-kpis small{display:block;color:#a8bed6;font-size:10px;line-height:1.35;overflow-wrap:anywhere}
 #tab-infos .home-kpis strong{display:block;color:#eaf7ff;font-size:24px;line-height:1.1;margin:4px 0;font-variant-numeric:tabular-nums}
-#tab-infos .home-headline h2{color:#f4f8ff;font-size:15px;margin:6px 0 3px}
-#tab-infos .home-headline p{margin:0 0 5px;line-height:1.35}
-#tab-infos .home-headline .linkbtn{color:#8edbff;font-size:11px;padding:3px 0;background:none;text-decoration:underline}
 #tab-infos .home-event-date{color:#9edbff;font-size:10.5px;font-weight:650;margin:3px 0}
 #tab-infos .home-event-reward{color:#ffe0a6;font-size:11px;font-weight:650;margin-top:4px}
 #tab-infos .home-source-warning{font-size:10.5px;color:#edc58b;margin:5px 0}
@@ -229,10 +223,13 @@
 #tab-infos .home-map-options[open] summary{display:inline-block;margin-bottom:4px}
 #tab-infos .home-map-options[open] .row{padding:3px 5px}
 #tab-infos .home-map-options summary:focus-visible{outline:2px solid #91d9ff;outline-offset:2px}
-#tab-infos .home-bottom-grid:not(:has(.home-notices:not([hidden]))){grid-template-columns:1fr}
-@container(max-width:850px){#tab-infos .home-daily{grid-template-columns:1fr}}
 @container(max-width:440px){#tab-infos .home-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}#tab-infos .home-kpis>div{padding:6px}#tab-infos .home-kpis strong{font-size:20px}#tab-infos .home-kpis small{font-size:9px}}
 
 /* Personal assignment dates must wrap naturally on the compact Accueil. */
 #tab-infos .home-flight-meta>div{min-width:0;overflow-wrap:anywhere}
 #tab-infos .home-feature .muted.small{line-height:1.45;margin:2px 0}
+
+/* Priorité au vol personnel et à la carte, sans modifier la source des présences. */
+#tab-infos .home-primary .home-activity{display:flex;flex-direction:column;justify-content:center}
+#tab-infos .home-secondary:has(.home-notices[hidden]){grid-template-columns:minmax(0,1fr)}
+

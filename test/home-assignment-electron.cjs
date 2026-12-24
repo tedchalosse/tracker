@@ -4,7 +4,7 @@ app.on('window-all-closed',()=>{});const timer=setTimeout(()=>app.exit(1),90000)
 const out=path.join(__dirname,'../ui-validation/home-assignment');fs.mkdirSync(out,{recursive:true});
 app.whenReady().then(async()=>{
  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}));
- const win=new BrowserWindow({show:false,useContentSize:true,width:1485,height:894,webPreferences:{preload:path.join(__dirname,'modern-ui-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:false,backgroundThrottling:false}});
+ const win=new BrowserWindow({show:true,useContentSize:true,width:1485,height:894,webPreferences:{preload:path.join(__dirname,'modern-ui-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:false,backgroundThrottling:false}});
  const errors=[];win.webContents.on('console-message',(_e,level,message)=>{if(level===3&&!/ERR_BLOCKED_BY_CLIENT|Failed to load resource|Content Security Policy/.test(message))errors.push(message);});
  await win.loadFile(path.join(__dirname,'../renderer/index.html'));
  await win.webContents.executeJavaScript(`(async()=>{const f=afv.modernFixture();S.store={settings:{...f.settings,maxVoice:false},fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.career=f.c;S.infos=f.info;setSim(false);await loadCompanyFleet();await loadHangar(true);await refreshDemoAccess();window.confirm=()=>true;})()`);
@@ -17,6 +17,12 @@ app.whenReady().then(async()=>{
    const original=box.innerText;
    if(!original.includes('EDDF')||!original.includes('F-ATRI')||!original.includes('UTC')||original.includes('LAT8801')||original.includes('LAT8803')||original.includes('Points doublés')||box.querySelector('[data-mis]'))throw Error('Incorrect personal assignment or mission leak: '+original);
    if(!id('homeWelcome').textContent.includes('Bienvenue')||!id('infoTitle').textContent.includes('Bienvenue')||!id('liveCard')||!id('homeEventsPanel')||!q('.home-shortcuts [data-gotab="planning"]').textContent.includes('14 jours'))throw Error('Home shell or planning shortcut lost');
+   if(id('homeHeadline')||q('#tab-infos .home-headline')||q('#tab-infos [data-gotab="maj"]'))throw Error('Redundant version summary remains');
+   const daily=q('#tab-infos .home-daily'),activity=q('#tab-infos .home-activity');
+   if(daily.children.length!==1||Math.abs(daily.getBoundingClientRect().width-activity.getBoundingClientRect().width)>2||activity.querySelectorAll('.home-kpis > div').length!==3)throw Error('Activity card does not fill the freed width');
+   const map=id('liveCard'),mapRect=map.getBoundingClientRect(),flightRect=box.getBoundingClientRect(),directionRect=id('infoTitle').closest('section').getBoundingClientRect();
+   if(box.closest('.home-primary').nextElementSibling!==map.parentElement||mapRect.top<flightRect.bottom-1||directionRect.top<mapRect.bottom-1||Math.abs(mapRect.width-box.closest('.home-primary').getBoundingClientRect().width)>2)throw Error('Live map is not full width directly after the primary flight row');
+   if(!id('liveMapToggle')||!id('liveMap')||!id('homeMapOptions'))throw Error('Live map controls lost');
    box.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
    const rect=box.getBoundingClientRect();
    return {scroll:box.scrollWidth<=box.clientWidth+2,bounds:rect.left>=0&&rect.right<=innerWidth+2,width:innerWidth,height:innerHeight};
@@ -34,9 +40,15 @@ app.whenReady().then(async()=>{
    q('#dayFlight [data-gotab="planning"]').click();await wait(()=>document.getElementById('tab-planning').classList.contains('on')&&!!document.getElementById('pilotServiceTitle'),'Ma journée navigation');
    if(afv.fixtureServiceStatus().calls.some(x=>x==='fleetTake'||x==='genPick'||x?.pdf)||afv.fixtureAutoStatus().generated||afv.fixtureAutoStatus().assigned)throw Error('Home read booked or generated');
    q('[data-tab="missions"]').click();await wait(()=>!!document.getElementById('misDaily').querySelector('[data-mis]'),'Career mission lost');
+   q('[data-tab="maj"]').click();await wait(()=>document.getElementById('tab-maj').classList.contains('on'),'Update section navigation lost');
+   await renderChangelog();UPD={state:'ready',version:'1.2.2-test.29'};renderUpdate();
+   if(!document.getElementById('changelog').innerText.includes('Carte et rapport (fixture)')||!document.getElementById('btnInstallNow')||document.getElementById('updBanner').hidden||!document.getElementById('btnCheckUpd'))throw Error('Update controls or changelog lost');
+   q('[data-tab="infos"]').click();await wait(()=>document.getElementById('tab-infos').classList.contains('on'),'Return home');
+   UPD={state:'uptodate'};renderUpdate();if(document.getElementById('homeHeadline'))throw Error('Update resurrected redundant card');
    return true;
   })()`);assert.equal(cases,true);
  }
  assert.deepEqual(errors,[],'Renderer exceptions: '+errors.join(' | '));console.log('PASS home confirmed/empty/manual/pending/review/mismatch/stale/offline/foreign/access-denied, read-only, real navigation and career missions at three viewport widths');
  clearTimeout(timer);app.exit(0);
 }).catch(err=>{clearTimeout(timer);console.error(err);app.exit(1);});
+
