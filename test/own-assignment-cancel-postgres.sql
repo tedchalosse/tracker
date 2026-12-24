@@ -79,7 +79,7 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001'
 do $$declare p jsonb:=public.lat_assign_preview(current_setting('fixture.cancel_day')::date);begin
  if exists(select 1 from jsonb_array_elements(p->'rows') x where x->>'flight'='LAT9788' and x->>'pilot'=current_setting('fixture.cancel_matricule_a')) then raise exception 'cancelled pilot reappeared in auto preview';end if;
  if not exists(select 1 from jsonb_array_elements(p->'rows') x where x->>'flight'='LAT9788' and x->>'status'='candidate' and x->>'pilot'=current_setting('fixture.cancel_matricule_b')) then raise exception 'other qualified pilot not eligible %',p;end if;
-end $;
+end $$;
 reset role;
 update public.lat_assignments a set pilot_id=v.pilot_id,availability_id=v.id,qualification_at=q.validated_at,state='planned',released_at=null,assigned_at=now()
  from public.lat_assign_availability v join public.lat_assign_qualifications q on q.pilot_id=v.pilot_id and q.aircraft_type='A320' where a.flight_number='LAT9788' and v.pilot_id='00000000-0000-0000-0000-000000000007';
