@@ -20,8 +20,8 @@ app.whenReady().then(async()=>{
    if(id('homeHeadline')||q('#tab-infos .home-headline')||q('#tab-infos [data-gotab="maj"]'))throw Error('Redundant version summary remains');
    const daily=q('#tab-infos .home-daily'),activity=q('#tab-infos .home-activity');
    if(daily.children.length!==1||Math.abs(daily.getBoundingClientRect().width-activity.getBoundingClientRect().width)>2||activity.querySelectorAll('.home-kpis > div').length!==3)throw Error('Activity card does not fill the freed width');
-   const map=id('liveCard'),mapRect=map.getBoundingClientRect(),primary=box.closest('.home-primary'),primaryRect=primary.getBoundingClientRect(),directionRect=id('infoTitle').closest('section').getBoundingClientRect();
-   if(primaryRect.bottom>q('#tab-infos .home-shortcuts').getBoundingClientRect().top+1||mapRect.top<primaryRect.bottom-1||directionRect.top<mapRect.bottom-1||Math.abs(mapRect.width-primaryRect.width)>2)throw Error('Identity home: personal assignment before shortcut gallery, with full-width network map still available');
+   const map=id('liveCard'),mapRect=map.getBoundingClientRect(),primaryRect=box.getBoundingClientRect(),directionRect=id('infoTitle').closest('section').getBoundingClientRect();
+   if(directionRect.bottom>q('#tab-infos .home-shortcuts').getBoundingClientRect().top+1||mapRect.top<directionRect.bottom-1||primaryRect.top<mapRect.bottom-1||Math.abs(mapRect.width-directionRect.width)>2||!box.closest('.home-secondary'))throw Error('Direction above shortcuts and next assignment in lower former Direction slot');
    if(!id('liveMapToggle')||!id('liveMap')||!id('homeMapOptions'))throw Error('Live map controls lost');
    const toggle=id('liveMapToggle');toggle.click();if(toggle.getAttribute('aria-expanded')!=='true'||!map.classList.contains('map-expanded'))throw Error('Map expand broke');toggle.click();if(toggle.getAttribute('aria-expanded')!=='false'||map.classList.contains('map-expanded'))throw Error('Map collapse broke');
    id('homeWelcome').closest('.home-hero').scrollIntoView({block:'start'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -37,6 +37,7 @@ app.whenReady().then(async()=>{
     afv.fixtureHomeMode(mode);const before=afv.fixtureHomeReads();q('#dayFlight [data-home-assignment-refresh]').click();
     await wait(()=>afv.fixtureHomeReads()>before&&!S.homeAssignmentBusy&&box.innerText.includes(expected),'Incorrect '+mode);
     if(mode!=='confirmed'&&/LAT880[123]|F-ATRI|Points doublés/.test(box.innerText))throw Error('Stale or fictitious assignment '+mode);
+    if(mode==='empty'&&getComputedStyle(box.querySelector('h2')).color!=='rgb(247, 250, 255)')throw Error('Empty assignment heading lacks high contrast');
    }
    q('#dayFlight [data-gotab="planning"]').click();await wait(()=>document.getElementById('tab-planning').classList.contains('on')&&!!document.getElementById('pilotServiceTitle'),'Ma journée navigation');
    if(afv.fixtureServiceStatus().calls.some(x=>x==='fleetTake'||x==='genPick'||x?.pdf)||afv.fixtureAutoStatus().generated||afv.fixtureAutoStatus().assigned)throw Error('Home read booked or generated');

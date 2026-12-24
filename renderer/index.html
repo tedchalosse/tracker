@@ -82,8 +82,14 @@
           </div>
           <div class="home-hero-caption">ENVOL · BOEING 777-300ER <span>Illustration flotte LAT · F-HLAU</span></div>
         </section>
-        <div class="home-grid home-primary identity-next-flight">
-          <section class="card home-feature" id="dayFlight" aria-label="Prochain vol affecté" aria-live="polite"><div class="home-eyebrow">PROCHAIN VOL · AUJOURD’HUI UTC</div><h2>Vérification des affectations…</h2><p class="muted">Lecture personnelle du programme officiel.</p></section>
+        <div class="home-grid identity-direction">
+          <section class="card home-welcome" aria-labelledby="infoTitle">
+            <div class="home-eyebrow">MESSAGE DE LA DIRECTION</div>
+            <h2 id="infoTitle">Bienvenue à bord</h2>
+            <p id="infoText" aria-live="polite"></p>
+            <p class="home-author" id="infoAuthor"></p>
+            <p class="home-source" id="homeInfoSource"></p>
+          </section>
         </div>
         <h2 class="identity-shortcuts-title">À ton poste.</h2>
         <div class="home-shortcuts" role="group" aria-label="Accès rapides">
@@ -121,13 +127,7 @@
 
         </div>
         <div class="home-grid home-secondary">
-          <section class="card home-welcome" aria-labelledby="infoTitle">
-            <div class="home-eyebrow">MESSAGE DE LA DIRECTION</div>
-            <h2 id="infoTitle">Bienvenue à bord</h2>
-            <p id="infoText" aria-live="polite"></p>
-            <p class="home-author" id="infoAuthor"></p>
-            <p class="home-source" id="homeInfoSource"></p>
-          </section>
+          <section class="card home-feature" id="dayFlight" aria-label="Prochain vol affecté" aria-live="polite"><div class="home-eyebrow">PROCHAIN VOL · AUJOURD’HUI UTC</div><h2>Vérification des affectations…</h2><p class="muted">Lecture personnelle du programme officiel.</p></section>
           <div class="home-notices" id="homeNotices">
             <section class="card home-events" id="homeEventsPanel" aria-labelledby="homeEventsTitle"><div class="home-eyebrow">VIE DE LA COMPAGNIE</div><h2 id="homeEventsTitle">Bonus et événements</h2><div id="infoEvents"></div></section>
             <section class="card home-alerts" id="homeAlertsPanel" aria-labelledby="homeAlertsTitle"><div class="home-eyebrow">À SURVEILLER</div><h2 id="homeAlertsTitle">Alertes</h2><div id="infoAlerts"></div></section>
