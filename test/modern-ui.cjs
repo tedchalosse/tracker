@@ -10,7 +10,7 @@ async function open(file,baseline=false){
  const errors=[];win.webContents.on('console-message',(_event,level,message,line,source)=>{if(level===3&&!/ERR_BLOCKED_BY_CLIENT|Failed to load resource|Content Security Policy/.test(message))errors.push(source+':'+line+' '+message);});
  await win.loadFile(file);await win.webContents.executeJavaScript(`(async()=>{
   const f=afv.modernFixture();S.store={settings:f.settings,fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.infos=f.info;S.career=f.c;
-  document.getElementById('ver').textContent='${baseline?'1.2.2-test.13':'1.2.2-test.15'}';
+  document.getElementById('ver').textContent='${baseline?'1.2.2-test.13':'1.2.2-test.21'}';
   setSim(false);renderSettings();renderFb();renderPhases(null);
   S.voice=await afv.voiceStatus();S.localVoice=await afv.voiceLocalStatus();renderVoice();renderLocalVoice();renderMaxVoiceHint();
   await refreshCareer(f.c);await loadLive();await loadAchievements();await chatLoad();await loadCompanyFleet();await loadHangar(true);await loadLiveries(false);await loadUa();UPD=await afv.getUpdate();renderUpdate();await renderChangelog();
