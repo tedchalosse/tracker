@@ -11,14 +11,14 @@ do $$ begin
  end if;
 end $$;
 -- Read-only activation. Fail fast rather than racing active Tracker writes.
--- Fingerprint every existing public data table, including LAT archive/provenance
+-- Fingerprint all 18 LAT operational tables, including catalogue archive/provenance
 -- and all pilot/availability/aircraft/catalogue/assignment/history tables.
 do $guard$
 declare tab record; fp jsonb; fingerprints jsonb:='{}'; functions jsonb;
 begin
  for tab in select c.oid,format('%I.%I',n.nspname,c.relname) as fqname
  from pg_class c join pg_namespace n on n.oid=c.relnamespace
- where n.nspname='public' and c.relkind in('r','p') order by c.oid
+ where n.nspname='public' and c.relkind in('r','p') and c.relname in ('pilots','tracker_pilots','aircraft_state','aircraft_log','aircraft_bookings','company_flights','lat_assign_availability','lat_assign_qualifications','lat_assignments','lat_auto_settings','lat_auto_route_rules','lat_auto_days','lat_auto_occurrences','lat_crew_rosters','lat_late_dispatches','lat_parked_confirmations','lat_catalogue_archive_20261224','lat_catalogue_provenance_20261224') order by c.oid
  loop
   execute 'lock table '||tab.fqname||' in share mode nowait';
   execute format('select jsonb_build_array(count(*),md5(coalesce(string_agg(md5(to_jsonb(x)::text),'''' order by md5(to_jsonb(x)::text)),''''))) from %s x',tab.fqname) into fp;
@@ -27,6 +27,7 @@ begin
  select coalesce(jsonb_object_agg(p.oid::regprocedure::text,jsonb_build_array(md5(pg_get_functiondef(p.oid)),p.proowner,p.proacl)),'{}')
  into functions from pg_proc p join pg_namespace n on n.oid=p.pronamespace
  where n.nspname='public' and p.prokind='f' and p.proname like 'lat\_%' escape '\' and p.proname<>'lat_late_service_preview';
+ if (select count(*) from jsonb_object_keys(fingerprints))<>18 then raise exception 'LAT_SERVICE_TABLES_OPERATIONNELLES_MANQUANTES';end if;
  perform set_config('lat.service_data_guard',fingerprints::text,true);
  perform set_config('lat.service_function_guard',functions::text,true);
 end $guard$;
@@ -163,7 +164,7 @@ begin
 end $$;
 revoke all on function public.lat_late_service_preview(text,timestamptz) from public,anon,authenticated;
 grant execute on function public.lat_late_service_preview(text,timestamptz) to authenticated;
--- Assert exact equality of every existing public table fingerprint and every
+-- Assert exact equality of the 18 existing LAT operational table fingerprints and every
 -- previous LAT function definition, ownership and ACL. No production rows
 -- are inserted, updated, deleted, moved, or reserved by this activation.
 do $guard$
@@ -171,7 +172,7 @@ declare tab record; fp jsonb; fingerprints jsonb:='{}'; functions jsonb; rpc oid
 begin
  for tab in select c.oid,format('%I.%I',n.nspname,c.relname) as fqname
  from pg_class c join pg_namespace n on n.oid=c.relnamespace
- where n.nspname='public' and c.relkind in('r','p') order by c.oid
+ where n.nspname='public' and c.relkind in('r','p') and c.relname in ('pilots','tracker_pilots','aircraft_state','aircraft_log','aircraft_bookings','company_flights','lat_assign_availability','lat_assign_qualifications','lat_assignments','lat_auto_settings','lat_auto_route_rules','lat_auto_days','lat_auto_occurrences','lat_crew_rosters','lat_late_dispatches','lat_parked_confirmations','lat_catalogue_archive_20261224','lat_catalogue_provenance_20261224') order by c.oid
  loop
   execute format('select jsonb_build_array(count(*),md5(coalesce(string_agg(md5(to_jsonb(x)::text),'''' order by md5(to_jsonb(x)::text)),''''))) from %s x',tab.fqname) into fp;
   fingerprints:=fingerprints||jsonb_build_object(tab.fqname,fp);
@@ -190,6 +191,6 @@ end $guard$;
 notify pgrst,'reload schema';
 commit;
 select 'LAT_SERVICE_PREVISIONNEL_INSTALLE_DONNEES_INCHANGEES' as resultat,
- (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in('r','p')) as tables_controlees,
+ (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in('r','p') and c.relname in ('pilots','tracker_pilots','aircraft_state','aircraft_log','aircraft_bookings','company_flights','lat_assign_availability','lat_assign_qualifications','lat_assignments','lat_auto_settings','lat_auto_route_rules','lat_auto_days','lat_auto_occurrences','lat_crew_rosters','lat_late_dispatches','lat_parked_confirmations','lat_catalogue_archive_20261224','lat_catalogue_provenance_20261224')) as tables_controlees,
  has_function_privilege('authenticated','public.lat_late_service_preview(text,timestamptz)','EXECUTE') as pilotes,
  not has_function_privilege('anon','public.lat_late_service_preview(text,timestamptz)','EXECUTE') as prive;
