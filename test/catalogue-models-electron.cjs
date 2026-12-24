@@ -10,8 +10,12 @@ app.whenReady().then(async()=>{
   const id=x=>document.getElementById(x),q=s=>document.querySelector(s),wait=async(fn)=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,25));}throw Error('Catalogue UI not reached');};
   const f=afv.modernFixture();S.store={settings:{...f.settings,maxVoice:false},fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.career=f.c;S.infos=f.info;setSim(false);await loadCompanyFleet();await loadHangar(true);
   afv.fixtureServiceReset();afv.fixtureAutoOfficial();afv.fixtureServiceAdmin(true);await refreshDemoAccess();window.confirm=()=>true;
-  q('[data-tab="infos"]').click();q('[data-tab="planning"]').click();await wait(()=>S.serviceAccess?.admin===true&&!id('flightAdmin').hidden);
-  await renderFlightAdmin(true);await wait(()=>!!id('faType'));
+  q('[data-tab="infos"]').click();q('[data-tab="planning"]').click();await wait(()=>S.serviceAccess?.admin===true&&!id('serviceDirection').hidden);
+  // The actual catalogue is lazy-loaded only when Direction is opened.
+  if(!id('serviceDirection').open)id('serviceDirection').querySelector(':scope > summary').click();
+  await wait(()=>!id('flightAdmin').hidden&&!!id('faType'));
+  const details=id('flightAdmin').closest('details');if(!details.open)details.querySelector(':scope > summary').click();
+  await wait(()=>!!id('faType').getClientRects().length);
   const models=[...id('faType').options].map(o=>({code:o.value,label:o.text}));
   for(let i=0;i<models.length;i++){
     const m=models[i];id('faNum').value='LAT97'+i;id('faFrom').value='LFPG';id('faTo').value='LFBD';id('faDep').value='09:00';id('faBlock').value='80';id('faType').value=m.code;q('[data-fasave]').click();

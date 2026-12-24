@@ -232,3 +232,7 @@
 #tab-infos .home-bottom-grid:not(:has(.home-notices:not([hidden]))){grid-template-columns:1fr}
 @container(max-width:850px){#tab-infos .home-daily{grid-template-columns:1fr}}
 @container(max-width:440px){#tab-infos .home-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}#tab-infos .home-kpis>div{padding:6px}#tab-infos .home-kpis strong{font-size:20px}#tab-infos .home-kpis small{font-size:9px}}
+
+/* Personal assignment dates must wrap naturally on the compact Accueil. */
+#tab-infos .home-flight-meta>div{min-width:0;overflow-wrap:anywhere}
+#tab-infos .home-feature .muted.small{line-height:1.45;margin:2px 0}

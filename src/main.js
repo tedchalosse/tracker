@@ -1040,6 +1040,27 @@ app.whenReady().then(() => {
     serviceProgramme={owner:who,day:lat.dayKey(now),source,flights,error,assignment};
     return {day:lat.dayKey(now),flights,mine:myDay.get(now),airports:lat.BUNDLED.airports,source,admin:confirmed&&!!p.admin,error,service:serviceProgramView(Date.now())};
   }
+  // Home uses an isolated read, never the planning cache or Direction generation.
+  // This avoids invalidating a PDF/current service read if the pilot changes tabs.
+  async function homeAssignmentRead(){
+    const who=pilotAccess?.state?.matricule||'',now=Date.now(),day=lat.dayKey(now);
+    if(!opStill(who))return null;
+    chatProfile();
+    const effective=await opWithin(()=>autoProgrammeEffective.read(chat,now,{admin:false,openDirection:false}),{ok:false});
+    if(!opStill(who)||lat.dayKey(Date.now())!==day)return null;
+    const source={name:'programme non confirmé',generatedAt:Date.now(),autoMode:'inconnu'};
+    let assignment=serviceAssignments.unavailable(),flights=[],error='Programme daté indisponible.';
+    if(effective.legacy===true){source.name='programme de la compagnie';source.autoMode='non_installé';error='';}
+    else if(effective.ok){
+      source.name='programme de la compagnie';source.autoMode=effective.mode;flights=effective.flights;error='';
+      if(effective.mode==='auto_official'){
+        const r=await opWithin(()=>assignmentPortal.request(chat,'portal',{}),null);
+        assignment=serviceAssignments.read(r,Date.now());
+      }
+    }
+    if(!opStill(who)||lat.dayKey(Date.now())!==day)return null;
+    return {day,access:{status:'active',matricule:who},program:{source,flights,assignment,error}};
+  }
   // Tableau opérations : aucune action de réservation, de rapport ou de maintenance.
   const operations=require('./operations');
   const opWithin=(fn, fallback)=>new Promise(resolve=>{
@@ -1086,6 +1107,7 @@ app.whenReady().then(() => {
     return result;
   });
   handlePilot('planning:get', (_e, refresh, openDirection) => companyDay(!!refresh,openDirection===true));
+  handlePilot('home:assignment', () => homeAssignmentRead());
   handlePilot('planning:toggle', async (_e, key) => { myDay.toggle(String(key || ''), Date.now()); return companyDay(false); });
   // direction : ajouter / modifier / retirer un vol du programme
   handlePilot('flights:rows', async () => { const p = await program(true); return { admin: p.readOk===true&&!!p.admin, rows: p.readOk===true?p.serverRows:[], source: p.readOk===true?'serveur':'indisponible', error: p.error || '' }; });

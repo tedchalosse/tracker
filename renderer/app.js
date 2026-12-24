@@ -24,7 +24,8 @@ function showTab(name) {
   if (name === 'vol') { refreshRotation(); renderDayNext(true); if (S.layers) renderMap(null); }
   if (name === 'livrees') loadLiveries(false);
   if (name === 'infos' || name === 'ligne') loadLive();
-  if (name === 'infos') { renderHomeActivity(); refreshHomeActivity(false); renderHomeHeadline(); }
+  if (name === 'infos') { renderHomeActivity(); refreshHomeActivity(false); renderHomeHeadline(); refreshHomeFlight(true); }
+  else clearHomeFlight();
   if (name === 'planning') planningTask=loadPlanning(false,true);
   else {window.AssignmentsUI?.deactivate();window.AutoProgrammeUI?.deactivate();window.CrewRosterUI?.deactivate();const d=$('serviceDirection');if(d)d.open=false;const v=$('serviceAvailability');if(v)v.open=false;}
   if (name === 'hgc') loadHangar(true);
@@ -1929,9 +1930,9 @@ function renderHomeHeadline(){
   $('homeHeadlineTitle').textContent=change?'Version '+version:'Nouveautés du Tracker';
   $('homeHeadlineText').textContent=note||'Détail des nouveautés non disponible.';
 }
-$('homeSummaryRefresh').addEventListener('click',()=>refreshHomeActivity(true));
-setInterval(()=>{renderHomeActivity();renderLiveStatus();},30000);
-setTimeout(()=>{if($('tab-infos').classList.contains('on'))refreshHomeActivity(false);},2000);
+$('homeSummaryRefresh').addEventListener('click',()=>{refreshHomeActivity(true);refreshHomeFlight(true);});
+setInterval(()=>{renderHomeActivity();renderLiveStatus();if($('tab-infos')?.classList.contains('on')){renderHomeFlight();refreshHomeFlight(false);}},30000);
+setTimeout(()=>{if($('tab-infos').classList.contains('on')){refreshHomeActivity(false);refreshHomeFlight(false);}},2000);
 
 
 function renderInfos() {
@@ -1970,14 +1971,52 @@ function renderInfos() {
   const stale='<div class="home-source-warning">Dernière information conservée · actualisation non confirmée.</div>';
   $('infoEvents').innerHTML=(fresh?'':stale)+ (events.map(({e,status,when,bonus,reward,points})=>'<div class="ev"><b>'+esc(e.title)+'</b>'+((status||when)?'<div class="home-event-date">'+esc([status,when].filter(Boolean).join(' · '))+'</div>':'')+'<div class="muted">'+esc(e.note||'')+'</div>'+((bonus||reward||points)?'<div class="home-event-reward">'+[bonus&&'Bonus : '+bonus,reward&&'Récompense : '+reward,points&&'Points : '+points].filter(Boolean).map(esc).join(' · ')+'</div>':'')+'</div>').join('')||'<p class="muted">'+(eventsEmpty?'Aucun événement annoncé.':'Événements non confirmés ou indisponibles.')+'</p>');
   $('infoAlerts').innerHTML=(fresh?'':stale)+(alertRows.map(a=>'<div class="ev"><b>'+esc(a.kind||'Information')+'</b><div class="muted">'+esc(a.text)+'</div></div>').join('')||'<p class="muted">'+(alertsEmpty?'Aucune alerte annoncée.':'Alertes indisponibles ou non confirmées.')+'</p>');
-  const c = S.career;
-  const m = c && Array.isArray(c.daily) && c.daily.length && Array.isArray(c.missions) ? c.missions.find((x) => x.id === c.daily[0]) : null;
-  $('dayFlight').innerHTML = '<div class="home-eyebrow">VOL DU JOUR · MAX</div>' + (m
-    ? '<div class="home-flight"><h2 class="home-route"><span>' + esc(m.from || '—') + '</span><span class="home-route-arrow" aria-hidden="true">→</span><span>' + esc(m.to || '—') + '</span></h2><div class="home-flight-name">' + esc(m.title || 'Mission proposée') + '</div></div><div class="home-flight-meta"><div><span>Appareil</span><b>' + esc(m.aircraft || 'Non renseigné') + '</b></div><div><span>Durée</span><b>' + esc(m.duration || 'Non renseignée') + '</b></div></div><div class="home-flight-actions"><span class="x2">Points doublés aujourd’hui</span><button type="button" class="btn red" data-mis="' + esc(m.id) + '">Voir la mission</button></div>'
-    : '<h2>À toi de jouer</h2><p class="muted">' + (c && Array.isArray(c.daily) && Array.isArray(c.missions) ? 'Aucune mission disponible pour ton grade.' : 'Mission du jour indisponible.') + '</p><button class="btn ghost" type="button" data-gotab="missions">Consulter les missions</button>');
+  renderHomeFlight();
 }
 
 
+
+// A separate, read-only view of the pilot's official assignment. We do not use
+// local missions/generator selections, invite a reservation or change planning.
+let homeFlightEpoch=0;
+function clearHomeFlight(){
+ homeFlightEpoch++;S.homeAssignmentSnapshot=null;S.homeAssignmentBusy=false;S.homeAssignmentAttempt=0;renderHomeFlight();
+}
+function renderHomeFlight(){
+ const box=$('dayFlight');if(!box)return;
+ const m=S.homeAssignmentBusy?{state:'loading'}:window.PilotService?.homeAssignment(S.homeAssignmentSnapshot,S.reports,Date.now())||{state:'unavailable'};
+ const action='<button type="button" class="btn red" data-gotab="planning">Ma journée</button>';
+ const refresh='<button type="button" class="btn ghost small" data-home-assignment-refresh'+(m.state==='loading'?' disabled':'')+'>Actualiser</button>';
+ const heading='<div class="home-eyebrow">PROCHAIN VOL · AUJOURD’HUI UTC</div>';
+ let html;
+ if(m.state==='confirmed'){
+   const f=m.flight,stamp=t=>{const iso=new Date(t).toISOString();return iso.slice(8,10)+'/'+iso.slice(5,7)+' · '+iso.slice(11,16)+'Z';};
+   const names=[f.fromName,f.toName].filter(Boolean).join(' – ');
+   html=heading+'<div class="home-flight"><h2 class="home-route"><span>'+esc(f.from)+'</span><span class="home-route-arrow" aria-hidden="true">→</span><span>'+esc(f.to)+'</span></h2><div class="home-flight-name">'+esc(f.number+(names?' · '+names:''))+'</div></div><div class="home-flight-meta"><div><span>Appareil affecté</span><b>'+esc(f.model||f.type)+' · '+esc(f.reg)+'</b></div><div><span>Départ / arrivée UTC</span><b>'+esc(stamp(f.depEst))+'<br>'+esc(stamp(f.arrEst))+'</b></div></div><p class="muted small">Affectation personnelle confirmée · réservation avion à vérifier dans Ma journée.</p><div class="home-flight-actions">'+refresh+action+'</div>';
+ }else{
+   const messages={loading:['Vérification des affectations…','Lecture personnelle du programme officiel.'],empty:['Aucun vol affecté','Aucune affectation personnelle à venir confirmée aujourd’hui (UTC).'],manual:['Aucun vol affecté','Mode manuel : consulte le planning équipage.'], 'not-generated':['Aucun vol affecté','Le programme officiel du jour n’est pas encore généré.'],review:['Affectation à vérifier','Une affectation nécessite une vérification dans Ma journée.'],unavailable:['Affectations non vérifiées','Lecture du programme officiel indisponible ou ancienne. Actualise pour confirmer.']};
+   const [title,note]=messages[m.state]||messages.unavailable;
+   html=heading+'<h2>'+esc(title)+'</h2><p class="muted">'+esc(note)+'</p><div class="home-flight-actions">'+refresh+action+'</div>';
+ }
+ if(box.dataset.renderedFlight!==html){box.innerHTML=html;box.dataset.renderedFlight=html;}
+}
+async function refreshHomeFlight(force=false){
+ if(!$('tab-infos')?.classList.contains('on'))return;
+ const now=Date.now();
+ if(!force&&(S.homeAssignmentBusy||now-(S.homeAssignmentAttempt||0)<120000))return;
+ const request=++homeFlightEpoch;
+ S.homeAssignmentBusy=true;S.homeAssignmentAttempt=now;S.homeAssignmentSnapshot=null;renderHomeFlight();
+ let snapshot=null;
+ try{
+   const data=await afv.homeAssignment();
+   if(request!==homeFlightEpoch)return;
+   const access=await afv.pilotAccess();
+   if(access?.status==='active'&&access.matricule===data?.access?.matricule)snapshot=data;
+ }catch(_){/* any failure is an unverified state, not an empty schedule */}
+ if(request!==homeFlightEpoch||!$('tab-infos')?.classList.contains('on'))return;
+ S.homeAssignmentBusy=false;S.homeAssignmentSnapshot=snapshot;renderHomeFlight();
+}
+document.addEventListener('click',e=>{if(e.target.closest('[data-home-assignment-refresh]'))refreshHomeFlight(true);});
 
 async function loadMetar() {
   const c = S.career;

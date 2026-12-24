@@ -5,6 +5,7 @@ const { pathToFileURL } = require('url');
 contextBridge.exposeInMainWorld('afv', {
   init: () => ipcRenderer.invoke('app:init'),
   pilotAccess: () => ipcRenderer.invoke('tracker-access:mine'),
+  homeAssignment: () => ipcRenderer.invoke('home:assignment'),
   pilotAccessManage: (code, active) => ipcRenderer.invoke('tracker-access:manage', code, active),
   setSettings: (s) => ipcRenderer.invoke('settings:set', s),
   setFleet: (f) => ipcRenderer.invoke('fleet:set', f),

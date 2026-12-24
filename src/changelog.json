@@ -3,7 +3,8 @@
     "version": "1.2.2-test.27",
     "date": "2026-12-24",
     "added": [
-      "Catalogue Direction : A319, A320, A321, A350-900, 737-800, 737 MAX 8 et 777-300ER."
+      "Catalogue Direction : A319, A320, A321, A350-900, 737-800, 737 MAX 8 et 777-300ER.",
+      "Accueil : prochain vol personnel confirmé et accès direct à Ma journée ; les missions restent dans Carrière."
     ],
     "fixed": [
       "Le tableau des vols affiche le vrai modèle enregistré."

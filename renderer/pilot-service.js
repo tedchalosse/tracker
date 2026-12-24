@@ -124,5 +124,26 @@ function build({now=Date.now(),access,ownConfirmed=false,flight,day,plan,manualP
  }
  return result;
 }
-return {build,confirmedProgram,bookingState,leg,exactProgram,modeOf,manualMode,ownAssignments,sameAssignment};
+// Home shows only a future personal dated assignment; neither a local selection
+// nor a SimBrief plan is evidence of an assignment. A delayed or past departure
+// remains in Ma journée, but is never described as the next confirmed flight.
+function homeAssignment(snapshot,reports,now=Date.now()){
+ const access=snapshot?.access,program=snapshot?.program;
+ const validIdentity=access?.status==='active'&&/^LAT\d{3,19}$/.test(access?.matricule||'');
+ if(!validIdentity||snapshot?.day!==new Date(now).toISOString().slice(0,10)||program?.error||!fresh(program?.source?.generatedAt,now,15*MIN))return {state:'unavailable'};
+ const mode=modeOf(program);
+ if(mode==='auto_not_generated'&&program?.source?.name==='programme de la compagnie')return {state:'not-generated'};
+ if(manualMode(mode))return {state:'manual'};
+ const m=build({now,access,program,reports});
+ if(!m.assignmentKnown)return {state:'unavailable'};
+ const upcoming=m.assignments.filter(f=>!f.reportAt&&f.depEst>=now);
+ const next=upcoming.find(f=>f.qualified===true);
+ // A planned row requiring review, an invalid programme match or a missing
+ // qualification is not proof of an empty personal schedule.
+ if(next)return {state:'confirmed',flight:next};
+ const pendingProof=array(program.assignment.rows).some(r=>r?.state==='planned'&&Date.parse(r.dep_at)>=now&&!m.assignments.some(f=>f.reportAt&&f.number===r.flight&&f.depEst===Date.parse(r.dep_at)&&f.reg===r.reg));
+ if(upcoming.length||pendingProof)return {state:'review'};
+ return {state:'empty'};
+}
+return {build,confirmedProgram,bookingState,leg,exactProgram,modeOf,manualMode,ownAssignments,sameAssignment,homeAssignment};
 });
