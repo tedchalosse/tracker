@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('afv', {
   achievementDiscordBackfill: () => ipcRenderer.invoke('ach:discord-backfill'),
   achievementDiscordRetry: () => ipcRenderer.invoke('ach:discord-retry'),
   logbookPdf: () => ipcRenderer.invoke('logbook:pdf'),
+  pilotServicePdf: (request) => ipcRenderer.invoke('pilot-service:pdf',request),
   getStats: () => ipcRenderer.invoke('stats:get'),
   operationsGet: () => ipcRenderer.invoke('operations:get'),
   operationsHistory: (reg, limit) => ipcRenderer.invoke('operations:history', reg, limit),

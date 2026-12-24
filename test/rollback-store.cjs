@@ -22,7 +22,7 @@ if(process.argv[2]==='prepare'){
  for(const [rel,b] of Object.entries(fixture)){const file=path.join(data,rel);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,b);}
  console.log('Prepared isolated dummy user files; did not run app or contact backend');
 }else{
- assert.equal(version,'1.2.2-test.21');
+ assert.equal(version,'1.2.2-test.22');
  for(const [rel,b] of Object.entries(fixture))assert.equal(hash(fs.readFileSync(path.join(data,rel))),hash(b),rel);
  const main=inside('src/main.js').toString('utf8');
  assert.equal(hash(Buffer.from(main)),hash(fs.readFileSync(path.join(__dirname,'../src/main.js'))));
@@ -34,5 +34,5 @@ if(process.argv[2]==='prepare'){
  assert.deepEqual(out,saved);
  for(const key of Object.keys(record)){if(key==='settings'){for(const k of Object.keys(record.settings))assert.deepEqual(saved.settings[k],record.settings[k]);}else assert.deepEqual(saved[key],record[key]);}
  for(const [rel,b] of Object.entries(fixture))if(rel!=='donnees.json')assert.equal(hash(fs.readFileSync(path.join(data,rel))),hash(b),rel);
- console.log('PASS real installed asar source/Test.15 load and save, known and extra fields retained, all report/planning/voice/other fixture bytes preserved');
+ console.log('PASS real installed asar source/Test.22 load and save, known and extra fields retained, all report/planning/voice/other fixture bytes preserved');
 }

@@ -2,7 +2,7 @@
 const {app,BrowserWindow,session}=require('electron'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 const out=path.join(__dirname,'../ui-validation/service');fs.mkdirSync(out,{recursive:true});
 app.on('window-all-closed',()=>{});const pause=ms=>new Promise(r=>setTimeout(r,ms)),timer=setTimeout(()=>app.exit(1),200000);
-async function shot(win,n){await pause(150);let img=await win.webContents.capturePage();assert.ok(img.toPNG().length>10000);fs.writeFileSync(path.join(out,n+'.png'),img.toPNG());}
+async function shot(win,n){await pause(180);await win.webContents.executeJavaScript('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');let img=await win.webContents.capturePage();assert.ok(img.toPNG().length>10000);fs.writeFileSync(path.join(out,n+'.png'),img.toPNG());}
 app.whenReady().then(async()=>{
  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}));
  let win=new BrowserWindow({show:false,useContentSize:true,width:1485,height:894,webPreferences:{preload:path.join(__dirname,'modern-ui-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:false,backgroundThrottling:false}});
@@ -15,8 +15,8 @@ app.whenReady().then(async()=>{
   const a=await win.webContents.executeJavaScript(`(async()=>{
    const q=s=>document.querySelector(s),id=x=>document.getElementById(x),wait=async(fn)=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,25));}throw Error('Feuille pilote non atteinte');};
    afv.fixtureServiceReset();S.gen.res=null;S.gen.dayRes=null;S.gen.flight=null;S.gen.sheetOwn=false;S.plan=null;S.serviceManual=null;S.serviceManualOwner=null;S.serviceMessage='';S.serviceReg='F-HLAT';S.plan2.myReg='F-HLAT';S.plan2.book.at=0;S.hg.homeReadAt=0;id('serviceLegacy').open=false;id('serviceDirection').open=false;
-   q('[data-tab="infos"]').click();q('[data-tab="planning"]').click();await wait(()=>!!q('[data-service-reserve="LAT9001-fixture"]')&&!S.serviceBusy);
-   if(id('serviceLegacy').open||!id('serviceDirection').hidden||afv.fixtureServiceStatus().calls.length)throw Error('Générateur ou Direction active sans choix');
+   q('[data-tab="infos"]').click();q('[data-tab="planning"]').click();await wait(()=>id('tab-planning').classList.contains('on')&&!!q('[data-service-reserve="LAT9001-fixture"]')&&!S.serviceBusy);
+   if(id('serviceLegacy').open||!id('serviceDirection').hidden||!q('[data-service-pdf]').disabled||afv.fixtureServiceStatus().calls.length)throw Error('Générateur ou Direction active sans choix');
    if(!q('#serviceAll')||q('#serviceAll').open||q('#serviceAll').textContent.indexOf('LAT9004')<0)throw Error('Vols compatibles masqués');
    if(q('[data-service-reserve="LAT9350-fixture"]'))throw Error('Mauvais modèle');
    id('pilotService').scrollIntoView({block:'start'});return {scroll:id('pilotService').scrollWidth<=id('pilotService').clientWidth+2};
@@ -28,6 +28,7 @@ app.whenReady().then(async()=>{
    afv.fixtureServiceMode('offline');await loadPlanning(true);if(id('pilotService').querySelector('[data-service-reserve]')||!id('pilotService').textContent.includes('non actualisé'))throw Error('Catalogue hors ligne transformé en programme');
    afv.fixtureServiceMode('ready');await loadPlanning(true);q('[data-service-import]').click();await wait(()=>!S.serviceBusy&&id('pilotService').textContent.includes('Dossier SimBrief'));
    if(S.plan||afv.fixtureServiceStatus().calls.includes('fleetTake'))throw Error('Import modifie le plan ou réserve');
+   if(q('[data-service-pdf]').disabled)throw Error('PDF inaccessible pour OFP');q('[data-service-pdf]').click();await wait(()=>!S.serviceBusy&&id('pilotService').textContent.includes('Enregistrement annulé'));if(JSON.stringify(afv.fixtureServiceStatus().calls.find(x=>x.pdf))!==JSON.stringify({pdf:{presentation:45}}))throw Error('Payload PDF contient données inutiles');
    id('pilotService').scrollIntoView({block:'start'});return {manual:id('pilotService').textContent.includes('CYUL')&&id('pilotService').textContent.includes('Présentation équipage')};
   })()`);assert.ok(b.manual);await shot(win,'service-'+w+'-simbrief');
   const c=await win.webContents.executeJavaScript(`(async()=>{

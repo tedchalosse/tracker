@@ -107,6 +107,20 @@ jobs:
           path: ui-validation/service/*.png
           if-no-files-found: error
           retention-days: 7
+      - name: Générer réellement les deux feuilles PDF A4 et valider le texte
+        shell: bash
+        timeout-minutes: 3
+        run: |
+          npx --no-install electron test/pilot-service-pdf-electron.cjs
+          python -m pip install pypdf==5.4.0
+          python test/pilot-service-pdf-check.py
+      - name: Garder les feuilles PDF de validation locale
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Feuille-PDF-Captures-Test22
+          path: ui-validation/service-pdf/*.pdf
+          if-no-files-found: error
+          retention-days: 7
       - name: Vérifier le tracé compact dans Electron
         timeout-minutes: 2
         run: npx --no-install electron test/taxi-overlay.cjs
@@ -133,6 +147,10 @@ jobs:
           for(const line of ['version: 1.2.2-test.22','path: '+file,'- url: '+file,'sha512: '+hash,'size: '+exe.length])
             assert.ok(manifest.includes(line),'Entrée manquante : '+line);
           NODE
+      - name: Vérifier mise à jour réelle Test.20 vers Test.22 et conservation des données
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./test/rollback-install.ps1
       - name: Garder l'installateur (pas de publication)
         uses: actions/upload-artifact@v4
         with:

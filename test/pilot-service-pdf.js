@@ -1,0 +1,22 @@
+'use strict';
+const assert=require('node:assert/strict'),pdf=require('../src/pilot-service-pdf');
+const now=Date.parse('2026-12-24T08:00:00Z'),MIN=60000,who='LAT999',plane={reg:'F-ATRI',type:'A359',location:'LFPG',active:true,condition:96,since_check:300,pending_maint:0,pending_hard:false};
+const first={key:'LAT9350-2026-12-24',number:'LAT9350',from:'LFPG',to:'CYUL',fromName:'Paris Charles de Gaulle',toName:'Montréal',type:'A359',reg:'F-ATRI',depEst:now+120*MIN,arrEst:now+560*MIN,scheduled:true,cat:'long'};
+const second={...first,key:'LAT9351-2026-12-24',number:'LAT9351',from:'CYUL',to:'LFPG',fromName:'Montréal',toName:'Paris Charles de Gaulle',depEst:now+680*MIN,arrEst:now+1120*MIN};
+const booked={reg:'F-ATRI',until:now+1200*MIN,mine:true,maint:false};
+const input={now,access:{status:'active',matricule:who},pilotName:'Pilote test local',ownConfirmed:true,flight:first,day:[first,second],hg:{fleet:[plane],homeReadAt:now,bookingsKnown:true,bookings:[booked]},book:{list:[booked],confirmedAt:now},program:{source:{name:'programme de la compagnie',generatedAt:now},flights:[first,second]},presentation:45};
+const manual={...input,ownConfirmed:false,flight:null,day:null,manualPlan:{flightNumber:'LAT9350',aircraft:'A359',registration:'F-ATRI',origin:{icao:'LFPG',name:'Paris'},destination:{icao:'CYUL',name:'Montréal'},schedOut:null,schedIn:null}};
+
+const d=pdf.build(input);assert.equal(d.rows.length,2);assert.equal(d.rows[0].booking,'confirmed');assert.equal(d.rows[1].turn,120);assert.equal(d.presentationAt,first.depEst-45*MIN);
+assert.equal(pdf.build({...input,access:{status:'denied'}}),null);
+assert.equal(pdf.build({...input,ownConfirmed:false}),null);
+const m=pdf.build(manual);assert.equal(m.kind,'manual');assert.equal(m.presentationAt,null);assert.match(pdf.html(m),/Non renseigné/);
+assert.match(pdf.html({...d,pilot:'<script>alert(1)</script>'}),/&lt;script&gt;alert\(1\)&lt;\/script&gt;/);assert.doesNotMatch(pdf.html({...d,pilot:'<script>alert(1)</script>'}),/<script>/);
+assert.equal(pdf.build({...input,day:[first,{...second,from:'RJTT'}]}).rotationLimited,true);
+const pr=pdf.pruneOFP({...manual.manualPlan,apikey:'SECRET',route:'SECRET',origin:{icao:'LFPG',lat:49,secret:'SECRET'}});assert.doesNotMatch(JSON.stringify(pr),/SECRET|latitude|"lat"/);
+assert.doesNotMatch(JSON.stringify(pdf.cacheHangar({ok:true,fleet:[{...plane,owner:'SECRET'}],bookings:[{...booked,pseudo:'SECRET'}],bookingsKnown:true},now)),/SECRET/);
+(async()=>{let writes=0;const Never=function(){throw Error('dialog cancel must not create window');};
+ const c=await pdf.save({document:d,dialog:{showSaveDialog:async()=>({canceled:true})},BrowserWindow:Never,stillAuthorized:()=>true,write:()=>writes++});assert.equal(c.canceled,true);assert.equal(writes,0);
+ let allowed=true;const denied=await pdf.save({document:d,dialog:{showSaveDialog:async()=>{allowed=false;return {filePath:'ignored.pdf'};}},BrowserWindow:Never,stillAuthorized:()=>allowed,write:()=>writes++});assert.equal(denied.ok,false);assert.equal(writes,0);
+ console.log('Feuille PDF : identité, rotation locale vérifiée, SimBrief sans réservation, dates absentes, échappement et annulation sans fichier.');
+})().catch(err=>{console.error(err);process.exitCode=1;});

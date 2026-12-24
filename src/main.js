@@ -779,9 +779,9 @@ app.whenReady().then(() => {
   handlePilot('chat:ban', (_e, uid) => chat.ban(String(uid || '')));
   handlePilot('chat:reports', () => chat.reports());
   // avions de la compagnie (réservation partagée entre pilotes)
-  handlePilot('fleet:bookings', () => { chatProfile(); return chat.aircraftList(); });
+  handlePilot('fleet:bookings', async () => { chatProfile(); const who=serviceWho(),r=await chat.aircraftList(); if(who&&who===serviceWho())serviceBook={who,data:servicePdf.cacheBookings(r,Date.now())}; return r; });
   handlePilot('fleet:take', (_e, reg, until) => { chatProfile(); return chat.aircraftTake(String(reg || ''), +until || 0); });
-  handlePilot('hangar:get', async () => { chatProfile(); const r=await chat.hangarGet(); return {...r,localCompletion:hangarCompletion.view(store,pilotAccess.state.matricule)}; });
+  handlePilot('hangar:get', async () => { chatProfile(); const who=serviceWho(),r=await chat.hangarGet(); if(who&&who===serviceWho())serviceHangar={who,data:servicePdf.cacheHangar(r,Date.now())}; return {...r,localCompletion:hangarCompletion.view(store,pilotAccess.state.matricule)}; });
   handlePilot('hangar:admin', async (_e, a, reg, v, t) => { chatProfile(); const r=await chat.hangarAdmin(String(a || ''), String(reg || ''), v, t); if(r?.ok)regenShown(true); return r; });
   handlePilot('fleet:release', (_e, reg, maint) => { chatProfile(); return chat.aircraftRelease(String(reg || ''), +maint || 0); });
   Promise.all([careerData.refresh('missions.json'), careerData.refresh('infos.json')])
@@ -972,19 +972,23 @@ app.whenReady().then(() => {
   const lat = require('./lat');
   const myDay = new lat.MyDay(path.join(dataDir(), 'planning'));
   let prog = { at: 0, list: lat.BUNDLED.flights, source: 'intégré', admin: false };
+  let serviceProgramme={at:0,list:[],error:'Programme serveur non consulté',who:''};
   async function program(force) {
-    if (!force && Date.now() - prog.at < 10 * 60 * 1000) return prog;
+    if (!force && Date.now() - prog.at < 10 * 60 * 1000 && serviceProgramme.who===pilotAccess.state.matricule) return prog;
     chatProfile();
+    const who=pilotAccess.state.matricule;
     const r = await chat.flightsProgram();
+    if(pilotAccess.allowed&&who===pilotAccess.state.matricule){serviceProgramme=r.ok&&Array.isArray(r.list)?{at:Date.now(),list:lat.fromRows(r.list),error:'',who}:{at:0,list:[],error:'Programme serveur indisponible',who};}
     if (r.ok && r.list.length) { prog = { at: Date.now(), list: lat.fromRows(r.list), rows: r.list, source: 'serveur', admin: r.admin }; companyProgram = prog.list; }
     else prog = Object.assign({}, prog, { at: Date.now() - 8 * 60 * 1000, error: r.ok ? '' : r.error }); // nouvel essai dans 2 min
     return prog;
   }
+  function serviceProgramView(now){const ok=pilotAccess.allowed&&serviceProgramme.who===pilotAccess.state.matricule&&!serviceProgramme.error&&serviceProgramme.at>0;return {source:{name:ok?'programme de la compagnie':'programme non confirmé',generatedAt:ok?serviceProgramme.at:0},flights:ok?lat.dayFlights(serviceProgramme.list,now):[],error:ok?'':serviceProgramme.error||'Programme serveur non confirmé'};}
   async function companyDay(force) {
     const p = await program(force);
     const now = Date.now();
     return { day: lat.dayKey(now), flights: lat.dayFlights(p.list, now), mine: myDay.get(now), airports: lat.BUNDLED.airports,
-      source: { name: p.source === 'serveur' ? 'programme de la compagnie' : 'programme intégré au tracker', generatedAt: p.at || now }, admin: !!p.admin, error: p.error || '' };
+      source: { name: p.source === 'serveur' ? 'programme de la compagnie' : 'programme intégré au tracker', generatedAt: p.at || now }, admin: !!p.admin, error: p.error || '', service: serviceProgramView(now) };
   }
   // Tableau opérations : aucune action de réservation, de rapport ou de maintenance.
   const operations=require('./operations');
@@ -1195,6 +1199,16 @@ app.whenReady().then(() => {
     if (store.genFlight) scenesApply([store.genFlight.from, store.genFlight.to]); else scenesRelease();
     discordDayPush();
     return store.genFlight;
+  });
+
+  let servicePdfBusy=false;
+  handlePilot('pilot-service:pdf', async (_e,request) => {
+    if(servicePdfBusy)return {ok:false,error:'Une feuille est déjà en cours de génération.'};
+    const who=serviceWho();if(!who)return {ok:false,error:'Identité pilote non confirmée.'};
+    const owner=store.genPilotMatricule===who,now=Date.now(); const still=()=>serviceWho()===who;
+    const input={now,access:{status:'active',matricule:who},pilotName:store.settings.pilot,ownConfirmed:owner,flight:store.genFlight,day:store.genDay,manualPlan:serviceManual?.who===who&&serviceManual.id===store.settings.simbrief?serviceManual.plan:null,program:serviceProgramView(now),hg:serviceHangar?.who===who?serviceHangar.data:null,book:serviceBook?.who===who?serviceBook.data:null,presentation:request?.presentation};
+    const document=servicePdf.build(input);if(!document)return {ok:false,error:'Sélectionne un vol ou consulte d’abord ton dossier SimBrief.'};
+    servicePdfBusy=true;try{return await servicePdf.save({document,dialog,BrowserWindow,stillAuthorized:still,ownerWindow:win});}catch(_){return {ok:false,error:'Impossible de générer la feuille PDF.'};}finally{servicePdfBusy=false;}
   });
 
   // carnet de vol imprimable (PDF)
@@ -1527,7 +1541,10 @@ app.whenReady().then(() => {
   });
   handlePilot('settings:set', (_e, s) => { const df = store.settings.discordFlights; if(s.voiceEngine!==undefined&&!['auto','piper','supertonic'].includes(s.voiceEngine)) delete s.voiceEngine; if(s.localVoice!==undefined&&!['M1','F1'].includes(s.localVoice)) delete s.localVoice; if((s.voiceEngine!==undefined&&s.voiceEngine!==store.settings.voiceEngine)||(s.localVoice!==undefined&&s.localVoice!==store.settings.localVoice)||s.maxVoice===false){localVoice.stop();voiceProc.stop();} store.settings = Object.assign({}, store.settings, s); saveStore(); if (store.settings.discordFlights !== df) onDayChanged(); discordApply(); trayRefresh(); chatUpdate(); try { batcApply(); } catch (e) { /* pas encore prêt */ } return store.settings; });
   handlePilot('fleet:set', (_e, fleet) => { store.fleet = Array.isArray(fleet) ? fleet : []; saveStore(); return store.fleet; });
-  handlePilot('simbrief:load', async () => fetchOfp(store.settings.simbrief));
+  const servicePdf=require('./pilot-service-pdf');
+  let serviceManual=null,serviceHangar=null,serviceBook=null;
+  const serviceWho=()=>pilotAccess.allowed?pilotAccess.state.matricule:'';
+  handlePilot('simbrief:load', async () => {const who=serviceWho(),id=store.settings.simbrief;const p=await fetchOfp(id);if(who&&who===serviceWho()&&id===store.settings.simbrief){serviceManual={who,id,plan:servicePdf.pruneOFP(p)};}return p;});
   // vol de démonstration : réservé à la direction (admin du tracker), vérifié auprès du serveur
   const adminNow = async () => { try { chatProfile(); await chat.session(); return !!(chat.me && chat.me.admin); } catch (e) { return false; } };
   handlePilot('app:isAdmin', () => adminNow());

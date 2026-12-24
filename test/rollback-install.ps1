@@ -2,7 +2,7 @@ $ErrorActionPreference = 'Stop'
 # Disposed Windows Actions VM. Do not launch either real tracker against any service.
 $old = Join-Path $env:RUNNER_TEMP 'tracker-test20-validated.exe'
 $install = Join-Path $env:RUNNER_TEMP 'lat-rollback-install'
-$new = (Resolve-Path 'dist/LesAilesTricolores-Tracker-Setup-1.2.2-test.21.exe').Path
+$new = (Resolve-Path 'dist/LesAilesTricolores-Tracker-Setup-1.2.2-test.22.exe').Path
 $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\fr.airfrancevirtuel.tracker'
 $ownership = 'HKCU:\Software\Air France Virtuel\Tracker'
 $data = Join-Path $env:APPDATA 'Air France Virtuel Tracker'
@@ -21,7 +21,7 @@ $env:AFV_INSTALL_TEST_PATH = $install
 $env:AFV_USERDATA_TEST_PATH = $data
 node test/rollback-store.cjs prepare
 if ($LASTEXITCODE -ne 0) { throw 'Fixture preparation failed' }
-InstallVersion $new @('/S') '1.2.2-test.21'
+InstallVersion $new @('/S') '1.2.2-test.22'
 node test/rollback-store.cjs verify
 if ($LASTEXITCODE -ne 0) { throw 'Upgrade verification failed' }
-Write-Host 'PASS: SHA256-verified published Test.20 -> silent Test.21 same install/registry, data intact, restored source load/save works.'
+Write-Host 'PASS: SHA256-verified published Test.20 -> silent Test.22 same install/registry, data intact, restored source load/save works.'

@@ -2384,7 +2384,7 @@ function planningAircraftState(h,b,hg,book,now) {
 // ---------------- feuille de service personnelle (lecture seule jusqu'au clic Réserver) ----------------
 function serviceModel() {
   return window.PilotService?.build({now:Date.now(),access:S.serviceAccess,ownConfirmed:S.gen?.sheetOwn===true,flight:S.gen?.flight,day:S.gen?.day,plan:S.gen?.sheetOwn===true?S.plan:null,manualPlan:S.serviceManualOwner===S.serviceAccess?.matricule?S.serviceManual:null,
-    program:S.plan2?.data,hg:S.hg,book:S.plan2?.book,selectedReg:S.serviceReg||S.plan2?.myReg,reports:S.reports,pilotName:S.store?.settings?.pilot,presentation:S.servicePresentation??45});
+    program:S.plan2?.data?.service||null,hg:S.hg,book:S.plan2?.book,selectedReg:S.serviceReg||S.plan2?.myReg,reports:S.reports,pilotName:S.store?.settings?.pilot,presentation:S.servicePresentation??45});
 }
 const serviceTime=t=>{if(!Number.isFinite(t)||t<=0||!Number.isFinite(new Date(t).getTime()))return 'Non renseigné';const iso=new Date(t).toISOString();return iso.slice(8,10)+'/'+iso.slice(5,7)+' · '+iso.slice(11,16)+'Z';};
 const serviceMins=n=>Number.isFinite(n)&&n>=0?Math.floor(Math.round(n)/60)+' h '+String(Math.round(n)%60).padStart(2,'0'):'Non renseignée';
@@ -2402,7 +2402,7 @@ function renderPilotService(){
     html+='<div class="service-next"><div><span>Escale prévue</span><b>'+e(serviceMins(m.turnMinutes))+'</b><small>'+(m.turnMinutes!=null?'Estimation entre les deux vols':'Aucun temps d’escale confirmé')+'</small></div><div><span>Prochain vol de ma rotation</span><b>'+e(m.next?(m.next.number?m.next.number+' · ':'')+m.next.from+' → '+m.next.to:'Non renseigné')+'</b><small>'+e(m.next?m.next.source+' · '+serviceTime(m.next.depEst):'Aucune étape suivante enregistrée')+'</small></div></div>';
     if(c.reportAt)html+='<p class="muted small">Rapport personnel enregistré le '+e(serviceTime(c.reportAt))+' · pas une heure d’arrivée vérifiée.</p>';
     if(c.generatedAt)html+='<p class="muted small">Dossier SimBrief généré le '+e(serviceTime(c.generatedAt))+' · fiche de consultation seulement.</p>';
-    html+='<div class="service-actions row wrap">'+(local&&S.gen.flight&&!S.gen.flight.doneAt?'<a class="btn red" data-daysb href="'+e(planSimbrief(S.gen.flight))+'" target="_blank" rel="noopener">Préparer dans SimBrief</a><button type="button" class="btn ghost" data-dayload>Charger le plan</button>':'<button type="button" class="btn ghost" data-service-import>Importer / actualiser SimBrief</button>')+(planOk?'<span class="muted small">Route du plan concordante</span>':'')+'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button></div>';
+    html+='<div class="service-actions row wrap">'+(local&&S.gen.flight&&!S.gen.flight.doneAt?'<a class="btn red" data-daysb href="'+e(planSimbrief(S.gen.flight))+'" target="_blank" rel="noopener">Préparer dans SimBrief</a><button type="button" class="btn ghost" data-dayload>Charger le plan</button>':'<button type="button" class="btn ghost" data-service-import>Importer / actualiser SimBrief</button>')+(planOk?'<span class="muted small">Route du plan concordante</span>':'')+'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button><button type="button" class="btn ghost" data-service-pdf'+(S.serviceBusy?' disabled':'')+'>Générer ma feuille PDF</button></div>';
   }else if(m.localUnavailable){
     html+='<div class="service-empty"><h3>Sélection locale à vérifier</h3><p class="muted small">Aucun vol personnel confirmé. La feuille ne reprend pas une sélection d’un autre compte.</p><button class="btn ghost" data-service-import>Consulter mon dossier SimBrief</button></div>';
   }else{
@@ -2422,6 +2422,7 @@ function renderPilotService(){
     }
     html+='</div>';
   }
+  if(!m.current)html+='<p class="muted small"><button type="button" class="btn ghost small" data-service-pdf disabled>Générer ma feuille PDF</button> Sélectionne un vol ou consulte d’abord SimBrief.</p>';
   if(S.serviceMessage)html+='<p class="service-message" role="status">'+e(S.serviceMessage)+'</p>';
   box.innerHTML=html;
 }
@@ -2432,6 +2433,7 @@ $('pilotService')?.addEventListener('change',ev=>{
   if(ev.target.id==='servicePresentation'){S.servicePresentation=Number(ev.target.value);renderPilotService();}
 });
 $('pilotService')?.addEventListener('click',async ev=>{
+  if(ev.target.closest('[data-service-pdf]')){if(S.serviceBusy||!serviceModel()?.current)return;S.serviceBusy=true;renderPilotService();try{const r=await afv.pilotServicePdf({presentation:S.servicePresentation??45});S.serviceMessage=r?.ok?'Feuille PDF enregistrée.':r?.canceled?'Enregistrement annulé.':r?.error||'PDF non généré.';}catch(_){S.serviceMessage='PDF non généré.';}finally{S.serviceBusy=false;renderPilotService();}return;}
   if(ev.target.closest('[data-service-refresh]')){if(!S.serviceBusy)await loadPlanning(true);return;}
   if(ev.target.closest('[data-service-legacy]')){$('serviceLegacy').open=true;return;}
   if(ev.target.closest('[data-service-import]')){

@@ -87,5 +87,5 @@ function build({now=Date.now(),access,ownConfirmed=false,flight,day,plan,manualP
  }
  return result;
 }
-return {build,confirmedProgram,bookingState};
+return {build,confirmedProgram,bookingState,leg,exactProgram};
 });
