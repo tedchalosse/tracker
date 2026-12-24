@@ -1,0 +1,38 @@
+name: Valider livrée Envol F-HLAW 1.0.8
+on:
+  push:
+    branches: ['livree-envol-fhlaw-1.0.8']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier fichiers exacts et accès public
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir raw
+          for p in lat-b38m-envol-fhlaw-1.0.8.zip.* lat-b38m-envol-fhlaw-1.0.8.webp; do
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/tedchalosse/tracker/$GITHUB_SHA/$p" -o "raw/$p"
+            cmp "$p" "raw/$p"
+          done
+          cat raw/lat-b38m-envol-fhlaw-1.0.8.zip.* > raw/livery.zip
+          echo 'c4cab3c31956994cafd653dd670741171c53bd78203e9853987ebfff341d0606  raw/livery.zip' | sha256sum -c
+          python - <<'PY'
+          import zipfile,json,pathlib
+          p=pathlib.Path('raw/livery.zip')
+          assert p.stat().st_size==47573817
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None
+              pref='lat-ifly-737max8-envol-fhlaw/'
+              manifest=json.loads(z.read(pref+'manifest.json'))
+              assert manifest['package_version']=='1.0.8' and 'F-HLAW' in manifest['title'] and manifest['content_type']=='LIVERY'
+              layout=json.loads(z.read(pref+'layout.json'))
+              assert len(layout['content'])==25 and all(z.getinfo(pref+x['path']).file_size==x['size'] for x in layout['content'])
+              cfg=next(n for n in z.namelist() if n.endswith('/aircraft.cfg'))
+              assert 'atc_id="F-HLAW"' in z.read(cfg).decode()
+          assert pathlib.Path('raw/lat-b38m-envol-fhlaw-1.0.8.webp').read_bytes()[:4]==b'RIFF'
+          print('PASS archive exacte F-HLAW 1.0.8, 32 parties, 25 entrées layout et illustration')
+          PY
