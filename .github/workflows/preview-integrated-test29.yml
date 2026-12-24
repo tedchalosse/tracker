@@ -124,6 +124,10 @@ jobs:
           for(const line of ['version: 1.2.2-test.29','path: '+file,'- url: '+file,'sha512: '+hash,'size: '+exe.length])
             assert.ok(manifest.includes(line),'Entrée manquante : '+line);
           NODE
+      - name: Vérifier mise à jour réelle Test.27 vers Test.29 et conservation des données
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./test/rollback-install-test29.ps1
       - name: Garder l'installateur (pas de publication)
         uses: actions/upload-artifact@v4
         with:
