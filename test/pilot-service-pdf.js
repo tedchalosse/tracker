@@ -10,6 +10,10 @@ const assignedRows=[first,second].map(x=>({...x,plannedReg:x.reg,official:true,r
 const assignmentInput={...input,ownConfirmed:false,flight:null,day:null,hg:{...input.hg,bookings:[]},book:{list:[],confirmedAt:now},program:{source:{name:'programme de la compagnie',generatedAt:now,autoMode:'auto_official',autoEnabled:true,autoAssign:true},flights:assignedRows,assignment:{status:'confirmed',readAt:now,rows:assignedRows.map(x=>({flight:x.number,date:new Date(x.depEst).toISOString().slice(0,10),departure:x.from,arrival:x.to,dep_at:new Date(x.depEst).toISOString(),arr_at:new Date(x.arrEst).toISOString(),reg:x.reg,type:x.type,state:'planned',review:false})),qualifications:[{type:'A359',active:true}],availability:[]}}};
 
 const assigned=pdf.build(assignmentInput);assert.ok(assigned?.assigned);assert.equal(assigned.rows.length,2);assert.equal(assigned.rows[0].booking,'unknown');assert.match(pdf.html(assigned),/Affectation pilote planifiée/);assert.doesNotMatch(pdf.html(assigned),/Réservation avion confirmée/);
+assert.doesNotMatch(pdf.html(assigned),/Une affectation ne réserve pas automatiquement|Les heures planifiées ou estimées ne constituent pas/);
+assert.match(pdf.html(assigned),/Document de simulation/);
+assert.match(pdf.html({...assigned,conflict:true}),/Résoudre le conflit avant la préparation/);
+assert.match(pdf.html({...assigned,rotationLimited:true}),/Rotation complète non vérifiable/);
 assert.equal(pdf.build({...assignmentInput,program:{...assignmentInput.program,assignment:{...assignmentInput.program.assignment,readAt:now-16*MIN}}}),null);
 const d=pdf.build(input);assert.equal(d.rows.length,2);assert.equal(d.rows[0].booking,'confirmed');assert.equal(d.rows[1].turn,120);assert.equal(d.presentationAt,first.depEst-45*MIN);
 assert.equal(pdf.build({...input,access:{status:'denied'}}),null);

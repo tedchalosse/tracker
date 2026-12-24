@@ -1,5 +1,14 @@
 [
   {
+    "version": "1.2.2-test.33",
+    "date": "2026-12-24",
+    "added": [],
+    "fixed": [
+      "Feuille de service pilote : présentation épurée, suppression des deux encadrés explicatifs généraux. Informations de réservation, affectation, horaires, portes et provenance toujours dans le tableau ; les alertes concrètes de conflit, une rotation incomplète et le pied de page simulation restent présents."
+    ],
+    "removed": []
+  },
+  {
     "version": "1.2.2-test.32",
     "date": "2026-12-24",
     "added": [

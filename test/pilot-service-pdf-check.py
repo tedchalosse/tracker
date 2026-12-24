@@ -7,6 +7,8 @@ for f in (d/'LAT-Feuille-rotation-fixture.pdf',d/'LAT-Feuille-SimBrief-fixture.p
     t=' '.join((p.extract_text() or '').split())
     for expect in ['Feuille de service pilote','non destiné à l’exploitation aérienne réelle','Porte départ : À confirmer','Porte arrivée : À confirmer','LAT999','LFPG','CYUL','F-ATRI','A359','Non renseigné','aucune transmission']:
         assert expect in t,(expect,t)
+    assert 'Une affectation ne réserve pas automatiquement' not in t, t
+    assert 'Les heures planifiées ou estimées ne constituent pas' not in t, t
     if 'rotation' in f.name:
         for expect in ['LAT9350','LAT9351','Réservation avion confirmée','Programme serveur','2 h 00','2026-12-24 10:00Z']:
             assert expect in t,(expect,t)
