@@ -2329,7 +2329,7 @@ S.gen = { cat: null, from: null, seed: 0, res: null, flight: null, msg: '', busy
 const GEN_CAT = { court: ['Court-courrier', 'moins de 1 500 km'], moyen: ['Moyen-courrier', '1 500 à 4 000 km'], long: ['Long-courrier', 'plus de 4 000 km'] };
 const GEN_CATS = { A319: ['court', 'moyen'], A320: ['court', 'moyen'], A321: ['court', 'moyen'], B738: ['court', 'moyen'], B38M: ['court', 'moyen'], B77W: ['moyen', 'long'], A359: ['long', 'moyen'] };
 async function loadPlanning(refresh,openDirection=false) {
-  S.serviceAccess=null;S.gen.sheetOwn=false;renderPilotService();
+  S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;renderPilotService();
   try { S.serviceAccess=await afv.pilotAccess(); } catch (_) { /* accès non confirmé */ }
   const serviceWho=S.serviceAccess?.status==='active'?S.serviceAccess.matricule:null;
   try { const g=await afv.genGet(); S.gen.flight=g.flight;S.gen.day=g.day;S.gen.sheetOwn=g.ownConfirmed===true;S.gen.known=true;S.gen.airports=g.airports;S.gen.hub=g.hub;S.gen.hubName=g.hubName; } catch (_) { S.gen.sheetOwn=false; }

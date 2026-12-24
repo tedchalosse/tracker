@@ -34,7 +34,7 @@ app.whenReady().then(async()=>{
    afv.fixtureServiceReset();afv.fixtureAutoOfficial();S.gen.flight=null;S.hg.homeReadAt=0;S.plan2.book.at=0;
    afv.fixtureServiceForeign();await loadPlanning(true);if(!serviceModel()?.localConflict||serviceModel()?.current?.number!=='LAT8201'||id('pilotService').textContent.includes('LAT9999'))throw Error('Conflit local non signalé');
    afv.fixtureServiceReset();afv.fixtureAutoOfficial();afv.fixtureAutoMode('offline');S.gen.flight=null;S.hg.homeReadAt=0;await loadPlanning(true);if(serviceModel()?.current||serviceModel()?.available.length||q('[data-service-reserve]')||id('serviceLegacy').open)throw Error('Source inconnue remplacée par catalogue');
-   afv.fixtureAutoMode('ready');afv.fixtureAutoNextDay();await loadPlanning(true);if(serviceModel()?.current||serviceModel()?.available.length||afv.fixtureAutoStatus().generated)throw Error('Pilote génère ou invente un vol absent');
+   afv.fixtureAutoMode('ready');afv.fixtureAutoNextDay();await loadPlanning(true);if(serviceModel()?.current||serviceModel()?.available.length||afv.fixtureAutoStatus().generated||id('pilotService').textContent.includes('Consulte la réservation et le dossier'))throw Error('Pilote génère, invente un vol absent ou affiche un ancien résultat');
    id('pilotService').scrollIntoView({block:'start'});return {unknown:true};
   })()`);assert.ok(b.unknown);await shot(win,'service-auto-'+w+'-vide');
   const c=await win.webContents.executeJavaScript(`(async()=>{
