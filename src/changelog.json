@@ -1,5 +1,18 @@
 [
   {
+    "version": "1.2.2-test.30",
+    "date": "2026-12-24",
+    "added": [
+      "Nouvelle identité LAT : accueil illustré par les livrées de la compagnie, accès principal Service, Planning, Dispatch, suivi ACARS et Compagnie.",
+      "Calendrier de service : créneaux réellement enregistrés affichés sur les jours, sans sélection automatique.",
+      "Feuille pilote intégrée dans un espace de préparation sur grand écran ; enregistrement PDF toujours facultatif."
+    ],
+    "fixed": [
+      "Navigation plus directe ; données, droits Direction, réservations, SimBrief, LAT Dispatch, suivi et autres rubriques inchangés."
+    ],
+    "removed": []
+  },
+  {
     "version": "1.2.2-test.29",
     "date": "2026-12-24",
     "added": [

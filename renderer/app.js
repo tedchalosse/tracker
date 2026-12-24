@@ -33,6 +33,7 @@ function showTab(name) {
   if (name === 'carriere' || name === 'missions' || name === 'infos') refreshCareer();
   if (name === 'infos' && !S.metarAt) loadMetar();
   trackerViewport.schedule();
+  if(typeof CustomEvent==='function')window.dispatchEvent?.(new CustomEvent('lat:identity-tab',{detail:{name}}));
   return planningTask;
 }
 
@@ -1982,7 +1983,9 @@ function renderHomeFlight(){
  if(m.state==='confirmed'){
    const f=m.flight,stamp=t=>{const iso=new Date(t).toISOString();return iso.slice(8,10)+'/'+iso.slice(5,7)+' · '+iso.slice(11,16)+'Z';};
    const names=[f.fromName,f.toName].filter(Boolean).join(' – ');
-   html=heading+'<div class="home-flight"><h2 class="home-route"><span>'+esc(f.from)+'</span><span class="home-route-arrow" aria-hidden="true">→</span><span>'+esc(f.to)+'</span></h2><div class="home-flight-name">'+esc(f.number+(names?' · '+names:''))+'</div></div><div class="home-flight-meta"><div><span>Appareil affecté</span><b>'+esc(f.model||f.type)+' · '+esc(f.reg)+'</b></div><div><span>Départ / arrivée UTC</span><b>'+esc(stamp(f.depEst))+'<br>'+esc(stamp(f.arrEst))+'</b></div></div><p class="muted small">Affectation personnelle confirmée · réservation avion à vérifier dans Ma journée.</p><div class="home-flight-actions">'+refresh+action+'</div>';
+   const picture=f.reg==='F-ATRI'&&f.type==='A359'?['identity-prestige-a350.webp','A350 Prestige']:f.reg==='F-HLAT'&&f.type==='A320'?['identity-envol-a320.webp','A320 Envol']:f.reg==='F-HLAU'&&f.type==='B77W'?['identity-envol-777.webp','Boeing 777 Envol']:null;
+   const image=picture?'<div class="identity-flight-art"><img src="assets/'+picture[0]+'" alt="Illustration de la flotte LAT"><span>'+esc(f.reg)+' · '+esc(picture[1])+'</span></div>':'';
+   html=image+'<div class="identity-flight-route">'+heading+'<div class="home-flight"><h2 class="home-route"><span>'+esc(f.from)+'</span><span class="home-route-arrow" aria-hidden="true">→</span><span>'+esc(f.to)+'</span></h2><div class="home-flight-name">'+esc(f.number+(names?' · '+names:''))+'</div></div><div class="home-flight-meta"><div><span>Appareil affecté</span><b>'+esc(f.model||f.type)+' · '+esc(f.reg)+'</b></div><div><span>Départ / arrivée UTC</span><b>'+esc(stamp(f.depEst))+' → '+esc(stamp(f.arrEst))+'</b></div></div></div><div class="identity-flight-action"><p class="muted small">Affectation personnelle confirmée · réservation avion à vérifier dans Ma journée.</p><div class="home-flight-actions">'+refresh+action+'</div></div>';
  }else{
    const messages={loading:['Vérification des affectations…','Lecture personnelle du programme officiel.'],empty:['Aucun vol affecté','Aucune affectation personnelle à venir confirmée aujourd’hui (UTC).'],manual:['Aucun vol affecté','Mode manuel : consulte le planning équipage.'], 'not-generated':['Aucun vol affecté','Le programme officiel du jour n’est pas encore généré.'],review:['Affectation à vérifier','Une affectation nécessite une vérification dans Ma journée.'],unavailable:['Affectations non vérifiées','Lecture du programme officiel indisponible ou ancienne. Actualise pour confirmer.']};
    const [title,note]=messages[m.state]||messages.unavailable;
@@ -2518,7 +2521,11 @@ async function showServicePreview(result,expectedWho){
   });actions.append(save);}
   actions.append(close);bar.append(heading,status,actions);dialog.append(bar);
   const frame=document.createElement('iframe');frame.title='Feuille de service pilote';frame.setAttribute('sandbox','');frame.referrerPolicy='no-referrer';frame.srcdoc=result.previewHtml;
-  dialog.append(frame);dialog.addEventListener('close',()=>{if(result.previewId)void afv.pilotServiceSave({previewId:result.previewId,discard:true}).catch(()=>{});dialog.remove();},{once:true});
+  const sheetLayout=document.createElement('div');sheetLayout.className='identity-sheet-layout';
+  const briefing=document.createElement('aside');briefing.className='identity-sheet-briefing';
+  const dispatchStatus=result.dispatchOpened?'SimBrief ouvert et prérempli : clique sur Generate Flight.':result.dispatchError?'Ouverture SimBrief impossible. Les options de secours restent dans Ma journée.':'Feuille prévisionnelle : aucun nouveau départ n’est préparé.';
+  briefing.innerHTML='<img src="assets/identity-prestige-a350.webp" alt="Illustration de la flotte LAT"><div class="identity-sheet-copy"><div class="identity-kicker">DISPATCH ÉQUIPAGE</div><h2>Dossier opérationnel.</h2><ol><li><b>Feuille pilote intégrée</b><span>Consultation dans le Tracker.</span></li><li><b>SimBrief</b><span>'+esc(dispatchStatus)+'</span></li><li><b>Import du plan</b><span>Le Tracker vérifie le dossier correspondant au vol.</span></li><li><b>LAT Dispatch</b><span>Option de secours si SimBrief reste indisponible.</span></li></ol><p>Le PDF n’est enregistré sur ton PC que si tu le souhaites.</p></div>';
+  sheetLayout.append(frame,briefing);dialog.append(sheetLayout);dialog.addEventListener('close',()=>{if(result.previewId)void afv.pilotServiceSave({previewId:result.previewId,discard:true}).catch(()=>{});dialog.remove();},{once:true});
   document.body.append(dialog);try{dialog.showModal();return true;}catch(_){dialog.remove();return false;}
 }
 window.addEventListener?.('lat:service-pdf-preview',ev=>{void showServicePreview(ev.detail,S.serviceAccess?.matricule);});

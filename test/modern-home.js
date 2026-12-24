@@ -25,7 +25,10 @@ assert.match(css,/\.home-daily\{display:grid;grid-template-columns:minmax\(0,1fr
 assert.match(html,/id="tab-maj"/);
 assert.match(html,/id="changelog"/);
 assert.match(html,/id="btnCheckUpd"/);
-assert.ok(html.indexOf('class="home-shortcuts"')<html.indexOf('id="liveCard"')&&html.indexOf('id="liveCard"')<html.indexOf('id="dayFlight"')&&html.indexOf('id="dayFlight"')<html.indexOf('id="infoTitle"'));
+assert.ok(html.indexOf('id="dayFlight"')<html.indexOf('class="home-shortcuts"')&&html.indexOf('class="home-shortcuts"')<html.indexOf('id="liveCard"')&&html.indexOf('id="liveCard"')<html.indexOf('id="infoTitle"'));
+assert.match(html,/identity-envol-777\.webp/);
+assert.match(html,/identity\.css/);
+assert.match(html,/identity-shell\.js/);
 assert.match(css,/\.home-bottom-grid\{display:grid;grid-template-columns:minmax\(0,1fr\)/);
 assert.match(html,/data-gotab="hgc"/);
 assert.match(html,/id="liveMapToggle" aria-expanded="false"/);

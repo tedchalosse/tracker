@@ -1,0 +1,200 @@
+/* LAT Test.30: opt-in markup scope, entirely presentation. Legacy controls,
+   printed PDFs, modal data, map layers and IPC stay independent. */
+.lat-identity{--lat-night:#07162c;--lat-surface:#102747;--lat-line:#3c5a7b;--lat-fg:#f5f8ff;--lat-muted:#b8cbe5;--lat-blue:#a9d0ff;--lat-red:#e92849;display:flex;flex-direction:column;background:#07162c}
+.lat-identity .app{flex:1;min-height:0;height:auto;position:relative}
+.lat-identity .app .content{background:linear-gradient(180deg,#0d203c,#07162c)}
+.lat-topbar{position:relative;z-index:25;display:flex;align-items:center;gap:clamp(8px,1.3vw,20px);padding:8px clamp(12px,2vw,28px);min-height:60px;background:#09162b;color:var(--lat-fg);border-bottom:1px solid #304865;flex:none}
+.lat-identity-brand{border:0;background:none;color:inherit;padding:0;display:flex;align-items:center;gap:9px;text-align:left;cursor:pointer;flex:none}
+.lat-identity-brand img{width:42px;height:42px;object-fit:contain}
+.lat-identity-brand span{display:grid;gap:4px}
+.lat-identity-brand b{font-size:clamp(12px,1.12vw,16px);letter-spacing:.07em;white-space:nowrap}
+.lat-identity-brand small{color:#a9c6ee;font-size:9px;letter-spacing:.16em;font-weight:700}
+.lat-primary-nav{display:flex;align-items:center;justify-content:center;flex:1;gap:clamp(2px,1vw,16px);min-width:0}
+.lat-tab{border:0;border-bottom:3px solid transparent;padding:15px 7px 12px;color:#bfd0e8;background:none;font-size:clamp(12px,1.05vw,15px);font-weight:550;white-space:nowrap;cursor:pointer}
+.lat-tab.on,.lat-tab[aria-current=page]{border-color:var(--lat-red);color:#fff;font-weight:750}
+.lat-tab:hover{color:#fff;background:#ffffff0b}
+.lat-top-status{display:flex;align-items:center;gap:clamp(5px,.8vw,14px);flex:none;font-size:12px}
+.lat-sim{display:flex;align-items:center;gap:6px;color:#a8bed6;white-space:nowrap}
+.lat-sim i{width:7px;height:7px;display:inline-block;background:#7d95ae;border-radius:50%}
+.lat-sim.ok i{background:#75dba5;box-shadow:0 0 0 2px #285b4a}
+.lat-sim.ok{color:#a8e8c1}
+#identityClock{font:700 13px Consolas,monospace;color:#eaf3ff}
+.lat-menu{color:#eaf3ff;border:1px solid #45668a;background:#132b49;border-radius:5px;min-height:36px;padding:5px 10px;cursor:pointer}
+.lat-menu:hover{background:#26476d}
+.lat-topbar button:focus-visible,.identity-company-nav button:focus-visible,.identity-planning-switch button:focus-visible{outline:2px solid #b2d8ff;outline-offset:3px}
+.lat-identity .side{position:absolute;inset:0 auto 0 0;z-index:21;box-shadow:0 10px 24px #0007;width:min(290px,90vw);border-color:#3e5b7d}
+.lat-identity:not(.lat-menu-open) .side{display:none}
+.lat-identity.lat-menu-open .side:not(.mini){width:min(290px,90vw)}
+.lat-identity .lat-drawer-shade{position:absolute;inset:0;border:0;background:#0007;z-index:20;cursor:pointer}
+.lat-identity .tab>.top{color:var(--lat-fg);background:#10233f;border-bottom:1px solid #355477;box-shadow:none;padding:15px clamp(14px,2.4vw,36px);position:relative}
+.lat-identity .tab>.top h1{color:#fff;line-height:1.13;font-size:clamp(25px,2.6vw,41px);letter-spacing:-.03em}
+.lat-identity .tab>.top .sub{color:#cedff3}
+.lat-identity .tab>.top .btn.ghost{color:#e6f0ff;background:#172e4f;border:1px solid #5b7ea7}
+.lat-identity .tab>.top .btn.ghost:not(:disabled):hover{background:#284e79;border-color:#95bde9}
+.lat-identity .tab>.body{padding:clamp(12px,2vw,26px) clamp(12px,2.7vw,42px) 25px;gap:16px}
+.lat-identity #tab-infos .home-top{min-height:0;padding:9px clamp(12px,2.7vw,42px);background:#0b1c34}
+.lat-identity #tab-infos .home-top h1{font-size:17px}
+.lat-identity #tab-infos .home-top .sub{font-size:11px;margin:0}
+.lat-identity #tab-infos .home-body{gap:16px;background:#08182e;padding-top:0}
+.lat-identity #tab-infos .home-hero{margin:0 calc(-1 * clamp(12px,2.7vw,42px));min-height:clamp(285px,31vw,450px);border:0;border-radius:0;box-shadow:none;isolation:isolate;background:#08172b}
+.lat-identity #tab-infos .home-hero-image{inset:0;z-index:-3}
+.lat-identity #tab-infos .home-hero-image img{object-position:center 55%;object-fit:cover}
+.lat-identity #tab-infos .home-hero-shade{background:linear-gradient(90deg,#08172bf5 0%,#08172b8c 29%,#08172b23 60%,#08172b00 87%),linear-gradient(0deg,#08182e 0%,#08182e20 27%,transparent 50%)}
+.lat-identity #tab-infos .home-hero-copy{max-width:min(53%,600px);padding:clamp(24px,4vw,66px) clamp(20px,3vw,48px) 38px;overflow-wrap:anywhere;z-index:0}
+.lat-identity #tab-infos .home-hero-copy h2{color:#fff;font-size:clamp(42px,5.3vw,79px);letter-spacing:-.045em;line-height:1.03;font-weight:800;margin:0 0 10px;max-width:100%}
+.lat-identity #tab-infos .home-hero-copy .home-eyebrow{font-size:clamp(9px,.85vw,12px);letter-spacing:.15em;margin-bottom:20px;align-items:flex-start}
+.lat-identity #tab-infos .home-hero-copy .home-tricolor{background:#e92849;height:25px;width:3px;border-radius:0;flex:none}
+.lat-identity #tab-infos .home-hero-copy p{font-size:clamp(14px,1.4vw,20px);letter-spacing:0;font-weight:450;margin-top:8px}
+.identity-hero-action{margin-top:20px;min-height:43px;border:0;border-radius:4px;padding:9px 14px;display:inline-flex;align-items:center;gap:15px;background:#f8fbff;color:#152f50;font-size:14px;font-weight:700;cursor:pointer}
+.identity-hero-action:hover{background:#dcecff}
+.lat-identity #tab-infos .home-hero-caption{background:#09172b9e;color:#eef6ff;font-size:10px;bottom:32px;right:clamp(12px,2.7vw,42px);border:0;padding:6px 8px;line-height:1.4}
+.lat-identity #tab-infos .identity-next-flight,.lat-identity #tab-infos .identity-activity{grid-template-columns:1fr}
+.lat-identity #tab-infos .identity-next-flight{position:relative;margin-top:-30px;z-index:1}
+.lat-identity #tab-infos #dayFlight{position:relative;background:#102747;border:1px solid #466487;border-left:5px solid var(--lat-red);border-radius:5px;box-shadow:none;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:16px;min-width:0}
+.lat-identity #tab-infos #dayFlight:has(.identity-flight-route){display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);align-items:center;gap:20px}
+.lat-identity #tab-infos #dayFlight:has(.identity-flight-art){padding:4px 16px 4px 4px;grid-template-columns:minmax(120px,1fr) minmax(0,1.65fr) minmax(150px,1fr)}
+.identity-flight-art{height:100%;min-height:125px;max-height:178px;position:relative;overflow:hidden;isolation:isolate;background:#08172b}
+.identity-flight-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 50%}
+.identity-flight-art span{position:absolute;inset:auto 0 0;background:#07162cda;color:#fff;font-size:11px;font-weight:800;padding:8px 12px;letter-spacing:.04em}
+.lat-identity #tab-infos .identity-flight-route .home-eyebrow{color:#a6c8ff;font-size:10px;letter-spacing:.12em}
+.lat-identity #tab-infos .home-route{font-size:clamp(25px,3vw,44px);gap:clamp(8px,1.5vw,25px);letter-spacing:0;margin:6px 0}
+.lat-identity #tab-infos .home-route-arrow{color:#a6c8ff;font-weight:350}
+.lat-identity #tab-infos .home-flight-name{color:#bdcfe7;font-size:12px;overflow-wrap:anywhere}
+.lat-identity #tab-infos .home-flight-meta{grid-template-columns:1fr;gap:5px;padding:6px 0;border:0;width:100%}
+.lat-identity #tab-infos .home-flight-meta>div{display:flex;flex-wrap:wrap;gap:5px;align-items:baseline}
+.lat-identity #tab-infos .home-flight-meta span{margin:0}
+.lat-identity #tab-infos .home-flight-meta b{font-size:13px;font-weight:650;line-height:1.4}
+.identity-flight-action{border-left:1px solid #456387;padding-left:17px;min-width:0;display:flex;flex-direction:column;justify-content:center}
+.lat-identity #tab-infos .identity-flight-action .home-flight-actions{justify-content:flex-start;gap:7px}
+.lat-identity #tab-infos .home-feature .btn.red{background:var(--lat-red);border:0;border-radius:4px;white-space:normal}
+.lat-identity #tab-infos .home-feature .btn.ghost{border-radius:4px}
+.lat-identity #tab-infos .identity-shortcuts-title{font-size:clamp(21px,2.2vw,31px);color:#f7faff;margin:1px 0 -7px}
+.lat-identity #tab-infos .home-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.lat-identity #tab-infos .home-shortcut{display:flex;align-items:stretch;flex-direction:column;justify-content:flex-start;border-radius:5px;background:#102747;border:1px solid #42658a;padding:0;gap:0;min-height:0;overflow:hidden;box-shadow:none;text-align:left}
+.lat-identity #tab-infos .home-shortcut:hover{border-color:#a9d0ff;background:#1a3b63;transform:translateY(-1px)}
+.identity-shortcut-photo{position:relative;display:block;width:100%;height:clamp(100px,12vw,182px);overflow:hidden;background:#162b49}
+.identity-shortcut-photo img{width:100%;height:100%;object-fit:cover;object-position:center}
+.identity-shortcut-photo::after{content:'';position:absolute;inset:60% 0 0;background:linear-gradient(transparent,#07162cb5);pointer-events:none}
+.lat-identity #tab-infos .identity-shortcut-photo small{position:absolute;inset:auto 12px 9px;z-index:1;display:block!important;letter-spacing:.11em;font-size:10px;color:#e7f1ff;font-weight:700}
+.lat-identity #tab-infos .identity-shortcut-copy{display:grid;gap:6px;padding:13px 15px;min-width:0}
+.lat-identity #tab-infos .identity-shortcut-copy b{font-size:clamp(17px,1.6vw,23px);color:#fff}
+.lat-identity #tab-infos .identity-shortcut-copy small{display:block;color:#b8cbe5;font-size:12px;line-height:1.35}
+.lat-identity #tab-infos .identity-shortcut-copy em{font-size:12px;color:#a9d0ff;font-weight:700;font-style:normal;margin-top:5px}
+.lat-identity #tab-infos .home-daily>.card,.lat-identity #tab-infos #liveCard,.lat-identity #tab-infos .home-secondary .card{border-radius:5px;background:#102747;border-color:#42658a;box-shadow:none}
+.lat-identity #tab-infos .home-kpis>div{background:#0c1d34;border-color:#345172;border-radius:4px}
+.lat-identity #tab-infos .home-kpis strong{color:#fff}
+.lat-identity #tab-infos #liveCard #liveMap{max-height:360px;aspect-ratio:auto}
+.lat-identity #tab-infos #liveCard .live-layout{grid-template-columns:minmax(0,1fr)}
+/* Service and calendar: distinct masthead and view order, same server-backed
+   details and exact authorization / selection logic. */
+.lat-identity #tab-planning>.top{min-height:clamp(170px,19vw,258px);align-items:center;isolation:isolate;overflow:hidden;padding:28px clamp(14px,2.7vw,42px);--mast:url(assets/identity-prestige-a350.webp);background:#0c213c}
+.lat-identity #tab-planning[data-identity-mode=calendar]>.top{--mast:url(assets/identity-envol-a320.webp)}
+.lat-identity #tab-planning[data-identity-aircraft=a320]:not([data-identity-mode=calendar])>.top{--mast:url(assets/identity-envol-a320.webp)}
+.lat-identity #tab-planning[data-identity-aircraft="777"]:not([data-identity-mode=calendar])>.top{--mast:url(assets/identity-envol-777.webp)}
+.lat-identity #tab-planning>.top::before,.lat-identity #tab-vol>.top::before,.lat-identity #tab-hgc>.top::before,.lat-identity #tab-livrees>.top::before{content:'';position:absolute;inset:0 0 0 35%;background:linear-gradient(90deg,#0c213c,transparent 58%),linear-gradient(0deg,#0c213cb2,transparent 60%),var(--mast,url(assets/identity-prestige-a350.webp)) center 50%/cover;z-index:-1;pointer-events:none}
+.lat-identity #tab-planning>.top>div:first-child{max-width:60%;min-width:0}
+.identity-kicker{display:block;font-size:11px;color:#a9c9ff;letter-spacing:.13em;font-weight:750;margin:0 0 9px;border-left:3px solid #e92849;padding-left:9px}
+.identity-masthead-caption{align-self:flex-end;font-size:10px;color:#dfeafa;background:#10274783;padding:5px 9px;border-radius:3px}
+.identity-planning-switch,.identity-company-nav{display:flex;flex-wrap:wrap;gap:5px;padding:7px 10px;background:#102747;border:1px solid #406184;border-radius:5px}
+.identity-planning-switch button,.identity-company-nav button{background:none;border:0;color:#c4d6ef;border-bottom:2px solid transparent;padding:9px 10px;font-size:13px;font-weight:650;cursor:pointer}
+.identity-planning-switch button[aria-pressed=true],.identity-company-nav button[aria-pressed=true]{color:#fff;border-bottom-color:#e92849}
+.identity-calendar-empty{color:#f2d4a0;background:#203648;border:1px solid #55718b;margin:0;padding:12px}
+.lat-identity #tab-planning[data-identity-mode=calendar] .identity-planning-switch{order:-5}
+.lat-identity #tab-planning[data-identity-mode=calendar] #identityCalendarUnavailable{order:-4}
+.lat-identity #tab-planning[data-identity-mode=calendar] #crewRoster{order:-3}
+.lat-identity #tab-planning[data-identity-mode=calendar] #serviceAvailability{order:-2}
+.lat-identity #tab-planning[data-identity-mode=calendar] #serviceDirection{order:-1}
+.lat-identity #tab-planning .pilot-service{background:#102747;color:#f5f8ff;border-color:#42658a;border-radius:5px;box-shadow:none;border-left:4px solid #e92849}
+.lat-identity #tab-planning .pilot-service h2,.lat-identity #tab-planning .pilot-service h3{color:#fff}
+.lat-identity #tab-planning .pilot-service .muted{color:#b8cbe5}
+.lat-identity #tab-planning .service-kicker{color:#a6c8ff}
+.lat-identity #tab-planning .service-head h2{font-size:clamp(22px,2vw,30px)}
+.lat-identity #tab-planning .service-tag{background:#26465c;color:#cce9f5;border-color:#42658a}
+.lat-identity #tab-planning .service-route{background:#0b1d34;border-color:#e92849;border-radius:3px;padding:clamp(13px,1.8vw,24px)}
+.lat-identity #tab-planning .service-route .service-airports b{font-size:clamp(24px,3vw,42px)}
+.lat-identity #tab-planning .service-times{gap:10px;margin-top:14px}
+.lat-identity #tab-planning :is(.service-times,.service-next)>div{background:#142f52;color:#fff;border-color:#416488;border-radius:4px;padding:12px}
+.lat-identity #tab-planning :is(.service-times,.service-next) span{color:#b9d1f6}
+.lat-identity #tab-planning :is(.service-times,.service-next) b{font-size:clamp(14px,1.7vw,23px);color:#fff;font-variant-numeric:tabular-nums}
+.lat-identity #tab-planning :is(.service-times,.service-next) small{color:#b8cbe5}
+.lat-identity #tab-planning .pilot-service .btn.red{background:#e92849;border-radius:4px}
+.lat-identity #tab-planning .pilot-service .btn.ghost{background:#1b3b64;border-color:#6484ae;color:#e9f4ff;border-radius:4px}
+.lat-identity #tab-planning .service-empty{background:#152e4e;border-color:#5b7ea7;color:#e7f0ff}
+.lat-identity #tab-planning .service-offer b,.lat-identity #tab-planning .service-choices h3,.lat-identity #tab-planning #serviceAll summary{color:#d8eaff}
+.lat-identity #tab-planning .service-offer small{color:#b8cbe5}
+.lat-identity #tab-planning .service-details{background:#102747;border-color:#42658a;border-radius:5px;color:#edf5ff}
+.lat-identity #tab-planning .service-details summary{color:#e7f0ff}
+.lat-identity #tab-planning .service-legacy-inner>.row .sub,.lat-identity #tab-planning #serviceDirection>p{color:#b8cbe5}
+.lat-identity #tab-planning .service-details .card:not(.crew-roster){color:#14213d;background:#fff}
+.lat-identity #tab-planning .service-details .card:not(.crew-roster) summary{color:#153b69}
+.lat-identity #tab-planning .crew-roster{background:#102747;color:#f5f8ff;border:0;box-shadow:none;border-radius:4px}
+.lat-identity #tab-planning .crew-roster :is(h2,h3,h4,.muted){color:#e8f1ff}
+.lat-identity #tab-planning .crew-roster .crew-days{grid-template-columns:repeat(7,minmax(0,1fr));gap:9px}
+.lat-identity #tab-planning .crew-roster .crew-day{display:flex;align-items:flex-start;min-height:85px;background:#0b203b;border:1px solid #4d719a;border-radius:4px;font-size:15px;flex-direction:column-reverse;padding:12px 10px}
+.lat-identity #tab-planning .crew-roster .crew-day span{font-weight:700;text-transform:capitalize;overflow-wrap:anywhere}
+.lat-identity #tab-planning .crew-roster .crew-day:has(input:checked){background:#214679;border-color:#a9d0ff;color:#fff}
+.lat-identity #tab-planning .crew-roster .crew-duty{background:#0e2441;border-color:#42658a;border-radius:5px}
+.lat-identity #tab-planning .crew-roster .crew-duty .crew-leg{border-left-color:#8bb9ff}
+.lat-identity #tab-planning .crew-roster .crew-registered>div{background:#244a40;color:#bbf6d5;border-color:#71b49a}
+.lat-identity #tab-planning .crew-roster .crew-late>button{background:#e92849;border-color:#e92849;color:white}
+.lat-identity #tab-planning .crew-roster .crew-late p{color:#c6d9f4}
+/* Dispatch and monitoring keep the real workflows and live-map renderer. */
+.lat-identity #tab-vol>.top{min-height:clamp(145px,15vw,205px);isolation:isolate;overflow:hidden;--mast:url(assets/identity-prestige-a350.webp)}
+.lat-identity #tab-vol>.top .cockpit-kicker{color:#b4d2ff}
+.lat-identity #tab-vol>.top .top-actions{margin-top:auto;flex-wrap:wrap}
+.lat-identity #tab-vol>.top>div:first-child{min-width:220px}
+.lat-identity #tab-vol .cockpit-brief{background:linear-gradient(90deg,#0e2545,#0e2545a6),url(assets/identity-prestige-a350.webp) right 48%/cover;border-radius:5px;border-top:0;border-left:4px solid #e92849;min-height:144px}
+.lat-identity #tab-vol .cockpit-brief .btn.ghost{margin-top:12px;border-radius:4px}
+.identity-acars-standby{display:flex;justify-content:space-between;align-items:center;gap:15px;background:#142d4b;color:#eaf4ff;padding:16px 18px;border:1px solid #436588;border-left:4px solid #e92849}
+.identity-acars-standby h2{color:#fff;font-size:20px}.identity-acars-standby p{color:#bed1e9;margin:6px 0}
+.lat-identity #tab-vol #prep>.cards2>.card{border-radius:5px;background:#f8fbff;border-color:#52719b}
+.lat-identity #tab-vol #live>.strip,.lat-identity #tab-vol #live .flight-telem-card,.lat-identity #tab-vol #live .map-card,.lat-identity #tab-vol #live .max-card{border-radius:5px;box-shadow:none}
+.lat-identity #tab-vol #live .map-wrap{background:#183c55;border-radius:3px}
+.lat-identity #tab-vol #live #map{height:clamp(240px,45vh,485px)}
+.lat-identity #tab-vol #live .phases{border-radius:5px}
+.lat-identity .service-pdf-preview{border-color:#406184;border-radius:6px;box-shadow:0 10px 50px #0009}
+.lat-identity .service-pdf-toolbar{background:#102747;color:#e8f0fc;border-color:#406184}
+.lat-identity .service-pdf-toolbar .btn.ghost{background:#eff5ff;color:#173154;border-color:#7398c2}
+.lat-identity .service-pdf-toolbar .btn.red{background:#e92849;color:#fff;border-radius:4px}
+/* Company pages: same brand masthead; dynamic cards retain source-specific
+   status colours and accessible controls. */
+.lat-identity #tab-hgc>.top,.lat-identity #tab-livrees>.top{min-height:clamp(155px,17vw,235px);isolation:isolate;overflow:hidden;--mast:url(assets/identity-envol-777.webp)}
+.lat-identity #tab-hgc>.top>div:first-child,.lat-identity #tab-livrees>.top>div:first-child{max-width:65%;min-width:0}
+.lat-identity #tab-hgc .hg-ac{border-radius:5px;box-shadow:none}
+.lat-identity #tab-hgc .hg-ac .img{height:clamp(155px,14vw,220px);background:#e5edf8}
+.lat-identity #tab-hgc .hg-ac .img img{object-fit:contain}
+.lat-identity #tab-hgc .hg-ac .bd{padding:15px}
+.lat-identity #tab-hgc .hg-kpi{border-radius:5px}
+.lat-identity .tab>.body>.identity-company-nav{flex:none}
+.lat-identity #tab-hgc .modern-fleet-tools,.lat-identity #tab-livrees .liv{border-radius:5px}
+.lat-identity #tab-carriere .career-hero{background:linear-gradient(90deg,#081629f5,#10233fb9),url(assets/identity-prestige-a350.webp) center/cover;border-radius:5px}
+/* Keep no-image workflows legible, with a coherent darker exterior, not
+   global colour-variable changes that could recolour white PDF documents. */
+.lat-identity .tab:not(#tab-infos)> .body > .muted{color:#b8cbe5}
+.lat-identity .tab:not(#tab-infos)> .body > p.muted{color:#b8cbe5}
+@media(max-width:1250px){.lat-topbar{gap:9px;padding-inline:12px}.lat-sim span{display:none}.lat-sim{gap:0}.lat-identity-brand img{width:36px;height:36px}.lat-primary-nav{gap:3px}.lat-tab{padding-inline:6px}.lat-top-status{gap:7px}}
+@media(max-width:950px){.lat-topbar{flex-wrap:wrap;gap:7px;justify-content:space-between;padding:6px 12px 0}.lat-primary-nav{order:3;flex:1 0 100%;justify-content:space-between;overflow-x:auto;scrollbar-width:thin}.lat-tab{padding:9px 8px 8px;font-size:12px}.lat-sim span{display:inline}.lat-identity #tab-infos #dayFlight:has(.identity-flight-art){grid-template-columns:minmax(0,1fr) minmax(0,1.6fr)}.identity-flight-action{grid-column:1/-1;border-left:0;border-top:1px solid #456387;padding:9px 4px}.lat-identity #tab-infos .identity-next-flight{margin-top:-17px}.lat-identity #tab-planning .crew-roster .crew-days{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:700px){.lat-identity-brand b{font-size:12px}.lat-identity-brand small{font-size:8px}.lat-tab{font-size:11px;min-height:34px;padding-inline:7px}.lat-top-status{font-size:11px}.lat-sim span{display:none}.lat-menu{min-height:30px;font-size:11px}.lat-identity #tab-infos .home-hero{min-height:290px;display:flex}.lat-identity #tab-infos .home-hero-copy{max-width:80%;padding:20px 19px 52px}.lat-identity #tab-infos .home-hero-copy h2{font-size:clamp(34px,6.9vw,50px)}.lat-identity #tab-infos .home-hero-caption{top:auto;bottom:24px;right:12px;font-size:9px}.lat-identity #tab-infos .home-hero-caption span{font-size:8px}.lat-identity #tab-infos .home-hero-shade{background:linear-gradient(90deg,#08172bef,#08172b70 58%,#08172b20),linear-gradient(0deg,#08182e,transparent 48%)}.lat-identity #tab-infos #dayFlight:has(.identity-flight-route){grid-template-columns:minmax(0,1fr)}.lat-identity #tab-infos #dayFlight:has(.identity-flight-art){padding:4px 12px 12px 4px;grid-template-columns:minmax(0,1fr)}.identity-flight-art{height:140px}.identity-flight-route{padding:0 7px}.lat-identity #tab-infos .home-shortcuts{grid-template-columns:1fr}.identity-shortcut-photo{height:160px}.lat-identity #tab-planning>.top{min-height:155px}.lat-identity #tab-planning>.top>div:first-child{max-width:100%}.identity-masthead-caption{display:none}.lat-identity #tab-planning .crew-roster .crew-days{grid-template-columns:repeat(3,minmax(0,1fr))}.identity-acars-standby{flex-wrap:wrap}.lat-identity #tab-vol>.top{min-height:155px}}
+@media(prefers-reduced-motion:reduce){.lat-identity #tab-infos .home-shortcut:hover{transform:none}}
+/* A compact document workspace at desktop sizes; narrow windows keep the PDF
+   full-width and its original accessible toolbar. */
+.lat-identity #tab-infos .home-top{position:absolute;width:1px;height:1px;overflow:hidden;padding:0;clip-path:inset(50%);white-space:nowrap;border:0}
+.lat-identity .identity-home-date{position:absolute;top:16px;right:clamp(12px,2.7vw,42px);z-index:1;font-size:12px;font-weight:650;color:#fff;text-shadow:0 1px 5px #000;background:#07162c80;padding:5px 8px;border-radius:4px;text-transform:capitalize}
+.lat-identity .service-pdf-preview{width:min(1360px,calc(100vw - 32px));height:min(910px,calc(100vh - 32px));background:#0b1c34;color:#e8f0fc}
+.lat-identity .identity-sheet-layout{display:flex;flex:1;min-width:0;min-height:0;overflow:hidden}
+.lat-identity .identity-sheet-layout iframe{width:0;min-width:0;flex:1;height:100%;display:block}
+.lat-identity .identity-sheet-briefing{flex:0 0 34%;min-width:0;overflow:auto;background:#102747;color:#e8f0fc;border-left:1px solid #406184}
+.identity-sheet-briefing>img{display:block;width:100%;height:clamp(90px,13vw,177px);object-fit:cover}
+.identity-sheet-copy{padding:18px}
+.identity-sheet-copy h2{color:#fff;font-size:clamp(18px,2vw,27px);margin:7px 0 15px}
+.identity-sheet-copy ol{margin:0;padding-left:22px;display:grid;gap:12px}
+.identity-sheet-copy li{border-bottom:1px solid #426184;padding:5px 0 10px 5px;color:#a6c8ff;font-size:12px}
+.identity-sheet-copy b,.identity-sheet-copy li span{display:block}.identity-sheet-copy b{font-size:14px;color:#fff;margin-bottom:5px}
+.identity-sheet-copy p{font-size:12px;margin:17px 0;color:#cbddf5}
+.lat-identity .service-pdf-toolbar [role=status]{color:#b8cbe5}
+.lat-identity #tab-planning .crew-roster .crew-day{position:relative;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 1fr;gap:7px;min-height:105px}
+.lat-identity #tab-planning .crew-roster .crew-day>input{grid-column:2;grid-row:1;align-self:start;margin:1px 0}
+.lat-identity #tab-planning .crew-roster .crew-day>span{grid-column:1;grid-row:1}
+.lat-identity #tab-planning .crew-roster .crew-day .crew-day-windows{grid-column:1/-1;align-self:end;font-size:10px;font-weight:550;line-height:1.4;color:#adc3df;overflow-wrap:anywhere}
+.lat-identity #tab-planning .crew-roster .crew-day.has-window .crew-day-windows{color:#a7e8c7}
+@media(max-width:950px){.lat-identity .identity-sheet-briefing{display:none}.lat-identity .identity-sheet-layout iframe{width:100%;flex:1}.lat-identity .service-pdf-preview{width:min(920px,calc(100vw - 24px));height:min(92vh,1000px)}}

@@ -56,3 +56,7 @@ assert.deepEqual(api.args('late-service-preview',{departure:'LFPG',after:'2026-1
  assert.deepEqual(out,{ok:true,data:{rows:[first],service_forecast_unavailable:true}});assert.match(ui.lateResults(out.data),/Les rotations prévisionnelles nécessitent l’activation du module serveur/);assert.match(ui.lateResults(out.data),/Confirmer ce départ/);assert.deepEqual(calls.map(x=>x[0]),['lat_late_service_preview','lat_late_preview']);
  console.log('PASS new read-only service preview, first-only confirm, projected legs and explicit night invitation fallback');
 })().catch(err=>{console.error(err);process.exitCode=1;});
+
+assert.equal(ui.dayAvailability(null,'2026-12-25',now),null);
+assert.deepEqual(ui.dayAvailability({availability:[]},'2026-12-25',now),[]);
+assert.deepEqual(ui.dayAvailability({availability:[{active:true,departure:'LFPG',starts_at:'2026-12-25T19:45:00Z',ends_at:'2026-12-26T05:30:00Z'},{active:false,departure:'LFPG',starts_at:'2026-12-25T09:00:00Z',ends_at:'2026-12-25T20:00:00Z'}]},'2026-12-25',now),['LFPG · 19:45Z – 12-26 05:30Z']);
