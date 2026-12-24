@@ -21,4 +21,5 @@ function url(f){if(!f||!/^LAT[0-9]{2,4}[A-Z]?$/.test(f.number)||!/^[-A-Z0-9]{3,1
  return 'https://dispatch.simbrief.com/options/custom?'+p.toString();
 }
 function same(a,b){return !!a&&!!b&&['key','number','reg','from','to','type','depEst','arrEst','kind','booked'].every(k=>a[k]===b[k]);}
-module.exports={candidate,url,same};
+function matchesExpected(f,e){return !!f&&!!e&&typeof e==='object'&&['number','reg','from','to','type','depEst','arrEst'].every(k=>f[k]===e[k]);}
+module.exports={candidate,url,same,matchesExpected};

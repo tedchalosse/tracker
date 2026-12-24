@@ -2432,7 +2432,7 @@ function renderPilotService(){
     if(assigned){html+='<p class="muted small">Affectation personnelle planifiée · vol non observé. '+e(c.qualified?'Qualification validée.':'Qualification à vérifier.')+(m.localConflict?' Une autre sélection locale est encore active.':(!m.canPrepare&&!c.localPrepared?' Disponibilité ou position à vérifier avant préparation.':''))+'</p>';} 
     if(c.reportAt)html+='<p class="muted small">Rapport personnel enregistré le '+e(serviceTime(c.reportAt))+' · pas une heure d’arrivée vérifiée.</p>';
     if(c.generatedAt)html+='<p class="muted small">Dossier SimBrief généré le '+e(serviceTime(c.generatedAt))+' · fiche de consultation seulement.</p>';
-    html+='<div class="service-actions row wrap">'+(local&&S.gen.flight&&!S.gen.flight.doneAt?'<a class="btn red" data-daysb href="'+e(planSimbrief(S.gen.flight))+'" target="_blank" rel="noopener">Préparer dans SimBrief</a><button type="button" class="btn ghost" data-dayload>Charger le plan</button>':'<button type="button" class="btn ghost" data-service-import>Importer / actualiser SimBrief</button>')+(assigned&&!c.localPrepared?'<button type="button" class="btn red" data-service-assigned'+(!m.canPrepare||S.serviceBusy?' disabled':'')+'>Réserver et préparer ce vol</button>':'')+(planOk?'<span class="muted small">Route du plan concordante</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'<button type="button" class="btn ghost" data-service-pdf'+(S.serviceBusy?' disabled':'')+'>Enregistrer PDF et ouvrir SimBrief</button></div>';
+    html+='<div class="service-actions row wrap">'+(local&&S.gen.flight&&!S.gen.flight.doneAt?'<a class="btn red" data-daysb href="'+e(planSimbrief(S.gen.flight))+'" target="_blank" rel="noopener">Préparer dans SimBrief</a><button type="button" class="btn ghost" data-dayload>Charger le plan</button>':'<button type="button" class="btn ghost" data-service-import>Importer / actualiser SimBrief</button>')+(assigned&&!c.localPrepared?'<button type="button" class="btn red" data-service-assigned'+(!m.canPrepare||S.serviceBusy?' disabled':'')+'>Réserver et préparer ce vol</button>':'')+(planOk?'<span class="muted small">Route du plan concordante</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'<button type="button" class="btn ghost" data-service-pdf'+(S.serviceBusy?' disabled':'')+'>Voir ma feuille PDF et ouvrir SimBrief</button></div>';
   }else if(m.localUnavailable){
     html+='<div class="service-empty"><h3>Sélection locale à vérifier</h3><p class="muted small">Aucun vol personnel confirmé. La feuille ne reprend pas une sélection d’un autre compte.</p><button class="btn ghost" data-service-import>Consulter mon dossier SimBrief</button></div>';
   }else{
@@ -2457,6 +2457,27 @@ function renderPilotService(){
   box.innerHTML=html;
 }
 window.addEventListener?.('lat:service-changed',()=>{if($('tab-planning')?.classList?.contains('on'))void loadPlanning(true,false);});
+const serviceExpected=f=>f?Object.fromEntries(['number','reg','from','to','type','depEst','arrEst'].map(k=>[k,f[k]])):null;
+const sameServiceExpected=(f,e)=>!!f&&!!e&&['number','reg','from','to','type','depEst','arrEst'].every(k=>f[k]===e[k]);
+function servicePreparedKey(f){return JSON.stringify([S.serviceAccess?.matricule,serviceExpected(f)]);}
+async function generateServiceSheet(expected=null,automatic=false){
+  const before=Date.now();const request={presentation:S.servicePresentation??45,...(expected?{expected}: {})};
+  try{const r=await afv.pilotServicePdf(request);const local=r?.pdfOpened?'Feuille enregistrée et ouverte dans ton lecteur PDF.':r?.pdfOpenError?'Feuille enregistrée dans Documents ; lecteur PDF indisponible.':'Feuille enregistrée dans Documents.';
+    S.serviceMessage=r?.ok?(local+(r.dispatchOpened?' SimBrief est prérempli : clique sur Generate Flight.':r.dispatchError?' Ouverture SimBrief impossible.':' Aucun vol prêt à ouvrir.')):r?.canceled?'Enregistrement annulé.':r?.error||'PDF non généré.';
+    if(automatic&&expected&&r?.ok&&r.dispatchOpened){S.serviceAutoKey=servicePreparedKey(expected);S.serviceAutoSince=before;}
+    if(r?.ok&&r.dispatchOpened&&r.dispatchFlight?.booked&&S.gen?.sheetOwn===true&&S.gen.flight&&!S.gen.flight.doneAt&&['key','number','reg','from','to','type','depEst','arrEst'].every(k=>S.gen.flight[k]===r.dispatchFlight[k]))watchSimbrief(S.gen.flight,S.gen.flight.number,before,true);
+    return r;
+  }catch(_){S.serviceMessage='PDF non généré.';return null;}
+}
+window.addEventListener?.('lat:service-prepare',async ev=>{
+  if(!$('tab-planning')?.classList?.contains('on')||S.serviceBusy)return;
+  const expected=ev.detail,who=S.serviceAccess?.matricule;if(!who||!expected)return;
+  S.serviceBusy=true;
+  try{await loadPlanning(true,false);const m=serviceModel(),f=m?.current;
+    if(S.serviceAccess?.matricule!==who||f?.kind!=='assignment'||!m.assignmentKnown||!sameServiceExpected(f,expected)){S.serviceMessage='Affectation confirmée ; actualise Ma journée pour préparer la feuille exacte.';return;}
+    await generateServiceSheet(expected,true);
+  }finally{S.serviceBusy=false;renderPilotService();}
+});
 $('serviceLegacy')?.addEventListener('toggle',()=>{if($('serviceLegacy').open&&!S.gen.res&&!S.gen.dayRes)void genLoad();});
 $('serviceDirection')?.addEventListener('toggle',()=>{if($('serviceDirection').open&&!$('serviceDirection').hidden)void renderFlightAdmin();});
 $('pilotService')?.addEventListener('change',ev=>{
@@ -2464,7 +2485,7 @@ $('pilotService')?.addEventListener('change',ev=>{
   if(ev.target.id==='servicePresentation'){S.servicePresentation=Number(ev.target.value);renderPilotService();}
 });
 $('pilotService')?.addEventListener('click',async ev=>{
-  if(ev.target.closest('[data-service-pdf]')){if(S.serviceBusy||!serviceModel()?.current)return;S.serviceBusy=true;renderPilotService();try{const r=await afv.pilotServicePdf({presentation:S.servicePresentation??45});S.serviceMessage=r?.ok?(r.dispatchOpened?'Feuille enregistrée dans Documents · SimBrief ouvert et prérempli.':r.dispatchError?'Feuille enregistrée dans Documents · ouverture SimBrief impossible.':'Feuille enregistrée dans Documents · aucun vol prêt à ouvrir.'):r?.canceled?'Enregistrement annulé.':r?.error||'PDF non généré.';if(r?.ok&&r.dispatchOpened&&r.dispatchFlight?.booked&&S.gen?.sheetOwn===true&&S.gen.flight&&!S.gen.flight.doneAt&&['key','number','reg','from','to','type','depEst','arrEst'].every(k=>S.gen.flight[k]===r.dispatchFlight[k]))watchSimbrief(S.gen.flight,S.gen.flight.number,Date.now(),true);}catch(_){S.serviceMessage='PDF non généré.';}finally{S.serviceBusy=false;renderPilotService();}return;}
+  if(ev.target.closest('[data-service-pdf]')){if(S.serviceBusy||!serviceModel()?.current)return;S.serviceBusy=true;renderPilotService();try{await generateServiceSheet();}finally{S.serviceBusy=false;renderPilotService();}return;}
   if(ev.target.closest('[data-service-refresh]')){if(!S.serviceBusy)await loadPlanning(true);return;}
   if(ev.target.closest('[data-service-legacy]')){if(!$('serviceLegacy').hidden)$('serviceLegacy').open=true;return;}
   if(ev.target.closest('[data-service-assigned]')){
@@ -2472,7 +2493,7 @@ $('pilotService')?.addEventListener('click',async ev=>{
     S.serviceBusy=true;S.serviceMessage='Vérification de l’affectation…';renderPilotService();let attempted=false;
     try{const before=await afv.pilotAccess();if(before?.status!=='active')throw Error('Accès');S.plan2.data=await afv.getPlanning(true,false);await loadHangar(true);await loadBookings(true);const g=await afv.genGet(),after=await afv.pilotAccess();if(after?.status!=='active'||after.matricule!==before.matricule)throw Error('Compte');S.gen.flight=g.flight;S.gen.day=g.day;S.gen.sheetOwn=g.ownConfirmed===true;S.serviceAccess=after;
       const m=serviceModel(),f=m?.current;if(f?.kind!=='assignment'||!m.canPrepare||!window.PilotService.sameAssignment(f,shown)||companyPlane(f.reg)?.type!==f.type)throw Error('Affectation modifiée');
-      S.plan2.myReg=f.reg;try{localStorage.setItem('lat.myReg',f.reg);}catch(_){}attempted=true;await genTake(f,f.reg);await loadHangar(true);await loadBookings(true);const chosen=await afv.genGet();S.gen.flight=chosen.flight;S.gen.day=chosen.day;S.gen.sheetOwn=chosen.ownConfirmed===true;S.serviceMessage=S.gen.msg||'Consulte la réservation et le dossier dans ta feuille.';
+      S.plan2.myReg=f.reg;try{localStorage.setItem('lat.myReg',f.reg);}catch(_){}attempted=true;await genTake(f,f.reg,{deferDispatch:true});await loadHangar(true);await loadBookings(true);const chosen=await afv.genGet();S.gen.flight=chosen.flight;S.gen.day=chosen.day;S.gen.sheetOwn=chosen.ownConfirmed===true;const exact=serviceExpected(f),fresh=serviceModel();if(S.gen.sheetOwn===true&&fresh?.current?.booking==='confirmed'&&sameServiceExpected(fresh.current,exact)&&sameServiceExpected(S.gen.flight,exact)){if(S.serviceAutoKey===servicePreparedKey(exact)){S.serviceMessage='Réservation confirmée. Feuille déjà enregistrée, SimBrief déjà ouvert.';watchSimbrief(S.gen.flight,S.gen.flight.number,S.serviceAutoSince||Date.now(),true);}else await generateServiceSheet(exact,true);}else S.serviceMessage=S.gen.msg||'Réservation non confirmée. Réessaie depuis Ma journée.';
     }catch(_){S.serviceMessage=attempted?'Résultat de réservation à vérifier.':'Affectation, compte ou disponibilité non confirmée. Aucune réservation demandée.';}finally{S.serviceBusy=false;renderPlanning();}return;
   }
   if(ev.target.closest('[data-service-import]')){
@@ -2629,7 +2650,7 @@ async function genTakeDay(legs, opts) {
   } finally { S.gen.busy = false; renderPlanning(); }
 }
 // prendre un vol (générateur du planning équipage) : l'avion de la compagnie est réservé, puis SimBrief s'ouvre déjà rempli
-async function genTake(f,exactReg='') {
+async function genTake(f,exactReg='',opts={}) {
   if(!exactReg&&(!serviceModel()?.authorized||!window.PilotService?.manualMode(serviceModel()?.mode)))return;
   const own = exactReg?companyPlane(exactReg):planeFor(f) || genPlane();
   if(exactReg&&(!own||own.reg!==exactReg||own.type!==f.type||f.reg!==exactReg))return;
@@ -2645,7 +2666,7 @@ async function genTake(f,exactReg='') {
     if (own) S.plan2.myReg = own.reg;
     renderDayNext(false); loadInfosNext();
     maxSays('C’est noté : ' + f.number + ', ' + f.from + ' vers ' + f.to + (own ? ' avec ' + sayPlane(own.reg, own.type) : '') + ', départ prévu ' + sayTime(f.depEst) + '.');
-    loadNextPlan(f, f.number);
+    if(!opts.deferDispatch)loadNextPlan(f, f.number);
   } finally { S.gen.busy = false; renderPlanning(); }
 }
 document.addEventListener('click', async (e) => {

@@ -1285,12 +1285,17 @@ app.whenReady().then(() => {
     const pdfInput=()=>{const now=Date.now();return {now,access:{status:'active',matricule:who},pilotName:store.settings.pilot,ownConfirmed:store.genPilotMatricule===who,flight:store.genFlight,day:store.genDay,reports:allReports(),inFlight:!!flight||flightStarting,manualPlan:serviceManual?.who===who&&serviceManual.id===store.settings.simbrief?serviceManual.plan:null,program:serviceProgramView(now),hg:serviceHangar?.who===who?serviceHangar.data:null,book:serviceBook?.who===who?serviceBook.data:null,presentation:request?.presentation};};
     const input=pdfInput(),document=servicePdf.build(input);if(!document)return {ok:false,error:'Sélectionne un vol ou consulte d’abord ton dossier SimBrief.'};
     const dispatch=require('./service-dispatch'),before=dispatch.candidate(input);
+    if(request?.expected&&!dispatch.matchesExpected(before,request.expected))return {ok:false,error:'Le secteur confirmé a changé. Actualise Ma journée avant de préparer le vol.'};
     servicePdfBusy=true;try{
       const saved=await servicePdf.saveLocal({document,documentsPath:app.getPath('documents'),BrowserWindow,stillAuthorized:still});if(!saved.ok)return saved;
-      if(!still()||!before)return {...saved,dispatchOpened:false};
-      const after=dispatch.candidate(pdfInput());if(!dispatch.same(before,after))return {...saved,dispatchOpened:false};
-      const link=dispatch.url(after);if(!link)return {...saved,dispatchOpened:false};
-      try{await shell.openExternal(link);return {...saved,dispatchOpened:true,dispatchFlight:after};}catch(_){return {...saved,dispatchOpened:false,dispatchError:true};}
+      if(!still())return {...saved,pdfOpened:false,dispatchOpened:false};
+      // Open only the exact file we just generated, then the official redirect.
+      let pdfOpened=false;try{pdfOpened=await shell.openPath(saved.file)==='';}catch(_){}
+      const local={...saved,pdfOpened,pdfOpenError:!pdfOpened};
+      if(!still()||!before)return {...local,dispatchOpened:false};
+      const after=dispatch.candidate(pdfInput());if(!dispatch.same(before,after))return {...local,dispatchOpened:false};
+      const link=dispatch.url(after);if(!link)return {...local,dispatchOpened:false};
+      try{await shell.openExternal(link);return {...local,dispatchOpened:true,dispatchFlight:after};}catch(_){return {...local,dispatchOpened:false,dispatchError:true};}
     }catch(_){return {ok:false,error:'Impossible de générer la feuille PDF dans Documents.'};}finally{servicePdfBusy=false;}
   });
 
