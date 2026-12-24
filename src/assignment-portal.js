@@ -1,0 +1,36 @@
+'use strict';
+// A single whitelisted IPC surface; server RPCs enforce identity/Direction and revalidate the preview.
+const TYPES=Object.freeze(['A319','A320','A321','A359','B738','B38M','B77W']);
+const day=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
+const instant=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,19)===s.slice(0,19);
+const matches=(s,re)=>typeof s==='string'&&re.test(s);
+function args(action,p={}){
+ if(!p||typeof p!=='object'||Array.isArray(p))return null;
+ switch(action){
+ case 'portal':return ['lat_assign_portal',{}];
+ case 'available':return instant(p.start)&&instant(p.end)&&Date.parse(p.end)>Date.parse(p.start)&&matches(p.departure,/^[A-Z0-9]{4}$/)?['lat_assign_available',{p_start:p.start,p_end:p.end,p_departure:p.departure}]:null;
+ case 'withdraw':return Number.isSafeInteger(p.id)&&p.id>0?['lat_assign_withdraw',{p_id:p.id}]:null;
+ case 'qualify':return matches(p.pilot,/^LAT[0-9]{3,19}$/)&&TYPES.includes(p.type)&&typeof p.active==='boolean'?['lat_assign_qualify',{p_matricule:p.pilot,p_type:p.type,p_active:p.active}]:null;
+ case 'preview':return day(p.day)?['lat_assign_preview',{p_day:p.day}]:null;
+ case 'release':return day(p.day)&&matches(p.flight,/^LAT[0-9]{2,4}[A-Z]?$/)?['lat_assign_release',{p_flight:p.flight,p_day:p.day}]:null;
+ case 'commit':{
+   if(!day(p.day)||!p.expected||typeof p.expected!=='object'||p.expected.date!==p.day||!Array.isArray(p.expected.rows)||p.expected.rows.length>1000)return null;
+   try{const serial=JSON.stringify(p.expected);if(Buffer.byteLength(serial)>2000000)return null;return ['lat_assign_commit',{p_day:p.day,p_expected:JSON.parse(serial)}];}catch(_){return null;}
+ }
+ default:return null;
+ }
+}
+function message(e){
+ if(['PGRST202','42883'].includes(e?.code))return 'Module d’affectation non installé sur le serveur.';
+ if(e?.code==='42501')return 'Accès pilote ou Direction non confirmé.';
+ if(['40001','55P03'].includes(e?.code))return 'Les données ont changé ou une opération est en cours. Recalcule l’aperçu.';
+ if(e?.code==='23P01')return 'Chevauchement avec un créneau, une réservation ou une affectation existante.';
+ if(['22023','23514'].includes(e?.code))return 'Date, créneau ou données invalides.';
+ return 'Confirmation indisponible. Consulte le portail avant de réessayer.';
+}
+async function request(chat,action,payload){
+ const call=args(action,payload);if(!call)return {ok:false,error:'Données de l’affectation invalides.'};
+ try{await chat.session();const r=await chat.sb.rpc(call[0],call[1]);return r.error?{ok:false,error:message(r.error)}:{ok:true,data:r.data};}
+ catch(e){return {ok:false,error:message(e)};}
+}
+module.exports={TYPES,args,message,request};

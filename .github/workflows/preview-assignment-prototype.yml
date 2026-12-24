@@ -1,0 +1,47 @@
+# Isolated PostgreSQL prototype validation, no build or publication.
+name: Verify LAT assignments prototype
+on:
+  push:
+    branches: ['preview-assignment-prototype-1.2.2-test19', 'preview-assignment-prototype-1.2.2-test19-*']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    if: github.repository == 'tedchalosse/tracker'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_assignments
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate with real PostgreSQL in isolated DB
+        env:
+          PGPASSWORD: postgres
+          PGHOST: localhost
+          PGUSER: postgres
+          PGDATABASE: mock_assignments
+        run: |
+          psql -v ON_ERROR_STOP=1 -f test/assignment-preview-postgres.sql
+          bash test/assignment-preview-concurrency.sh
+
+      - name: Validate assignment portal, no external RPC
+        run: node test/assignment-portal.js
+      - name: Validate exact Test.18 integration regressions
+        run: |
+          node --check src/main.js
+          node --check src/preload.js
+          node --check src/chat.js
+          node --check renderer/app.js
+          node --check renderer/assignments.js
+          node test/planning-operations.js
+          node test/planning-board.js
+          node test/operations.js
+          node test/modern-home.js
+          node test/modern-flights.js
+          node test/hangar-a350.js
+          node test/chat.js

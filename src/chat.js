@@ -239,7 +239,7 @@ class Chat extends EventEmitter {
       await this.session();
       const row = {
         number: clean(f.number, 8).toUpperCase(), dep_airport: clean(f.from, 4).toUpperCase(), arr_airport: clean(f.to, 4).toUpperCase(),
-        dep_utc: clean(f.dep, 5), block_min: Math.round(+f.block || 0), aircraft_type: f.type === 'B77W' ? 'B77W' : 'A320',
+        dep_utc: clean(f.dep, 5), block_min: Math.round(+f.block || 0), aircraft_type: (()=>{const type=String(f.type||'').trim().toUpperCase();if(!require('./assignment-portal').TYPES.includes(type))throw new Error('Type avion non pris en charge');return type;})(),
         days: Array.isArray(f.days) && f.days.length ? f.days.map(Number).filter((d) => d >= 1 && d <= 7) : [1, 2, 3, 4, 5, 6, 7],
         active: f.active !== false, note: clean(f.note, 200) || null
       };

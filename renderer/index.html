@@ -287,9 +287,10 @@
       <div class="body">
         <div class="planning-view-choice" role="group" aria-label="Vue du planning"><button id="planningOpsTab" type="button" class="btn red" aria-pressed="true">Exploitation du jour</button><button id="planningPrepareTab" type="button" class="btn ghost" aria-pressed="false">Préparer / réserver un vol</button></div>
         <div id="planningOperationsView">
+          <section class="card assignment-portal" id="assignmentPortal"><div class="row between wrap"><div><h2>Affectations · disponibilités volontaires</h2><p class="muted small">Affectations du programme partagé. Une affectation planifiée ne constitue pas une réservation ni un vol observé.</p></div><button class="btn ghost" type="button" id="assignmentLoad">Consulter</button></div><div id="assignmentStatus" class="muted small" role="status">Aucune lecture automatique.</div><div id="assignmentBody"></div></section>
           <div class="card plan-ops"><div class="row between wrap"><div><h2>Rotations par immatriculation</h2><p id="planOpsMeta" class="muted small" role="status">Lecture du programme et du hangar…</p></div><div class="row wrap"><button id="planOpsManage" class="btn small ghost" hidden>Gérer le programme</button><button id="planOpsRefresh" class="btn small ghost">Actualiser les sources</button></div></div>
           <label class="field plan-ops-filter">Filtrer les rotations<input id="planOpsFilter" type="search" placeholder="Immatriculation, avion, pilote, destination…" autocomplete="off"></label>
-          <details class="plan-ops-program" open><summary>Programme de la Direction · vols sans affectation confirmée</summary><div id="planOpsProgram"></div></details><div id="planOpsFleet" aria-live="polite"></div><div id="planOpsCoverage" class="muted small"></div></div>
+          <details class="plan-ops-program" open><summary>Programme de la Direction · vols sans réservation ou vol associé vérifié</summary><div id="planOpsProgram"></div></details><div id="planOpsFleet" aria-live="polite"></div><div id="planOpsCoverage" class="muted small"></div></div>
         </div>
         <div id="planningPrepareView" hidden>
         <div class="card gen-mine" id="genMine" hidden></div>
@@ -657,6 +658,7 @@
 <script src="hangar-wear.js"></script>
 <script src="debrief.js"></script>
 <script src="operations.js"></script>
+<script src="assignments.js"></script>
 <script src="planning-operations.js"></script>
 <script src="app.js"></script>
 <script src="pilot-access-admin.js"></script>
