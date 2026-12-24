@@ -1,0 +1,26 @@
+name: Vérifier programme saisonnier et long-courriers LAT
+on:
+  push:
+    branches: ['preview-catalogue-seasonal']
+permissions:
+  contents: read
+jobs:
+  seasonal:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_season
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester reprise de catalogue, dates IATA et rotations officielles
+        env:
+          PGPASSWORD: postgres
+          PGHOST: localhost
+          PGUSER: postgres
+          PGDATABASE: mock_season
+        run: psql -v ON_ERROR_STOP=1 -f test/catalogue-seasonal-postgres.sql
