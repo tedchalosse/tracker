@@ -243,3 +243,8 @@
 .identity-acars-state>span{display:grid;background:#0d213b;border:1px solid #406184;padding:12px;gap:6px;color:#bed1e9;font-size:11px;text-transform:uppercase;letter-spacing:.07em}
 .identity-acars-state b{font:700 23px Consolas,monospace;color:#eaf4ff}
 @media(max-width:700px){.identity-acars-state{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Hangar: explicitly mark local illustrations, never attribute a wrong model. */
+#tab-hgc .hg-ac .img .hg-preview-source{position:absolute;inset:auto 0 0;background:#0a1e4ae6;padding:6px 10px;color:#f5f8ff;font-size:10px;font-weight:600;z-index:1}
+#tab-hgc .hg-ac .img .hg-no-preview{display:grid;place-items:center;gap:4px;text-align:center;padding:12px}
+#tab-hgc .hg-ac .img .hg-no-preview small{font-weight:550;color:#5a708d;font-size:12px}

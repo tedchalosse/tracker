@@ -8,6 +8,7 @@ const S={plan2:{},livCat:[{reg:'F-HLAT',id:'a320',type:'A320',name:'A320'},{reg:
 const esc=x=>String(x??'');
 const ctx={S,$,esc,console,Date,document:{querySelectorAll:()=>[],addEventListener:(ev,cb)=>handlers.push(cb)},setInterval:()=>{},setTimeout:()=>{},hLocal:()=>'',showTab:()=>{},loadBookings:async()=>{},loadHangar:async()=>ctx.buildCompany(),afv:{hangarAdmin:async(...a)=>{calls.push(a);const [,reg,label,type]=a;S.hg.fleet.push({reg,type,label,active:true,condition:100,location:'LFPG'});return {ok:true};}}};
 vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../renderer/hangar-preview.js'),'utf8'),ctx);
 const start=src.indexOf('const TYPE_LABEL ='),end=src.indexOf('async function loadCompanyFleet()',start);
 assert.ok(start>=0&&end>start);
 vm.runInContext(src.slice(start,end),ctx);

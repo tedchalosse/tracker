@@ -24,7 +24,7 @@
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k')showMenu(true,true);
     if(e.key==='Escape'&&document.body.classList.contains('lat-menu-open')){showMenu(false);menu.focus();}
   });
-  const primaryName = name => companyTabs.has(name)?'company':name;
+  const primaryName = name => companyTabs.has(name)?'company':name==='calendar'?'service':name;
   function decorate(name,mode){
     activeMode=mode;if(mode!=='calendar')awaitingRoster=false;
     for(const b of primary.querySelectorAll('button')){
@@ -36,12 +36,13 @@
     if(name==='planning'){
       planning.dataset.identityMode=mode;
       id('identityPlanningKicker').textContent=mode==='calendar'?'ORGANISATION ÉQUIPAGE':'ESPACE ÉQUIPAGE';
-      id('identityPlanningTitle').textContent=mode==='calendar'?'Mon planning.':'Ma journée.';
+      id('identityPlanningTitle').textContent=mode==='calendar'?'Mon calendrier.':'Ma journée.';
       id('identityPlanningSub').textContent=mode==='calendar'?'Disponibilités et services publiés · horaires UTC':'Feuille de service pilote · horaires UTC';
       for(const b of planning.querySelectorAll('.identity-planning-switch button')){
         b.setAttribute('aria-pressed',String(b.dataset.latOpen===mode));
       }
       id('identityCalendarUnavailable').hidden=true;
+      if(mode==='service'&&id('crewRoster').open)id('crewRoster').open=false;
     }
     if(name==='vol') {
       const actual=S.flight?'acars':mode;

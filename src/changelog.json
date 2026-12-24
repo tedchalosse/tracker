@@ -1,5 +1,17 @@
 [
   {
+    "version": "1.2.2-test.31",
+    "date": "2026-12-24",
+    "added": [],
+    "fixed": [
+      "Un seul onglet Planning : Ma journée et Mon calendrier (14 jours) réunis, sans modifier les affectations, les disponibilités ni les réservations.",
+      "Hangar : illustrations locales correspondant aux immatriculations et aux types connus lorsque la photo de la livrée manque ou ne charge pas. La photo configurée reste prioritaire."
+    ],
+    "removed": [
+      "Doublon Service dans la navigation principale."
+    ]
+  },
+  {
     "version": "1.2.2-test.30",
     "date": "2026-12-24",
     "added": [

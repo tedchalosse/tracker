@@ -42,7 +42,7 @@ app.whenReady().then(async()=>{
    if(afv.fixtureServiceStatus().calls.some(x=>x==='fleetTake'||x==='genPick'||x?.pdf)||afv.fixtureAutoStatus().generated||afv.fixtureAutoStatus().assigned)throw Error('Home read booked or generated');
    q('[data-tab="missions"]').click();await wait(()=>!!document.getElementById('misDaily').querySelector('[data-mis]'),'Career mission lost');
    q('[data-tab="maj"]').click();await wait(()=>document.getElementById('tab-maj').classList.contains('on'),'Update section navigation lost');
-   await renderChangelog();UPD={state:'ready',version:'1.2.2-test.30'};renderUpdate();
+   await renderChangelog();UPD={state:'ready',version:'1.2.2-test.31'};renderUpdate();
    if(!document.getElementById('changelog').innerText.includes('Carte et rapport (fixture)')||!document.getElementById('btnInstallNow')||document.getElementById('updBanner').hidden||!document.getElementById('btnCheckUpd'))throw Error('Update controls or changelog lost');
    q('[data-tab="infos"]').click();await wait(()=>document.getElementById('tab-infos').classList.contains('on'),'Return home');
    UPD={state:'uptodate'};renderUpdate();if(document.getElementById('homeHeadline'))throw Error('Update resurrected redundant card');

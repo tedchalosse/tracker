@@ -51,6 +51,7 @@ const $=id=>elements[id]||(elements[id]={innerHTML:'',value:'',classList:{contai
 const S={plan2:{},livCat:[],hg:{fleet:[plane,{...other,type:'A350',condition:100,location:'EGLL'}],bookings:[],log,sel:plane.reg,filter:'tous',admin:false,msg:'',error:''}};
 const ctx={S,$,console,Date,esc:s=>String(s??''),document:{querySelectorAll:()=>[],addEventListener:(ev,cb)=>handlers.push(cb)},setInterval:()=>{},setTimeout:()=>{},hLocal:()=>'',showTab:()=>{},loadBookings:async()=>{},loadHangar:async()=>{}};
 vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../renderer/hangar-preview.js'),'utf8'),ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname,'../renderer/hangar-wear.js'),'utf8'),ctx);
 vm.runInContext(source.slice(source.indexOf('const TYPE_LABEL ='),source.indexOf('async function loadCompanyFleet()')),ctx);
 vm.runInContext(source.slice(source.indexOf('const hangarState ='),source.indexOf('// Ma journée : charger le plan SimBrief')),ctx);

@@ -3716,6 +3716,7 @@ function hgCardStatus(a){
   if(a.condition==null||a.condition===''||!Number.isFinite(+a.condition)||!a.location) return {k:'unknown',t:'Données incomplètes'};
   return hgStatus(a);
 }
+$('hgFleet').addEventListener?.('error',event=>{if(typeof HangarPreview!=='undefined')HangarPreview.failed(event.target);},true);
 function renderHangar() {
   const n = (S.hg.fleet || []).filter((a) => hgCardStatus(a).k === 'mt').length;
   const bd = $('hangarBadge'); if (bd) { bd.hidden = !n; bd.textContent = n; }
@@ -3735,17 +3736,18 @@ function renderHangar() {
   const query=$('hgSearch').value.trim().toUpperCase();
   const shown = st.filter(([a, x]) => (S.hg.filter === 'tous' || (S.hg.filter === 'dispo' ? x.k === 'ok' : x.k === 'mt')) && (!query || [a.reg,a.type,a.label,a.location,TYPE_LABEL[a.type],liveryOf(a.reg)?.name].filter(Boolean).join(' ').toUpperCase().includes(query)));
   $('hgResult').textContent=shown.length+' avion'+(shown.length===1?'':'s')+' sur '+F.length+(uncertain?' · données partielles':'');
-  const img = (reg) => { const c = (S.plan2.company || []).find((x) => x.reg === reg); return c && c.image ? c.image : ''; };
+  const img = (a) => { const c = (S.plan2.company || []).find((x) => x.reg === a.reg && x.type === a.type); return typeof HangarPreview!=='undefined'?HangarPreview.choose(a.reg,a.type,c?.image):{src:c?.image||'',local:false,fallback:''}; };
   $('hgFleet').innerHTML = shown.length ? shown.map(([a, x]) => {
     const c = a.condition==null||a.condition===''||!Number.isFinite(+a.condition)?null:Math.max(0,Math.min(100,Math.round(+a.condition))), col = c == null ? '#8291a7' : c >= 80 ? '#3DBA6A' : c >= 60 ? '#E0A800' : '#C8102E';
     const lf = a.last_flight;
+    const preview=img(a);
     const lastMaint = (S.hg.log || []).find((l) => l.reg === a.reg && l.kind === 'maintenance');
     const box = x.k === 'mt' && x.b ? '<div class="hg-box mt">🔧 <div><b>' + esc(lastMaint ? lastMaint.note : 'Maintenance') + '</b><br><span class="small">Disponible à ' + hLocal(x.b.until) + '</span></div><div class="hg-cd" data-cd="' + x.b.until + '"></div></div>'
       : x.k === 'mt' ? '<div class="hg-box mt">⛔ <div><b>Cloué au sol</b> : état ' + c + ' %. La direction doit terminer sa remise en état.</div></div>'
       : x.k === 'fly' ? '<div class="hg-box fly"><div><b>' + esc(x.t.replace('✈ ', '')) + '</b> jusqu’à ' + hLocal(x.b.until) + ' au plus tard.</div></div>'
       : x.k === 'ok' ? '<div class="hg-box ok"><div><b>Prêt à voler</b> depuis ' + esc(a.location) + '. Le prochain vol doit partir de là.</div></div>' : '';
     return '<div class="hg-ac' + (a.reg === S.hg.sel ? ' sel' : '') + (a.active ? '' : ' off') + '" data-hgsel="' + esc(a.reg) + '" role="button" tabindex="0" aria-pressed="' + (a.reg === S.hg.sel) + '">' +
-      '<div class="img">'+(img(a.reg)?'<img src="'+esc(img(a.reg))+'" alt="Livrée actuelle de '+esc(a.reg)+'" loading="lazy">':'<div class="hg-no-preview">Aperçu indisponible</div>')+'<span class="st hg-st ' + x.k + '">' + esc(x.t) + '</span></div><div class="bd">' +
+      '<div class="img">'+(preview.src?'<img data-hg-preview data-fallback="'+esc(preview.fallback)+'" data-preview-local="'+preview.local+'" src="'+esc(preview.src)+'" alt="'+esc(preview.local?'Illustration de la flotte LAT '+a.reg:'Livrée actuelle de '+a.reg)+'" loading="lazy">':'')+'<span class="hg-preview-source"'+(!preview.local?' hidden':'')+'>Illustration LAT · hors ligne</span><div class="hg-no-preview"'+(preview.src?' hidden':'')+'>Photo de livrée non renseignée <small>'+esc(a.type||'')+'</small></div><span class="st hg-st ' + x.k + '">' + esc(x.t) + '</span></div><div class="bd">' +
       '<div class="row between"><div><div class="reg">' + esc(a.reg) + '</div><div class="ty">' + esc([a.label || a.type, a.engine, a.sim].filter(Boolean).join(' · ')) + '</div></div><div class="hg-loc">📍 <b>' + esc(a.location||'Position inconnue') + '</b></div></div>' + box +
       '<div><div class="hg-cond">État de l’avion <span>' + (c==null?'Non renseigné':c+' %') + '</span></div><div class="hg-bar" aria-hidden="true"><i style="width:' + (c??0) + '%;background:' + col + '"></i></div></div>' +
       '<div class="hg-g3"><div><div class="k">Heures</div><b>' + (a.minutes==null?'—':hDur(a.minutes)) + '</b></div><div><div class="k">Vols</div><b>' + (a.cycles??'—') + '</b></div><div><div class="k">Grande visite</div><b>' + (a.since_check==null?'—':'dans '+Math.max(0,Math.round((150*60-a.since_check)/60))+' h') + '</b></div></div>' +

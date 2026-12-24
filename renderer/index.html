@@ -23,8 +23,7 @@
   <button type="button" class="lat-identity-brand" data-lat-open="infos" aria-label="Accueil Les Ailes Tricolores"><img src="assets/identity-lat.svg" alt=""><span><b>LES AILES TRICOLORES</b><small>ESPACE ÉQUIPAGE</small></span></button>
   <nav class="lat-primary-nav" aria-label="Rubriques principales">
     <button type="button" class="lat-tab on" data-lat-open="infos" aria-current="page">Accueil</button>
-    <button type="button" class="lat-tab" data-lat-open="service">Service</button>
-    <button type="button" class="lat-tab" data-lat-open="calendar">Planning</button>
+    <button type="button" class="lat-tab" data-lat-open="service">Planning</button>
     <button type="button" class="lat-tab" data-lat-open="dispatch">Dispatch</button>
     <button type="button" class="lat-tab" data-lat-open="acars">Suivi ACARS</button>
     <button type="button" class="lat-tab" data-lat-open="company">Compagnie</button>
@@ -303,7 +302,7 @@
         <div><div class="identity-kicker" id="identityPlanningKicker">ESPACE ÉQUIPAGE</div><h1 id="identityPlanningTitle">Ma journée.</h1><div class="sub" id="identityPlanningSub">Feuille de service pilote · horaires UTC</div></div><div class="identity-masthead-caption">Illustration de la flotte LAT</div>
       </header>
       <div class="body">
-        <div class="identity-planning-switch" aria-label="Service ou planning"><button type="button" data-lat-open="service">Ma journée</button><button type="button" data-lat-open="calendar">Mon planning · 14 jours</button></div><p id="identityCalendarUnavailable" class="identity-calendar-empty" hidden>Calendrier automatique indisponible ou en cours de vérification. Les fonctions de service existantes restent accessibles.</p>
+        <div class="identity-planning-switch" aria-label="Vues du planning"><button type="button" data-lat-open="service">Ma journée</button><button type="button" data-lat-open="calendar">Mon calendrier · 14 jours</button></div><p id="identityCalendarUnavailable" class="identity-calendar-empty" hidden>Calendrier automatique indisponible ou en cours de vérification. Les fonctions de service existantes restent accessibles.</p>
         <section class="card pilot-service" aria-labelledby="pilotServiceTitle"><div id="pilotService" aria-live="polite"><h2 id="pilotServiceTitle">Feuille de service</h2><p class="muted small">Lecture de ton planning…</p></div></section>
         <details id="serviceLegacy" class="service-details">
           <summary>Choisir un vol ou gérer ma rotation manuellement</summary>
@@ -673,6 +672,7 @@
 <script src="achicons.js"></script>
 <script src="viewport.js"></script>
 <script src="hangar-wear.js"></script>
+<script src="hangar-preview.js"></script>
 <script src="debrief.js"></script>
 <script src="operations.js"></script>
 <script src="pilot-service.js"></script>
