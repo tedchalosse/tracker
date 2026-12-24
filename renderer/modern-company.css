@@ -105,3 +105,14 @@
 :is(#tab-operations .ops-kpi,#tab-hgc .hg-kpi,#tab-stats .st-kpi) :is(b,.v){color:#fff;font-variant-numeric:tabular-nums}
 #tab-stats .st-days i{background:linear-gradient(180deg,#2c8bc3,#193751)}
 #tab-chat .chat-conversation-head{border-bottom:2px solid #49799d}
+
+/* Test.19 preview uniquement : panneau d'affectations, sans données inventées. */
+#tab-planning .assignment-portal{border-top:3px solid #347ba4;min-width:0}
+#tab-planning .assignment-direction{border-top:1px solid var(--line);margin:18px 0 0;padding-top:14px}
+#tab-planning .assignment-portal h3{margin:18px 0 8px}
+#tab-planning .assign-fields{align-items:flex-end;gap:12px;margin:10px 0}
+#tab-planning .assign-fields :is(input,select){max-width:100%;min-width:0}
+#tab-planning .assignment-scroll{overflow:auto;max-width:100%;border:1px solid var(--line);border-radius:8px;margin:8px 0}
+#tab-planning .assignment-scroll table{min-width:540px;width:100%}
+#tab-planning .assignment-scroll th{background:#11253d;color:#eef6ff;text-align:left;white-space:nowrap}
+#tab-planning #assignmentStatus{margin:10px 0}

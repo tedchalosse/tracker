@@ -970,6 +970,7 @@ S.isAdmin = false;
 async function refreshDemoAccess() {
   let a = false; try { a = !!(await afv.isAdmin()); } catch (e) { a = false; }
   S.isAdmin = a; const b = $('demoBox'); if (b) b.hidden = !a;
+  window.AssignmentsUI?.setDirectionAccess?.(a);
 }
 refreshDemoAccess();
 // simulateur fermé ou retour au menu : le tracker a annulé le vol
@@ -3593,14 +3594,14 @@ async function renderFlightAdmin(reload) {
     '<label class="field">Numéro ' + inp('faNum', e.number, 'LAT1234', 100, S.fadm.edit && S.fadm.edit.existing ? 'readonly' : '') + '</label>' +
     '<label class="field">Départ ' + inp('faFrom', e.from, 'LFPG', 70) + '</label><label class="field">Arrivée ' + inp('faTo', e.to, 'LFMN', 70) + '</label>' +
     '<label class="field">Heure (UTC) ' + inp('faDep', e.dep, '08:00', 70) + '</label><label class="field">Durée (min) ' + inp('faBlock', e.block, '90', 70, 'type="number" min="20" max="1200"') + '</label>' +
-    '<label class="field">Avion <select id="faType" style="height:34px;border:1px solid var(--line);border-radius:8px"><option value="A320"' + (e.type === 'A320' ? ' selected' : '') + '>A320</option><option value="B77W"' + (e.type === 'B77W' ? ' selected' : '') + '>777-300ER</option></select></label>' +
+    '<label class="field">Avion <select id="faType" style="height:34px;border:1px solid var(--line);border-radius:8px">'+['A319','A320','A321','A359','B738','B38M','B77W'].map(t=>'<option value="'+t+'"'+(e.type===t?' selected':'')+'>'+esc(TYPE_LABEL[t]||t)+'</option>').join('')+'</select></label>' +
     '<div class="field">Jours <div class="row" style="gap:4px">' + DAYS.map((l, i) => '<label class="check" title="' + ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'][i] + '" style="gap:2px"><input type="checkbox" data-faday="' + (i + 1) + '"' + (e.days.includes(i + 1) ? ' checked' : '') + '>' + l + '</label>').join('') + '</div></div>' +
     '<label class="field">Note ' + inp('faNote', e.note || '', 'facultatif', 180) + '</label>' +
     '<button class="btn red" data-fasave>' + (S.fadm.edit && S.fadm.edit.existing ? 'Enregistrer' : 'Ajouter') + '</button>' + (S.fadm.edit ? '<button class="btn ghost" data-facancel>Annuler</button>' : '') + '</div>' +
     '<div class="small" id="faMsg" style="margin-top:6px;color:var(--red)">' + esc(S.fadm.msg) + '</div></div>' +
     '<div class="row" style="margin:10px 0"><input id="faSearch" value="' + esc(S.fadm.q) + '" placeholder="Rechercher un vol, un aéroport…" style="width:260px;height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px"></div>' +
     '<div data-paged-table><table class="plan-t"><thead><tr><th>Vol</th><th>Trajet</th><th>Départ</th><th>Durée</th><th>Avion</th><th>Jours</th><th></th></tr></thead><tbody>' +
-    rows.slice(0, 300).map((r) => '<tr' + (r.active ? '' : ' style="opacity:.45"') + '><td class="n">' + esc(r.number) + '</td><td><b>' + esc(r.dep_airport) + ' → ' + esc(r.arr_airport) + '</b>' + (r.note ? '<div class="muted small">' + esc(r.note) + '</div>' : '') + '</td><td>' + esc(r.dep_utc) + 'Z</td><td>' + hm(r.block_min) + '</td><td>' + (r.aircraft_type === 'B77W' ? '777-300ER' : 'A320') + '</td>' +
+    rows.slice(0, 300).map((r) => '<tr' + (r.active ? '' : ' style="opacity:.45"') + '><td class="n">' + esc(r.number) + '</td><td><b>' + esc(r.dep_airport) + ' → ' + esc(r.arr_airport) + '</b>' + (r.note ? '<div class="muted small">' + esc(r.note) + '</div>' : '') + '</td><td>' + esc(r.dep_utc) + 'Z</td><td>' + hm(r.block_min) + '</td><td>' + (esc(TYPE_LABEL[r.aircraft_type]||r.aircraft_type||'Non renseigné')) + '</td>' +
       '<td class="small">' + ((r.days || []).length === 7 ? 'tous' : (r.days || []).map((d) => DAYS[d - 1]).join(' ')) + '</td><td><div class="row">' +
       (r.active ? '<button class="btn small ghost" data-faedit="' + esc(r.number) + '">Modifier</button><button class="btn small ghost" data-faoff="' + esc(r.number) + '">Retirer</button>' : '<span class="muted small">retiré</span><button class="btn small ghost" data-faon="' + esc(r.number) + '">Remettre</button>') + '</div></td></tr>').join('') +
     '</tbody></table></div>';
