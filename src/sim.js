@@ -356,4 +356,11 @@ SimLink.prototype.fenixSquawk = function () {
   return /^[0-7]{4}$/.test(c) ? c : null; // valeur qui ne ressemble pas à un code : on ne sait pas lire, pas d'alerte
 };
 
+// Lecture seulement : portes de la scène MSFS, sans réservation ni droit de vol.
+SimLink.prototype.plannedServiceGates = function (route) {
+  return require('./gate-planner').plannedServiceGates(this, route, {
+    dataType: SimConnectDataType, period: SimConnectPeriod, objectId: SimConnectConstants.OBJECT_ID_USER
+  });
+};
+
 module.exports = { SimLink, FENIX };
