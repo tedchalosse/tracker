@@ -18,6 +18,15 @@ app.whenReady().then(async()=>{
  if(calls().length!==1||!q('[data-auto-programme="replan-cancel"]'))throw Error('Stale cancellation hidden');
  afv.fixtureReplanMode('ready');q('[data-auto-programme="replan-cancel"]').click();await wait(()=>id('apReplan').textContent.includes('Historique des retraits')&&!q('[data-auto-programme="replan-cancel"]'));
  if(calls().length!==2||calls()[1].payload.expected.flight!=='LAT3208'||calls()[1].payload.attested!==true||!id('apReplan').textContent.includes('LAT0300')||!id('apReplan').textContent.includes('LAT3208'))throw Error('Wrong occurrence or lost history');
+ if(q('[data-auto-programme="restore-open"]')){
+   q('[data-auto-programme="restore-open"]').click();await wait(()=>!!q('[data-auto-programme="restore-quote"]'));
+   q('[data-auto-programme="restore-quote"]').click();await wait(()=>!!q('[data-auto-programme="restore-confirm"]')&&!id('autoProgrammeLoad').disabled);
+   if(afv.fixtureAutoStatus().calls.some(x=>x.action==='restore-confirm'))throw Error('Reprogram without explicit confirmation');
+   window.confirm=()=>false;q('[data-auto-programme="restore-confirm"]').click();await new Promise(r=>setTimeout(r,100));
+   if(afv.fixtureAutoStatus().calls.some(x=>x.action==='restore-confirm'))throw Error('Refused restore modified archive');
+   window.confirm=()=>true;q('[data-auto-programme="restore-confirm"]').click();await wait(()=>id('apReplan').textContent.includes('Reprogrammé')&&!q('[data-auto-programme="restore-open"]'));
+   if(afv.fixtureAutoStatus().calls.filter(x=>x.action==='restore-confirm').length!==1)throw Error('Restore confirm count');
+ }
  await wait(()=>!id('crewRoster').hidden);id('crewRoster').open=true;await wait(()=>!!q('[data-roster="late-long"]')&&!id('rosterLoad').disabled);
  const actualDay=new Date().toISOString().slice(0,10);Date.now=()=>Date.parse(actualDay+'T16:00:00Z');afv.fixtureLateServiceMode('mixed');
  q('[data-roster="late-long"]').click();await wait(()=>id('rosterLateResult').textContent.includes('LAT3208'));

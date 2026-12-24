@@ -2,7 +2,9 @@
   {
     "version": "1.2.2-test.33",
     "date": "2026-12-24",
-    "added": [],
+    "added": [
+      "Depuis l’historique Direction, reprogrammer explicitement pour soi le même vol retiré le même jour UTC : choix du nouvel horaire, contrôle complet des avions, qualifications et créneaux, aperçu exact, confirmation et historique conservé. Migration SQL nécessaire pour ce nouveau module."
+    ],
     "fixed": [
       "Feuille de service pilote : présentation épurée, suppression des deux encadrés explicatifs généraux. Informations de réservation, affectation, horaires, portes et provenance toujours dans le tableau ; les alertes concrètes de conflit, une rotation incomplète et le pied de page simulation restent présents."
     ],

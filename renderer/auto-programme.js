@@ -17,7 +17,7 @@
   const rows=arr(data?.rows);
   return '<p class="muted small">Réservations et programme sont distincts : un avion peut être libre au hangar mais prévu sur un vol officiel. Ne retire jamais un vol commencé ou effectué. Aucun déplacement, aucune réservation ou qualification modifiés.</p>'+
     table(['Vol officiel','Trajet / horaires UTC','Avion / position','État',''],rows.map((x,i)=>[esc(x.flight),esc(x.departure+' → '+x.arrival+' · '+stamp(x.dep_at)+' / '+stamp(x.arr_at)),esc(x.reg+' · '+x.type+' · '+x.location),esc(reasons[x.status]||'À vérifier'),replannable(x)?btn('replan-cancel',x.status==='FUTUR'?'Retirer du programme':'Clôturer non effectué','data-case="'+i+'"'):'']))+
-    '<h4>Historique des retraits du programme</h4>'+table(['Vol','Trajet','Avion','Retiré UTC'],arr(data?.history).map(x=>[esc(x.flight),esc(x.departure+' → '+x.arrival),esc(x.reg),esc(stamp(x.cancelled_at))]));
+    '<h4>Historique des retraits du programme</h4>'+table(['Vol','Trajet','Avion','Retiré UTC','État / action'],arr(data?.history).map((x,i)=>[esc(x.flight),esc(x.departure+' → '+x.arrival),esc(x.reg),esc(stamp(x.cancelled_at)),x.reprogrammed_at?esc('Reprogrammé · '+stamp(x.reprogrammed_dep_at)):x.date===new Date().toISOString().slice(0,10)?btn('restore-open','Reprogrammer le vol','data-history="'+i+'"'):esc('Retiré · date écoulée')]))+'<div id="apRestore"></div>';
  }
  function routes(p){return arr(p?.routes).filter(x=>icao(x?.departure)&&icao(x?.arrival)&&x.departure!==x.arrival);}
  function portal(p){
@@ -51,7 +51,7 @@
  let controller=null;
  function mount(w){
   const $=id=>w.document.getElementById(id);if(!$('autoProgrammePortal'))return;
-  let p=null,plan=null,replan=null,busy=false,epoch=0,admin=false;
+  let p=null,plan=null,replan=null,restoreRow=null,restoreQuote=null,busy=false,epoch=0,admin=false;
   const msg=s=>$('autoProgrammeStatus').textContent=s;
   const val=id=>$(id)?.value;
   const numField=id=>typeof val(id)==='string'&&val(id).trim()!==''?Number(val(id)):NaN;
@@ -64,15 +64,15 @@
    catch(_){if(e===epoch)msg('Confirmation indisponible. Consulte le portail avant de réessayer.');return null;}
    finally{if(e===epoch){busy=false;$('autoProgrammeLoad').disabled=false;}}
   }
-  async function load(){if(busy||!admin)return;plan=null;replan=null;p=null;paint();const r=await rpc('portal');if(!r?.data||typeof r.data!=='object'||Array.isArray(r.data))return;p=r.data;paint();msg('Lecture confirmée · aucun programme généré.');}
+  async function load(){if(busy||!admin)return;plan=null;replan=null;restoreRow=null;restoreQuote=null;p=null;paint();const r=await rpc('portal');if(!r?.data||typeof r.data!=='object'||Array.isArray(r.data))return;p=r.data;paint();msg('Lecture confirmée · aucun programme généré.');}
   const changed=()=>{if(typeof w.CustomEvent==='function'&&w.dispatchEvent)w.dispatchEvent(new w.CustomEvent('lat:service-changed'));};
   async function change(action,data,question){if(busy||!admin||!w.confirm(question))return;invalidate();const r=await rpc(action,data);if(r&&r.data!==false){await load();if((action==='generate'||action==='assign-day')&&p){await inspectDay(data.day);if(action==='assign-day'&&Number.isSafeInteger(r.data?.assigned))msg(r.data.assigned+' affectation(s) confirmée(s) par le serveur.');}changed();}else if(r)msg('Action non confirmée.');}
   async function inspectDay(day){if(!p||!validDay(day))return; $('apDay').value=day;const r=await rpc('preview',{day});if(r?.data?.date===day&&Array.isArray(r.data.rows)&&val('apDay')===day){plan=r.data;$('apPreview').innerHTML=preview(plan,p.enabled===true);msg(plan.status==='official'?'Programme officiel déjà enregistré.':plan.status==='blocked'?'Programme bloqué.':'Aperçu seulement · rien enregistré.');}else if(r)msg('Aperçu non confirmé.');}
   $('autoProgrammeLoad').addEventListener('click',load);
-  $('autoProgrammePortal').addEventListener('change',ev=>{if(ev.target?.id==='apDay')invalidate();});
+  $('autoProgrammePortal').addEventListener('change',ev=>{if(ev.target?.id==='apDay')invalidate();if(ev.target?.id==='apRestoreTime'){restoreQuote=null;if($('apRestoreQuote'))$('apRestoreQuote').innerHTML='';}});
   $('autoProgrammePortal').addEventListener('click',async ev=>{
    const b=ev.target.closest?.('[data-auto-programme]');if(!b||busy||!p||!admin)return;const a=b.dataset.autoProgramme;
-   if(a==='replan-read'){replan=null;if($('apReplan'))$('apReplan').innerHTML='';const r=await rpc(a);if(r?.data&&Array.isArray(r.data.rows)&&Array.isArray(r.data.history)){replan=r.data;$('apReplan').innerHTML=replanView(replan);msg('Programme bloquant consulté · aucune modification.');}return;}
+   if(a==='replan-read'){replan=null;restoreRow=null;restoreQuote=null;if($('apReplan'))$('apReplan').innerHTML='';const r=await rpc(a);if(r?.data&&Array.isArray(r.data.rows)&&Array.isArray(r.data.history)){replan=r.data;$('apReplan').innerHTML=replanView(replan);msg('Programme bloquant consulté · aucune modification.');}return;}
    if(a==='replan-cancel'){
     const x=arr(replan?.rows)[Number(b.dataset.case)];
     if(!replannable(x)||!w.confirm('Retirer '+x.flight+' '+x.departure+' → '+x.arrival+' prévu '+stamp(x.dep_at)+' avec '+x.reg+' ? Confirme que ce vol n’a pas débuté, n’a pas été effectué, et que l’avion est réellement à '+x.location+'. L’historique sera conservé ; aucune autre affectation, réservation ou position ne sera modifiée.'))return;
@@ -80,6 +80,30 @@
     if(r?.data?.status!=='cancelled'){if(r)msg('Retrait non confirmé : le programme ou l’état de l’avion a changé. Consulte à nouveau le programme bloquant.');return;}
     replan=null;invalidate();const fresh=await rpc('replan-read');if(fresh?.data&&Array.isArray(fresh.data.rows)){replan=fresh.data;$('apReplan').innerHTML=replanView(replan);}
     msg(x.flight+' retiré du programme et archivé. Recalcule le service sans modifier les autres vols.');changed();return;
+   }
+   if(a==='restore-open'){
+    const x=arr(replan?.history)[Number(b.dataset.history)];const today=new Date().toISOString().slice(0,10);
+    if(!x||x.reprogrammed_at||x.date!==today)return;
+    restoreRow=x;restoreQuote=null;const start=new Date(Math.ceil((Date.now()+46*60000)/60000)*60000).toISOString();
+    if(start.slice(0,10)!==today){msg('Plus de départ supplémentaire réalisable pour cette date UTC.');return;}
+    $('apRestore').innerHTML='<div class="auto-programme-mode"><h4>Reprogrammer '+esc(x.flight)+' · '+esc(x.departure+' → '+x.arrival)+'</h4><p class="muted small">Même numéro, même appareil, même journée UTC. Une nouvelle affectation à ton nom sera créée seulement si tu es qualifié, volontaire et disponible. Aucun avion réservé automatiquement.</p><div class="row wrap"><label class="field">Nouveau départ UTC<input type="datetime-local" id="apRestoreTime" value="'+esc(start.slice(0,16))+'"></label>'+btn('restore-quote','Calculer le nouvel horaire')+'</div><div id="apRestoreQuote"></div></div>';return;
+   }
+   if(a==='restore-quote'){
+    const x=restoreRow,after=String(val('apRestoreTime')||'')+':00Z';
+    if(!x||!Number.isFinite(Date.parse(after))||after.slice(0,10)!==x.date){msg('Renseigne un nouvel horaire le même jour UTC.');return;}
+    restoreQuote=null;if($('apRestoreQuote'))$('apRestoreQuote').innerHTML='';
+    const r=await rpc(a,{day:x.date,flight:x.flight,cancelledAt:x.cancelled_at,after}),candidate=r?.data?.candidate;
+    if(r?.data?.status!=='eligible'||!candidate){
+      if(r){const reasons={HEURE_OU_DATE_NON_ADMISE:'Départ trop proche ou date différente.',ARCHIVE_NON_CONFIRMEE:'Vol déjà reprogrammé ou archive modifiée.',NO_VOLUNTARY_WINDOW:'Aucun créneau volontaire compatible.',PILOTE_DEJA_OCCUPE:'Tu as déjà un vol ou une affectation en cours.',NO_COMPATIBLE_DEPARTURE:'Qualification, avion, créneau ou repos non compatible.'};msg(reasons[r.data?.reason]||'Aucun nouvel horaire admissible.');}return;
+    }
+    restoreQuote=r.data;$('apRestoreQuote').innerHTML='<div class="auto-programme-mode"><b>'+esc(candidate.flight+' · '+candidate.reg+' · '+candidate.type)+'</b><p>'+esc(stamp(candidate.dep_at)+' → '+stamp(candidate.arr_at))+' · Nouvelle affectation personnelle à confirmer</p>'+btn('restore-confirm','Confirmer la reprogrammation et mon affectation')+'</div>';msg('Aperçu vérifié, aucune réservation.');return;
+   }
+   if(a==='restore-confirm'){
+    const x=restoreQuote;if(!x||!w.confirm('Reprogrammer '+x.flight+' pour toi à '+stamp(x.candidate.dep_at)+' avec '+x.candidate.reg+' ? Tu confirmes ta disponibilité et ton souhait de reprendre ce vol. Le retrait précédent reste archivé ; aucune réservation avion automatique.'))return;
+    restoreQuote=null;const r=await rpc(a==='restore-confirm'?'restore-confirm':a,{expected:x});
+    if(r?.data?.status!=='official'){if(r)msg('Reprogrammation non confirmée. Calcule à nouveau.');return;}
+    restoreRow=null;replan=null;invalidate();const fresh=await rpc('replan-read');if(fresh?.data&&Array.isArray(fresh.data.rows)){replan=fresh.data;$('apReplan').innerHTML=replanView(replan);}
+    msg(x.flight+' reprogrammé et affecté à toi. Consulte Ma journée pour réserver et préparer.');changed();return;
    }
    if(a==='limits'){return change('limits',{max_legs:numField('apMaxLegs'),max_block:numField('apMaxBlock'),min_turn:numField('apMinTurn')},'Confirmer ces limites de capacité pour les prochains programmes ?');}
    if(a==='rule'){
@@ -108,7 +132,7 @@
    if(a==='assign-day'){if(p.enabled!==true||p.auto_assign_enabled!==true)return;const day=val('apDay');if(!validDay(day)){msg('Jour UTC invalide.');return;}return change('assign-day',{day},'Relancer les affectations admissibles sur le programme officiel existant de ce jour UTC, sans réservation automatique ?');}
    if(a==='disable'){if(p.enabled!==true)return;return change('disable',{},'Désactiver les prochaines générations et affectations automatiques ? Les programmes, affectations et catalogue existants restent conservés.');}
   });
-  function clear(){epoch++;busy=false;p=null;plan=null;replan=null; $('autoProgrammeLoad').disabled=false;paint();msg('Consulte de nouveau le portail Direction.');}
+  function clear(){epoch++;busy=false;p=null;plan=null;replan=null;restoreRow=null;restoreQuote=null; $('autoProgrammeLoad').disabled=false;paint();msg('Consulte de nouveau le portail Direction.');}
   controller={deactivate:clear,setDirectionAccess:a=>{admin=a===true;$('autoProgrammePortal').hidden=!admin;if(!admin)clear();}};
  }
  return {mount,portal,preview,replanView,validDay,setDirectionAccess:a=>controller?.setDirectionAccess(a),deactivate:()=>controller?.deactivate()};

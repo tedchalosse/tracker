@@ -23,7 +23,7 @@ jobs:
           PGHOST: localhost
           PGUSER: postgres
           PGDATABASE: mock_rotation
-        run: psql -v ON_ERROR_STOP=1 -f test/programme-replan-postgres.sql
+        run: psql -v ON_ERROR_STOP=1 -f test/programme-restore-postgres.sql
   test:
     if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-integrated-1.2.2-test.33'
     runs-on: windows-latest
