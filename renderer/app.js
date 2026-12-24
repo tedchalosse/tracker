@@ -2554,14 +2554,27 @@ async function generateServiceSheet(expected=null,automatic=false){
     return r;
   }catch(_){S.serviceMessage='PDF non généré.';return null;}
 }
+async function prepareAssignedSector(expected=null){
+    const prior=serviceModel(),shown=prior?.current,serviceOwner=S.serviceAccess?.matricule;if(!serviceOwner||S.flight||S.serviceBusy||S.gen.busy||shown?.kind!=='assignment'||!prior.canPrepare||(expected&&(!sameServiceExpected(shown,expected)||expected.matricule!==serviceOwner)))return;
+    S.serviceBusy=true;S.serviceMessage='Vérification de l’affectation…';renderPilotService();let attempted=false;
+    try{const before=await afv.pilotAccess();if(before?.status!=='active'||before.matricule!==serviceOwner)throw Error('Accès');S.plan2.data=await afv.getPlanning(true,false);await loadHangar(true);await loadBookings(true);const g=await afv.genGet(),after=await afv.pilotAccess();if(after?.status!=='active'||after.matricule!==before.matricule)throw Error('Compte');S.gen.flight=g.flight;S.gen.day=g.day;S.gen.sheetOwn=g.ownConfirmed===true;S.serviceAccess=after;
+      const m=serviceModel(),f=m?.current;if(f?.kind!=='assignment'||!m.canPrepare||!window.PilotService.sameAssignment(f,shown)||companyPlane(f.reg)?.type!==f.type)throw Error('Affectation modifiée');
+      S.plan2.myReg=f.reg;try{localStorage.setItem('lat.myReg',f.reg);}catch(_){}attempted=true;await genTake(f,f.reg,{deferDispatch:true});await loadHangar(true);await loadBookings(true);const chosen=await afv.genGet();S.gen.flight=chosen.flight;S.gen.day=chosen.day;S.gen.sheetOwn=chosen.ownConfirmed===true;const exact=serviceExpected(f),fresh=serviceModel();if(S.gen.sheetOwn===true&&fresh?.current?.booking==='confirmed'&&sameServiceExpected(fresh.current,exact)&&sameServiceExpected(S.gen.flight,exact)){if(S.serviceAutoKey===servicePreparedKey(exact)){S.serviceMessage='Réservation confirmée. Feuille déjà affichée, SimBrief déjà ouvert.';watchSimbrief(S.gen.flight,S.gen.flight.number,S.serviceAutoSince||Date.now(),true);void checkSimbrief();}else await generateServiceSheet(exact,true);}else S.serviceMessage=S.gen.msg||'Réservation non confirmée. Réessaie depuis Ma journée.';
+    }catch(_){S.serviceMessage=attempted?'Résultat de réservation à vérifier.':'Affectation, compte ou disponibilité non confirmée. Aucune réservation demandée.';}finally{S.serviceBusy=false;renderPlanning();}
+}
+// The explicit consent in "Confirmer et préparer ce départ" includes the
+// exact aircraft reservation. Reuse the same verified pathway as Ma journée.
 window.addEventListener?.('lat:service-prepare',async ev=>{
   if(!$('tab-planning')?.classList?.contains('on')||S.serviceBusy)return;
-  const expected=ev.detail,who=S.serviceAccess?.matricule;if(!who||!expected)return;
-  S.serviceBusy=true;
+  const expected=ev.detail,who=S.serviceAccess?.matricule;if(!who||!expected||expected.matricule!==who)return;
+  let ready=false;S.serviceBusy=true;
   try{await loadPlanning(true,false);const m=serviceModel(),f=m?.current;
-    if(S.serviceAccess?.matricule!==who||f?.kind!=='assignment'||!m.assignmentKnown||!sameServiceExpected(f,expected)){S.serviceMessage='Affectation confirmée ; actualise Ma journée pour préparer la feuille exacte.';return;}
-    await generateServiceSheet(expected,true);
+    if(S.serviceAccess?.matricule!==who||f?.kind!=='assignment'||!m.assignmentKnown||!sameServiceExpected(f,expected)){S.serviceMessage='Affectation confirmée ; actualise Ma journée pour terminer la préparation.';return;}
+    if(f.localPrepared&&f.booking==='confirmed'){S.serviceMessage='Départ déjà réservé et préparé.';return;}
+    if(!m.canPrepare){S.serviceMessage='Affectation confirmée ; réservation non confirmée. Vérifie Ma journée.';return;}
+    ready=true;
   }finally{S.serviceBusy=false;renderPilotService();}
+  if(ready)await prepareAssignedSector(expected);
 });
 $('serviceLegacy')?.addEventListener('toggle',()=>{if($('serviceLegacy').open&&!S.gen.res&&!S.gen.dayRes)void genLoad();});
 $('serviceDirection')?.addEventListener('toggle',()=>{if($('serviceDirection').open&&!$('serviceDirection').hidden)void renderFlightAdmin();});
@@ -2664,14 +2677,7 @@ $('pilotService')?.addEventListener('click',async ev=>{
   if(ev.target.closest('[data-service-dispatch]')){await openLatDispatch();return;}
   if(ev.target.closest('[data-service-refresh]')){if(!S.serviceBusy)await loadPlanning(true);return;}
   if(ev.target.closest('[data-service-legacy]')){if(!$('serviceLegacy').hidden)$('serviceLegacy').open=true;return;}
-  if(ev.target.closest('[data-service-assigned]')){
-    const prior=serviceModel(),shown=prior?.current;if(S.serviceBusy||S.gen.busy||shown?.kind!=='assignment'||!prior.canPrepare)return;
-    S.serviceBusy=true;S.serviceMessage='Vérification de l’affectation…';renderPilotService();let attempted=false;
-    try{const before=await afv.pilotAccess();if(before?.status!=='active')throw Error('Accès');S.plan2.data=await afv.getPlanning(true,false);await loadHangar(true);await loadBookings(true);const g=await afv.genGet(),after=await afv.pilotAccess();if(after?.status!=='active'||after.matricule!==before.matricule)throw Error('Compte');S.gen.flight=g.flight;S.gen.day=g.day;S.gen.sheetOwn=g.ownConfirmed===true;S.serviceAccess=after;
-      const m=serviceModel(),f=m?.current;if(f?.kind!=='assignment'||!m.canPrepare||!window.PilotService.sameAssignment(f,shown)||companyPlane(f.reg)?.type!==f.type)throw Error('Affectation modifiée');
-      S.plan2.myReg=f.reg;try{localStorage.setItem('lat.myReg',f.reg);}catch(_){}attempted=true;await genTake(f,f.reg,{deferDispatch:true});await loadHangar(true);await loadBookings(true);const chosen=await afv.genGet();S.gen.flight=chosen.flight;S.gen.day=chosen.day;S.gen.sheetOwn=chosen.ownConfirmed===true;const exact=serviceExpected(f),fresh=serviceModel();if(S.gen.sheetOwn===true&&fresh?.current?.booking==='confirmed'&&sameServiceExpected(fresh.current,exact)&&sameServiceExpected(S.gen.flight,exact)){if(S.serviceAutoKey===servicePreparedKey(exact)){S.serviceMessage='Réservation confirmée. Feuille déjà affichée, SimBrief déjà ouvert.';watchSimbrief(S.gen.flight,S.gen.flight.number,S.serviceAutoSince||Date.now(),true);void checkSimbrief();}else await generateServiceSheet(exact,true);}else S.serviceMessage=S.gen.msg||'Réservation non confirmée. Réessaie depuis Ma journée.';
-    }catch(_){S.serviceMessage=attempted?'Résultat de réservation à vérifier.':'Affectation, compte ou disponibilité non confirmée. Aucune réservation demandée.';}finally{S.serviceBusy=false;renderPlanning();}return;
-  }
+  if(ev.target.closest('[data-service-assigned]')){await prepareAssignedSector();return;}
   if(ev.target.closest('[data-service-import]')){
     if(S.serviceBusy)return;S.serviceBusy=true;S.serviceMessage='Lecture du dossier SimBrief…';renderPilotService();
     try{const before=await afv.pilotAccess();if(before?.status!=='active')throw Error('Accès pilote non confirmé');const p=await afv.loadSimbrief();const after=await afv.pilotAccess();if(after?.status!=='active'||after.matricule!==before.matricule)throw Error('Compte modifié');S.serviceAccess=after;S.serviceManualOwner=after.matricule;S.serviceManual=p;S.serviceMessage='Dossier consulté · aucune réservation ni modification du plan Tracker.';}
