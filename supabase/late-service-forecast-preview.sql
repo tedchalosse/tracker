@@ -120,7 +120,7 @@ begin
     and s.type in('A359','B77W') and public.lat_late_aircraft_idle(s)
     and s.updated_at between now()-interval '24 hours' and now()+interval '15 seconds'
     and g.block between 240 and 720 and (g.dep at time zone 'UTC')::date=d
-    and (g.dep+make_interval(mins=>g.block) at time zone 'UTC')::date>d
+    and ((g.dep+make_interval(mins=>g.block)) at time zone 'UTC')::date>d
     and ((g.dep-interval '45 minutes') at time zone 'UTC')::date=d
     and g.dep-interval '45 minutes'>=now()+interval '1 minute'
     and g.block+t.turn+45<=960
@@ -139,4 +139,5 @@ begin
 end $$;
 revoke all on function public.lat_late_service_preview(text,timestamptz) from public,anon,authenticated;
 grant execute on function public.lat_late_service_preview(text,timestamptz) to authenticated;
+notify pgrst,'reload schema';
 commit;
