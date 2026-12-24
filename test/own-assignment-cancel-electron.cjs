@@ -22,6 +22,10 @@ app.whenReady().then(async()=>{
  const booked=serviceModel().current;await afv.fleetTake(booked.reg,booked.arrEst+7200000);await afv.genPick(booked);await loadPlanning(true,false);await wait(()=>serviceModel().current?.localPrepared&&!!q('[data-service-cancel]'));
  q('[data-service-cancel]').click();await wait(()=>!S.serviceBusy&&id('pilotService').textContent.includes('Affectation '+booked.number+' annulée'));
  if(serviceModel().current?.number===booked.number||S.gen.flight||S.plan2.book.list.some(x=>x.mine)||requests().length!==1||Date.parse(requests()[0].payload.bookingUntil)!==booked.arrEst+7200000)throw Error('Exact booking/local selection not cleared');
+ await prepareFixture();afv.fixtureReviewAssignment(true);await loadPlanning(true,false);await wait(()=>!!q('[data-service-review-cancel]')&&!q('[data-service-review-cancel]').disabled);
+ const review=serviceModel().reviewedAssignments[0];if(serviceModel().current||review.kind!=='assignment-review'||!id('pilotService').textContent.includes('Affectations à revoir'))throw Error('Invalid assignment hidden');
+ q('[data-service-review-cancel]').click();await wait(()=>!S.serviceBusy&&id('pilotService').textContent.includes('Affectation '+review.number+' annulée'));
+ if(serviceModel().reviewedAssignments.length||q('[data-service-review-cancel]')||requests().length!==1)throw Error('Reviewed assignment not released');
  return {ok:true};
  }catch(e){return {ok:false,error:String(e?.stack||e)};}})()`);
  assert.ok(result.ok,JSON.stringify(result));console.log('PASS explicit cancellation, no request on refusal, safe missing RPC, unreserved and exact booked assignment, confirmed refresh');clearTimeout(timer);app.exit(0);

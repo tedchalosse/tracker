@@ -67,6 +67,22 @@ function ownAssignments(program,schedule,now){
  const overlap=new Set();for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++)if(rows[i].depEst<rows[j].arrEst&&rows[j].depEst<rows[i].arrEst){overlap.add(rows[i].key);overlap.add(rows[j].key);}
  return rows.filter(x=>!overlap.has(x.key));
 }
+// Keep authenticated, future planned rows that cannot be prepared visible as
+// "à revoir", never as an official/qualified flight. Exact raw identity is
+// independent of the current catalogue or availability validation.
+function reviewRows(program,known,confirmed,g,now){
+ if(!known)return [];
+ const rows=[];
+ for(const a of array(program?.assignment?.rows)){
+  const dep=Date.parse(a?.dep_at),end=Date.parse(a?.arr_at),n=num(a?.flight),from=code(a?.departure),to=code(a?.arrival),r=reg(a?.reg),kind=aircraft(a?.type);
+  if(a?.state!=='planned'||!/^LAT[0-9]{2,4}[A-Z]?$/.test(n)||!from||!to||from===to||!r||!['A319','A320','A321','A359','B738','B38M','B77W'].includes(kind)||!Number.isFinite(dep)||dep<=now||!Number.isFinite(end)||end<=dep||end-dep>DAY||a.date!==new Date(dep).toISOString().slice(0,10))continue;
+  const f={key:'review:'+n+':'+a.date,number:n,from,to,type:kind,reg:r,depEst:dep,arrEst:end,kind:'assignment-review'};
+  const exact=x=>!!x&&['number','from','to','type','reg','depEst','arrEst'].every(k=>x[k]===f[k]);
+  if(confirmed.some(exact))continue;
+  rows.push({...f,localPrepared:exact(g)&&!g.doneAt});
+ }
+ return rows.sort((a,b)=>a.depEst-b.depEst);
+}
 function sameAssignment(x,y){return !!x&&!!y&&['key','number','from','to','type','reg','depEst','arrEst'].every(k=>x[k]===y[k]);}
 function reportProof(reports,who,f,now){
  if(!/^LAT\d{3,19}$/.test(who||'')||!f.key||!f.reg)return null;
@@ -82,7 +98,7 @@ function simbrief(p){
 }
 function build({now=Date.now(),access,ownConfirmed=false,flight,day,plan,manualPlan,program,hg,book,selectedReg,reports,pilotName,presentation=45}={}){
  const authorized=access?.status==='active'&&/^LAT\d{3,19}$/.test(access?.matricule||'');
- const result={authorized,pilot:authorized?clean(pilotName,48):'',matricule:authorized?access.matricule:'',current:null,next:null,turnMinutes:null,presentation: [30,45,60,90].includes(presentation)?presentation:0,presentationAt:null,planes:[],selected:null,available:[],programKnown:false,localUnavailable:false,mode:modeOf(program),assignmentKnown:false,assignments:[],localConflict:false,canPrepare:false};
+ const result={authorized,pilot:authorized?clean(pilotName,48):'',matricule:authorized?access.matricule:'',current:null,next:null,turnMinutes:null,presentation: [30,45,60,90].includes(presentation)?presentation:0,presentationAt:null,planes:[],selected:null,available:[],programKnown:false,localUnavailable:false,mode:modeOf(program),assignmentKnown:false,assignments:[],reviewedAssignments:[],localConflict:false,canPrepare:false};
  if(!authorized)return result;
  const schedule=confirmedProgram(program,now);result.programKnown=programFresh(program,now);result.assignmentKnown=result.mode==='auto_official'&&result.programKnown&&program?.assignment?.status==='confirmed'&&fresh(program.assignment.readAt,now,15*MIN)&&Array.isArray(program.assignment.rows);
  const all=array(hg?.fleet),seen=new Set(),dupes=new Set();for(const h of all){if(seen.has(h?.reg))dupes.add(h.reg);else seen.add(h?.reg);}
@@ -92,6 +108,7 @@ function build({now=Date.now(),access,ownConfirmed=false,flight,day,plan,manualP
  const g=ownConfirmed===true?leg(flight):null;
  if(result.mode==='auto_official'){
    result.assignments=ownAssignments(program,schedule,now).map(f=>{const h=all.filter(x=>x.reg===f.reg),status=h.length===1?bookingState(h[0],hg,book,now):'unknown';return {...f,booking:status==='mine'?'confirmed':'unknown',reportAt:reportProof(reports,access.matricule,f,now)};});
+   result.reviewedAssignments=reviewRows(program,result.assignmentKnown,result.assignments,g,now);
    const pending=result.assignments.filter(x=>!x.reportAt&&x.arrEst>now);
    const chosen=pending.find(x=>sameAssignment(x,g)&&!g.doneAt)||pending[0];
    if(chosen){

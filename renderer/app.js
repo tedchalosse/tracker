@@ -2468,10 +2468,15 @@ function renderPilotService(){
     const dispatchUnavailable=!!S.plan2.dayErr||!S.store?.settings?.simbrief;
     const action=assigned&&!c.localPrepared?'<button type="button" class="btn red" data-service-assigned'+(!m.canPrepare||S.serviceBusy?' disabled':'')+'>Réserver et préparer ce vol</button>':prepared&&!planOk&&(!S.sbWatch||S.plan2.dayErr)?'<a class="btn red" data-daysb href="'+e(planSimbrief(S.gen.flight))+'" target="_blank" rel="noopener">Ouvrir SimBrief</a>':'';
     html+='<div class="service-actions row wrap">'+action+(assigned&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-cancel'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Annuler ce vol</button>':'')+(prepared&&!planOk&&S.plan2.dayErr?'<button type="button" class="btn ghost" data-dayload>Réessayer l’import</button>':'')+(prepared&&!planOk&&dispatchUnavailable?'<button type="button" class="btn ghost" data-service-dispatch>Utiliser LAT Dispatch</button>':'')+(planOk?'<span class="muted small">✓ '+(S.plan?.latDispatch?'Dossier LAT Dispatch chargé':'Plan SimBrief chargé')+'</span>':prepared?'<span class="muted small">'+e(S.plan2.dayErr||'Le plan sera chargé automatiquement après Generate Flight.')+'</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'</div>';
+  }else if(m.reviewedAssignments?.length){
+    // The following explicit review panel replaces the misleading empty state.
   }else if(m.localUnavailable){
     html+='<div class="service-empty"><h3>Sélection locale à vérifier</h3><p class="muted small">Aucun vol personnel confirmé. La feuille ne reprend pas une sélection d’un autre compte.</p><button class="btn ghost" data-service-import>Consulter mon dossier SimBrief</button></div>';
   }else{
     html+='<div class="service-empty"><h3>'+e(manual?'Aucun vol sélectionné':'Aucun vol affecté confirmé')+'</h3><p class="muted small">'+e(manual?'Choisis un vol du programme de la compagnie ou importe ton dossier SimBrief. Rien n’est réservé automatiquement.':'Aucune affectation personnelle à présenter pour le moment. Tu peux consulter ton dossier SimBrief manuel, sans le présenter comme une affectation.')+'</p><button class="btn ghost" data-service-import>Importer mon dossier SimBrief</button></div>';
+  }
+  if(m.reviewedAssignments?.length){
+    html+='<div class="service-empty"><h3>Affectations à revoir</h3><p class="muted small">Ces affectations sont encore enregistrées, mais ne permettent pas de préparer un vol. Elles peuvent bloquer le calcul d’un autre service. Retire seulement celle que tu ne souhaites plus effectuer.</p>'+m.reviewedAssignments.map((f,i)=>'<div class="service-offer"><div><b>'+e(f.number+' · '+f.from+' → '+f.to)+'</b><small>'+e(f.reg+' · '+f.type+' · '+serviceTime(f.depEst)+' – '+serviceTime(f.arrEst))+' · À revoir</small></div><button type="button" class="btn ghost small" data-service-review-cancel="'+i+'"'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Annuler ce vol</button></div>').join('')+'</div>';
   }
   if(manual&&(m.available.length||!m.current||m.current.kind==='manual')){
     const selected=m.selected;
@@ -2619,13 +2624,13 @@ async function openLatDispatch(){
 // Withdraw only the exact, still-future assignment displayed to the authenticated pilot.
 async function cancelOwnAssignment(shown){
   const before=serviceModel(),who=before?.matricule;
-  if(!before?.authorized||!before.assignmentKnown||shown?.kind!=='assignment'||!who||shown.reportAt||shown.depEst<=Date.now()||S.flight||S.serviceBusy||S.gen.busy)return;
+  if(!before?.authorized||!before.assignmentKnown||!['assignment','assignment-review'].includes(shown?.kind)||!who||shown.reportAt||shown.depEst<=Date.now()||S.flight||S.serviceBusy||S.gen.busy)return;
   if(!window.confirm('Retirer ton affectation '+shown.number+' '+shown.from+' → '+shown.to+' ? La réservation exacte sera libérée si elle est confirmée. Le vol reste au programme de la compagnie.'))return;
   S.serviceBusy=true;let message='Annulation non confirmée. Actualise Ma journée.';
   try{
     await loadPlanning(true,false);
-    const m=serviceModel(),f=m?.current;
-    if(!m?.authorized||m.matricule!==who||!m.assignmentKnown||f?.kind!=='assignment'||!window.PilotService.sameAssignment(f,shown)||f.reportAt||f.depEst<=Date.now()||S.flight)throw Error('Affectation ou compte modifié. Aucune annulation demandée.');
+    const m=serviceModel(),f=shown.kind==='assignment-review'?m?.reviewedAssignments?.find(x=>window.PilotService.sameAssignment(x,shown)):m?.current;
+    if(!m?.authorized||m.matricule!==who||!m.assignmentKnown||f?.kind!==shown.kind||!window.PilotService.sameAssignment(f,shown)||f.reportAt||f.depEst<=Date.now()||S.flight)throw Error('Affectation ou compte modifié. Aucune annulation demandée.');
     const iso=t=>new Date(t).toISOString().replace(/\.000Z$/,'Z');
     const b=bookingOf(f.reg),bookingUntil=b?.mine===true&&!b.maint&&f.localPrepared&&S.gen.sheetOwn===true&&sameServiceExpected(S.gen.flight,f)&&b.until===f.arrEst+7200000?iso(b.until):null;
     const r=await afv.assignmentRequest('release-own',{flight:f.number,day:iso(f.depEst).slice(0,10),reg:f.reg,dep:iso(f.depEst),arr:iso(f.arrEst),from:f.from,to:f.to,type:f.type,bookingUntil});
@@ -2637,11 +2642,15 @@ async function cancelOwnAssignment(shown){
     if(S.sbWatch?.f&&sameServiceExpected(S.sbWatch.f,f)){clearInterval(S.nextPoll);S.sbWatch=null;S.plan2.dayErr='';}
     await loadPlanning(true,false);await loadHangar(true);await loadBookings(true);await renderDayNext(false);loadInfosNext();
     const after=serviceModel();
-    message=after?.authorized&&after.matricule===who&&after.assignmentKnown&&!after.assignments.some(x=>window.PilotService.sameAssignment(x,shown))?'Affectation '+shown.number+' annulée. Le programme de la compagnie reste inchangé.':'Annulation reçue ; actualise Ma journée pour confirmer le nouveau planning.';
+    const portalRows=S.plan2.data?.service?.assignment?.rows||[];
+    const released=portalRows.some(x=>x.state==='released'&&x.flight===shown.number&&x.reg===shown.reg&&x.type===shown.type&&x.departure===shown.from&&x.arrival===shown.to&&Date.parse(x.dep_at)===shown.depEst&&Date.parse(x.arr_at)===shown.arrEst);
+    message=after?.authorized&&after.matricule===who&&after.assignmentKnown&&released?'Affectation '+shown.number+' annulée. Le programme de la compagnie reste inchangé.':'Annulation reçue ; actualise Ma journée pour confirmer le nouveau planning.';
   }catch(e){message=e.message||message;}
   finally{S.serviceBusy=false;S.serviceMessage=message;renderPlanning();}
 }
 $('pilotService')?.addEventListener('click',async ev=>{
+  const reviewCancel=ev.target.closest('[data-service-review-cancel]');
+  if(reviewCancel){const i=Number(reviewCancel.dataset.serviceReviewCancel);if(Number.isInteger(i)&&i>=0)await cancelOwnAssignment(serviceModel()?.reviewedAssignments?.[i]);return;}
   if(ev.target.closest('[data-service-cancel]')){await cancelOwnAssignment(serviceModel()?.current);return;}
   if(ev.target.closest('[data-service-dispatch]')){await openLatDispatch();return;}
   if(ev.target.closest('[data-service-refresh]')){if(!S.serviceBusy)await loadPlanning(true);return;}
