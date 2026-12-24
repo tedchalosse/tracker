@@ -6,7 +6,7 @@ create table if not exists public.company_flights (
   arr_airport text not null check (arr_airport ~ '^[A-Z0-9]{4}$' and arr_airport <> dep_airport),
   dep_utc text not null check (dep_utc ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
   block_min integer not null check (block_min between 20 and 1200),
-  aircraft_type text not null check (aircraft_type in ('A320', 'B77W')),
+  aircraft_type text not null check (aircraft_type in ('A319','A320','A321','A359','B738','B38M','B77W')),
   days smallint[] not null default '{1,2,3,4,5,6,7}',  -- 1 = lundi … 7 = dimanche
   active boolean not null default true,
   note text check (note is null or char_length(note) <= 200),
