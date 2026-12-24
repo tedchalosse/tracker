@@ -53,6 +53,6 @@ assert.deepEqual(api.args('late-service-preview',{departure:'LFPG',after:'2026-1
 (async()=>{
  const calls=[];const chat={session:async()=>{},sb:{rpc:async(name,p)=>{calls.push([name,p]);return name==='lat_late_service_preview'?{error:{code:'PGRST202'}}:{data:{rows:[first]}};}}};
  const out=await api.request(chat,'late-service-preview',{departure:'LFPG',after:'2026-12-24T13:30:00Z'});
- assert.deepEqual(out,{ok:true,data:{rows:[first]}});assert.deepEqual(calls.map(x=>x[0]),['lat_late_service_preview','lat_late_preview']);
+ assert.deepEqual(out,{ok:true,data:{rows:[first],service_forecast_unavailable:true}});assert.match(ui.lateResults(out.data),/Les rotations prévisionnelles nécessitent l’activation du module serveur/);assert.match(ui.lateResults(out.data),/Confirmer ce départ/);assert.deepEqual(calls.map(x=>x[0]),['lat_late_service_preview','lat_late_preview']);
  console.log('PASS new read-only service preview, first-only confirm, projected legs and explicit night invitation fallback');
 })().catch(err=>{console.error(err);process.exitCode=1;});
