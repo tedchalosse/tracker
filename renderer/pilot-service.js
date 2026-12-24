@@ -17,12 +17,16 @@ function leg(x){
   model:clean(x.model,32)||type,depEst:valid?departure:null,arrEst:valid?arrival:null,blockMin:valid?(arrival-departure)/MIN:null,distKm:Number.isFinite(x.distKm)&&x.distKm>=0?x.distKm:null,
   cat:['court','moyen','long'].includes(x.cat)?x.cat:'',doneAt:time(x.doneAt)};
 }
-function programFresh(p,now){return !p?.error&&p?.source?.name==='programme de la compagnie'&&fresh(p?.source?.generatedAt,now,15*MIN)&&Array.isArray(p?.flights);}
+const modeOf=p=>['non_installé','manual_catalogue','auto_official','auto_not_generated','inconnu'].includes(p?.source?.autoMode)?p.source.autoMode:(p?.source&&p.source.autoMode==null?'manual_catalogue':'inconnu');
+const manualMode=m=>m==='non_installé'||m==='manual_catalogue';
+function programFresh(p,now){const m=modeOf(p);return (manualMode(m)||m==='auto_official')&&!p?.error&&p?.source?.name==='programme de la compagnie'&&fresh(p?.source?.generatedAt,now,15*MIN)&&Array.isArray(p?.flights);}
 function confirmedProgram(p,now){
  if(!programFresh(p,now))return [];
  const keyed=new Map(),occurrences=new Map(),bad=new Set();
  for(const x of p.flights){const f=x?.scheduled===true?leg(x):null;if(!f||!f.key||!f.number||!f.depEst||!f.arrEst||!Number.isInteger(f.blockMin))continue;
-  const occurrence=f.number+'|'+f.depEst,signature=[f.key,f.number,f.from,f.to,f.type,f.depEst,f.arrEst].join('|');
+  const auto=modeOf(p)==='auto_official',planned=reg(x.plannedReg);if(auto&&(!planned||x.official!==true||x.review===true))continue;
+  if(auto){f.reg=planned;f.plannedReg=planned;f.official=true;}
+  const occurrence=f.number+'|'+f.depEst,signature=[f.key,f.number,f.from,f.to,f.type,f.depEst,f.arrEst,f.plannedReg||''].join('|');
   for(const other of [keyed.get(f.key),occurrences.get(occurrence)])if(other&&other.signature!==signature){bad.add(f.key);bad.add(other.f.key);}
   if(!keyed.has(f.key))keyed.set(f.key,{signature,f});if(!occurrences.has(occurrence))occurrences.set(occurrence,{signature,f});
  }
@@ -43,8 +47,27 @@ function maintenanceFit(h){
   return !!h&&n(h.since_check)&&Number(h.since_check)<9000&&n(h.pending_maint)&&Number(h.pending_maint)===0&&h.pending_hard===false;
 }
 function exactProgram(leg,p){
- return p.find(x=>x.key===leg.key&&x.number===leg.number&&x.from===leg.from&&x.to===leg.to&&x.type===leg.type&&x.depEst===leg.depEst&&x.arrEst===leg.arrEst)||null;
+ return p.find(x=>x.key===leg.key&&x.number===leg.number&&x.from===leg.from&&x.to===leg.to&&x.type===leg.type&&x.depEst===leg.depEst&&x.arrEst===leg.arrEst&&(!x.plannedReg||x.plannedReg===leg.reg))||null;
 }
+function ownAssignments(program,schedule,now){
+ const p=program?.assignment;if(modeOf(program)!=='auto_official'||!programFresh(program,now)||p?.status!=='confirmed'||!fresh(p.readAt,now,15*MIN)||!Array.isArray(p.rows))return [];
+ const known=array(p.qualifications),byKey=new Map(),bad=new Set();
+ const iso=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(v)&&Number.isFinite(Date.parse(v))?Date.parse(v):null;
+ for(const r of p.rows){
+  if(r?.state!=='planned'||r.review===true||r.review!==false&&r.review!=null)continue;
+  const dep=iso(r.dep_at),arr=iso(r.arr_at),date=typeof r.date==='string'?r.date:'';
+  if(dep===null||arr===null||date!==new Date(dep).toISOString().slice(0,10)||arr<=dep)continue;
+  const match=schedule.filter(x=>x.number===num(r.flight)&&x.from===code(r.departure)&&x.to===code(r.arrival)&&x.type===aircraft(r.type)&&x.plannedReg===reg(r.reg)&&x.depEst===dep&&x.arrEst===arr);
+  if(match.length!==1)continue;
+  const f=match[0], row={...f,kind:'assignment',source:'Programme officiel daté · affectation personnelle',assigned:true,assignmentStatus:'planned',assignmentProofAt:p.readAt,official:true,qualified:known.some(q=>q?.type===f.type&&q.active===true)};
+  if(byKey.has(f.key)){const prev=byKey.get(f.key);if(prev.reg!==row.reg||prev.depEst!==row.depEst||prev.arrEst!==row.arrEst)bad.add(f.key);}else byKey.set(f.key,row);
+ }
+ const rows=[...byKey.values()].filter(x=>!bad.has(x.key)).sort((a,b)=>a.depEst-b.depEst);
+ // An overlapping pair for one pilot is not a usable assignment, even if returned by the server.
+ const overlap=new Set();for(let i=0;i<rows.length;i++)for(let j=i+1;j<rows.length;j++)if(rows[i].depEst<rows[j].arrEst&&rows[j].depEst<rows[i].arrEst){overlap.add(rows[i].key);overlap.add(rows[j].key);}
+ return rows.filter(x=>!overlap.has(x.key));
+}
+function sameAssignment(x,y){return !!x&&!!y&&['key','number','from','to','type','reg','depEst','arrEst'].every(k=>x[k]===y[k]);}
 function reportProof(reports,who,f,now){
  if(!/^LAT\d{3,19}$/.test(who||'')||!f.key||!f.reg)return null;
  const matches=array(reports).filter(r=>r?.mode==='sim'&&r.pilotMatricule===who&&r.companyReg===f.reg&&r.plannedKey===f.key&&r.from===f.from&&r.to===f.to&&typeof r.recoveryId==='string'&&r.recoveryId&&Number.isFinite(Date.parse(r.date))&&Date.parse(r.date)<=now);
@@ -59,14 +82,28 @@ function simbrief(p){
 }
 function build({now=Date.now(),access,ownConfirmed=false,flight,day,plan,manualPlan,program,hg,book,selectedReg,reports,pilotName,presentation=45}={}){
  const authorized=access?.status==='active'&&/^LAT\d{3,19}$/.test(access?.matricule||'');
- const result={authorized,pilot:authorized?clean(pilotName,48):'',matricule:authorized?access.matricule:'',current:null,next:null,turnMinutes:null,presentation: [30,45,60,90].includes(presentation)?presentation:0,presentationAt:null,planes:[],selected:null,available:[],programKnown:false,localUnavailable:false};
+ const result={authorized,pilot:authorized?clean(pilotName,48):'',matricule:authorized?access.matricule:'',current:null,next:null,turnMinutes:null,presentation: [30,45,60,90].includes(presentation)?presentation:0,presentationAt:null,planes:[],selected:null,available:[],programKnown:false,localUnavailable:false,mode:modeOf(program),assignmentKnown:false,assignments:[],localConflict:false,canPrepare:false};
  if(!authorized)return result;
- const schedule=confirmedProgram(program,now);result.programKnown=programFresh(program,now);
+ const schedule=confirmedProgram(program,now);result.programKnown=programFresh(program,now);result.assignmentKnown=result.mode==='auto_official'&&result.programKnown&&program?.assignment?.status==='confirmed'&&fresh(program.assignment.readAt,now,15*MIN)&&Array.isArray(program.assignment.rows);
  const all=array(hg?.fleet),seen=new Set(),dupes=new Set();for(const h of all){if(seen.has(h?.reg))dupes.add(h.reg);else seen.add(h?.reg);}
  result.planes=all.filter(h=>!dupes.has(h?.reg)&&maintenanceFit(h)).map(h=>({reg:reg(h.reg),type:aircraft(h.type),location:code(h.location),state:bookingState(h,hg,book,now),remaining:9000-Number(h.since_check)})).filter(h=>h.reg&&h.type&&['available','mine'].includes(h.state)).sort((a,b)=>a.reg.localeCompare(b.reg));
  result.selected=result.planes.find(a=>a.reg===selectedReg)||result.planes[0]||null;
  if(flight&&ownConfirmed!==true)result.localUnavailable=true;
  const g=ownConfirmed===true?leg(flight):null;
+ if(result.mode==='auto_official'){
+   result.assignments=ownAssignments(program,schedule,now).map(f=>{const h=all.filter(x=>x.reg===f.reg),status=h.length===1?bookingState(h[0],hg,book,now):'unknown';return {...f,booking:status==='mine'?'confirmed':'unknown',reportAt:reportProof(reports,access.matricule,f,now)};});
+   const pending=result.assignments.filter(x=>!x.reportAt&&x.arrEst>now);
+   const chosen=pending.find(x=>sameAssignment(x,g)&&!g.doneAt)||pending[0];
+   if(chosen){
+     result.current={...chosen,localPrepared:sameAssignment(chosen,g)&&!g.doneAt};
+     result.localConflict=!!(flight&&(!g||!g.doneAt&&!sameAssignment(chosen,g)));
+     const h=result.planes.find(x=>x.reg===chosen.reg);result.selected=h||null;
+     result.canPrepare=!!(!result.localConflict&&!result.current.localPrepared&&chosen.qualified&&chosen.depEst>=now&&h&&h.type===chosen.type&&h.location===chosen.from&&chosen.blockMin<h.remaining&&!array(book?.list).some(x=>x?.mine===true&&x.reg!==chosen.reg&&x.until>now));
+     const next=pending.find(x=>x.depEst>=chosen.arrEst&&x.key!==chosen.key);if(next){result.next=next;if(next.reg===chosen.reg&&next.from===chosen.to&&next.depEst-chosen.arrEst<=DAY)result.turnMinutes=Math.round((next.depEst-chosen.arrEst)/MIN);}
+     if(result.presentation)result.presentationAt=chosen.depEst-result.presentation*MIN;
+     return result;
+   }
+ }
  if(g){
    const b=all.filter(h=>h.reg===g.reg),status=b.length===1?bookingState(b[0],hg,book,now):'unknown';
    const official=exactProgram(g,schedule),done=reportProof(reports,access.matricule,g,now);
@@ -81,11 +118,11 @@ function build({now=Date.now(),access,ownConfirmed=false,flight,day,plan,manualP
    if(ofp)result.current={...ofp,kind:'manual'};
  }
  if(result.current?.depEst&&result.presentation)result.presentationAt=result.current.depEst-result.presentation*MIN;
- if(!result.localUnavailable&&(!g||!!g.doneAt)&&result.selected){
+ if(manualMode(result.mode)&&!result.localUnavailable&&(!g||!!g.doneAt)&&result.selected){
    // A selected registration is only a local display preference. Booking remains an explicit user action.
    result.available=schedule.filter(f=>f.type===result.selected.type&&f.from===result.selected.location&&f.depEst>=now&&f.blockMin<result.selected.remaining);
  }
  return result;
 }
-return {build,confirmedProgram,bookingState,leg,exactProgram};
+return {build,confirmedProgram,bookingState,leg,exactProgram,modeOf,manualMode,ownAssignments,sameAssignment};
 });

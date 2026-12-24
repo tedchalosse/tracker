@@ -1,0 +1,37 @@
+'use strict';
+// Programme auto .20 : IPC réduit à une liste d'actions. Les RPC gardent le contrôle Direction.
+const TYPES=Object.freeze(['A319','A320','A321','A359','B738','B38M','B77W']);
+const day=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
+const icao=s=>typeof s==='string'&&/^[A-Z0-9]{4}$/.test(s);
+const int=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+function args(action,p={}){
+ if(!p||typeof p!=='object'||Array.isArray(p))return null;
+ switch(action){
+ case 'portal':return ['lat_auto_portal',{}];
+ case 'rule':return icao(p.departure)&&icao(p.arrival)&&p.departure!==p.arrival&&TYPES.includes(p.type)&&(p.block===null||int(p.block,20,1200))&&int(p.turn,45,360)&&typeof p.active==='boolean'?['lat_auto_set_rule',{p_dep:p.departure,p_arr:p.arrival,p_type:p.type,p_block:p.block,p_turn:p.turn,p_active:p.active}]:null;
+ case 'limits':return int(p.max_legs,1,8)&&int(p.max_block,60,1320)&&int(p.min_turn,45,360)?['lat_auto_set_limits',{p_max_legs:p.max_legs,p_max_block:p.max_block,p_min_turn:p.min_turn}]:null;
+ case 'preview':return day(p.day)?['lat_auto_preview',{p_day:p.day}]:null;
+ case 'generate':return day(p.day)?['lat_auto_generate',{p_day:p.day}]:null;
+ case 'disable':return ['lat_auto_disable',{}];
+ case 'assign-mode':return typeof p.enabled==='boolean'?['lat_auto_set_assign_mode',{p_enabled:p.enabled}]:null;
+ case 'assign-day':return day(p.day)?['lat_auto_assign_day',{p_day:p.day}]:null;
+ case 'confirm':{
+  if(!day(p.day)||typeof p.enable!=='boolean'||!p.expected||typeof p.expected!=='object'||Array.isArray(p.expected)||p.expected.date!==p.day||p.expected.status!=='preview'||!Array.isArray(p.expected.rows)||p.expected.rows.length>2500)return null;
+  try{const serial=JSON.stringify(p.expected);if(Buffer.byteLength(serial)>3000000)return null;return ['lat_auto_confirm',{p_day:p.day,p_expected:JSON.parse(serial),p_enable:p.enable}];}catch(_){return null;}
+ }
+ default:return null;
+ }
+}
+function message(e){
+ if(['PGRST202','42883'].includes(e?.code))return 'Programme automatique non installé sur le serveur.';
+ if(e?.code==='42501')return 'Accès Direction non confirmé. Aucune action enregistrée.';
+ if(['40001','55P03','23P01','23505'].includes(e?.code))return 'Les données ont changé ou une opération est en cours. Consulte puis recalcule l’aperçu.';
+ if(['22023','23514','23503'].includes(e?.code))return 'Règle, date ou limites non admises. Vérifie les valeurs et le réseau autorisé.';
+ return 'Confirmation indisponible. Consulte le portail avant de réessayer.';
+}
+async function request(chat,action,payload){
+ const call=args(action,payload);if(!call)return {ok:false,error:'Données du programme automatique invalides.'};
+ try{await chat.session();const r=await chat.sb.rpc(call[0],call[1]);return r.error?{ok:false,error:message(r.error)}:{ok:true,data:r.data};}
+ catch(e){return {ok:false,error:message(e)};}
+}
+module.exports={TYPES,args,message,request};

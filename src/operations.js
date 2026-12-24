@@ -149,9 +149,9 @@ function plan(fleet,live,program,now,airports=lat.BUNDLED.airports,make=generato
   return {ok:true,list:result,source:program.source==='serveur'&&!program.error?'catalogue partagé consulté (durées estimées selon le type)':'catalogue intégré/données programme non actualisées',limited:eligible.length>MAX_ROTATIONS};
 }
 
-function snapshot({hangar,bookings,live,stats,program,now=Date.now(),airports,make}){
+function snapshot({hangar,bookings,live,stats,program,now=Date.now(),airports,make,includeRotations=true}){
   const l=liveView(live,now), f=fleetView(hangar,bookings,l,now);
-  return {at:now,live:l,fleet:f,delays:delays(stats,now),rotations:plan(f,l,program,now,airports,make)};
+  return {at:now,live:l,fleet:f,delays:delays(stats,now),rotations:includeRotations?plan(f,l,program,now,airports,make):{ok:false,list:[],reason:'Programme daté : consulter Ma journée. Aucune suggestion de vol.'}};
 }
 
 // Acquisition limitée : seules les colonnes utiles aux opérations sont

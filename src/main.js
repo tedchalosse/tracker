@@ -28,9 +28,14 @@ const hubs = require('./hub');
 const ponct = require('./ponctualite');
 const carnet = require('./carnet');
 const logbook = require('./logbook-stats');
+const assignmentPortal=require('./assignment-portal');
+const autoProgrammePortal=require('./auto-programme-portal');
+const autoProgrammeEffective=require('./auto-programme-effective');
+const serviceAssignments=require('./service-assignment-read');
 const generateur = require('./generateur');
 // programme de la compagnie connu (serveur ou intégré) pour noter la ponctualité ; journal des vols de la compagnie
 let companyProgram = require('./lat').BUNDLED.flights;
+let autoProgrammeEvidence=null;
 let onFlightDone = () => {};
 let flightStarting = false;
 let onAchievementChanged = () => {};
@@ -431,7 +436,12 @@ function finishFlight() {
   const g = store.genFlight && !store.genFlight.doneAt && store.genFlight.from === rep.from && store.genFlight.to === rep.to && (!flight.plannedKey || store.genFlight.key===flight.plannedKey) ? store.genFlight : null;
   if (g && !rep.flightNumber) rep.flightNumber = g.number;
   if (!flight.pendingReport) { const gs = gsxWatch.stats; if (Object.values(gs).some((v) => v != null)) rep.gsx = Object.assign({}, gs); }
-  if (!flight.pendingReport) try { rep.ponctualite = ponct.check(rep, (g ? [{ number: g.number, from: g.from, to: g.to, dep: g.dep, block: g.block }] : []).concat(companyProgram)); } catch (e) { rep.ponctualite = null; }
+  if (!flight.pendingReport) try {
+    const evidence=typeof autoProgrammeEvidence!=='undefined'&&autoProgrammeEvidence?.owner===rep.pilotMatricule?autoProgrammeEvidence:null;
+    // Never score an auto-official day from the old recurring template catalogue.
+    rep.ponctualite=evidence?.dated===false?ponct.check(rep,(g?[{number:g.number,from:g.from,to:g.to,dep:g.dep,block:g.block}]:[]).concat(companyProgram)):
+      evidence?.dated===true?autoProgrammeEffective.punctuality(rep,g,evidence.rows):null;
+  } catch (e) { rep.ponctualite = null; }
   // Checkpoint the exact completed report before touching disk/queue. On restart
   // the same identity and date are used; a failed write cannot discard the flight.
   flight.pendingReport = rep;
@@ -972,23 +982,63 @@ app.whenReady().then(() => {
   const lat = require('./lat');
   const myDay = new lat.MyDay(path.join(dataDir(), 'planning'));
   let prog = { at: 0, list: lat.BUNDLED.flights, source: 'intégré', admin: false };
-  let serviceProgramme={at:0,list:[],error:'Programme serveur non consulté',who:''};
+  let progEpoch=0;
   async function program(force) {
-    if (!force && Date.now() - prog.at < 10 * 60 * 1000 && serviceProgramme.who===pilotAccess.state.matricule) return prog;
-    chatProfile();
-    const who=pilotAccess.state.matricule;
+    const who=pilotAccess?.state?.matricule||'';
+    if (!force && prog.owner===who && Date.now() - prog.at < 10 * 60 * 1000) return prog;
+    const request=++progEpoch;chatProfile();
     const r = await chat.flightsProgram();
-    if(pilotAccess.allowed&&who===pilotAccess.state.matricule){serviceProgramme=r.ok&&Array.isArray(r.list)?{at:Date.now(),list:lat.fromRows(r.list),error:'',who}:{at:0,list:[],error:'Programme serveur indisponible',who};}
-    if (r.ok && r.list.length) { prog = { at: Date.now(), list: lat.fromRows(r.list), rows: r.list, source: 'serveur', admin: r.admin }; companyProgram = prog.list; }
-    else prog = Object.assign({}, prog, { at: Date.now() - 8 * 60 * 1000, error: r.ok ? '' : r.error }); // nouvel essai dans 2 min
+    if(request!==progEpoch)return {...prog,readOk:false,error:'Lecture remplacée.'};
+    if(who!==(pilotAccess?.state?.matricule||''))return {...prog,readOk:false,error:'Compte pilote modifié pendant la lecture.'};
+    // Le programme affiché aux pilotes doit distinguer une réponse vide d'une erreur.
+    // Garder le catalogue de secours pour les consommateurs historiques (hors Planning).
+    if (r.ok && Array.isArray(r.list)) {
+      const confirmedAt=Date.now();
+      if(r.list.length){prog={at:confirmedAt,list:lat.fromRows(r.list),rows:r.list,source:'serveur',admin:r.admin};companyProgram=prog.list;}
+      else prog=Object.assign({},prog,{at:confirmedAt-8*60*1000});
+      prog=Object.assign({},prog,{owner:who,confirmedAt,readOk:true,serverRows:r.list,admin:!!r.admin,error:''});
+    } else prog=Object.assign({},prog,{owner:who,at:Date.now()-8*60*1000,readOk:false,error:r.error||'Programme partagé indisponible.'});
     return prog;
   }
-  function serviceProgramView(now){const ok=pilotAccess.allowed&&serviceProgramme.who===pilotAccess.state.matricule&&!serviceProgramme.error&&serviceProgramme.at>0;return {source:{name:ok?'programme de la compagnie':'programme non confirmé',generatedAt:ok?serviceProgramme.at:0},flights:ok?lat.dayFlights(serviceProgramme.list,now):[],error:ok?'':serviceProgramme.error||'Programme serveur non confirmé'};}
-  async function companyDay(force) {
-    const p = await program(force);
-    const now = Date.now();
-    return { day: lat.dayKey(now), flights: lat.dayFlights(p.list, now), mine: myDay.get(now), airports: lat.BUNDLED.airports,
-      source: { name: p.source === 'serveur' ? 'programme de la compagnie' : 'programme intégré au tracker', generatedAt: p.at || now }, admin: !!p.admin, error: p.error || '', service: serviceProgramView(now) };
+  // A read-only, scoped snapshot is also the sole programme/assignment source for the local PDF.
+  let serviceProgramme=null,serviceReadEpoch=0;
+  function serviceProgramView(now){
+    const who=pilotAccess.allowed?pilotAccess.state.matricule:'',p=serviceProgramme;
+    if(!who||p?.owner!==who||p.source.generatedAt>now||now-p.source.generatedAt>15*60000||p.day!==lat.dayKey(now))
+      return {source:{name:'programme non confirmé',generatedAt:0,autoMode:'inconnu'},flights:[],error:'Programme serveur non confirmé ou ancien.',assignment:serviceAssignments.unavailable()};
+    const as=p.assignment;
+    return {source:p.source,flights:p.flights,error:p.error,assignment:as?.status==='confirmed'&&now-as.readAt<=15*60000&&as.readAt<=now?as:as?.status==='non_installé'?as:serviceAssignments.unavailable()};
+  }
+  async function companyDay(force,openDirection=false){
+    const who=pilotAccess?.state?.matricule||'',epoch=++serviceReadEpoch;serviceProgramme=null;
+    const p=await opWithin(()=>program(force),{readOk:false,error:'Programme partagé indisponible.'}),now=Date.now();
+    const confirmed=p.readOk===true&&p.owner===who&&Array.isArray(p.serverRows);
+    const invalid=()=>({day:lat.dayKey(now),flights:[],mine:[],airports:lat.BUNDLED.airports,source:{name:'programme non confirmé',generatedAt:0,autoMode:'inconnu'},admin:false,error:'Accès pilote ou lecture modifié.',service:{source:{name:'programme non confirmé',generatedAt:0,autoMode:'inconnu'},flights:[],error:'Programme non confirmé.',assignment:serviceAssignments.unavailable()}});
+    if(!opStill(who)||epoch!==serviceReadEpoch)return invalid();
+    const effective=await opWithin(()=>autoProgrammeEffective.read(chat,now,{admin:confirmed&&p.admin===true,openDirection:openDirection===true}),{ok:false,error:'Lecture du programme daté non confirmée.'});
+    if(!opStill(who)||epoch!==serviceReadEpoch)return invalid();
+    let source,flights,error='',assignment=serviceAssignments.unavailable(),evidence=null;
+    if(effective.legacy===true){
+      source={name:confirmed?'programme de la compagnie':'programme non confirmé',generatedAt:confirmed?p.confirmedAt:Date.now(),autoMode:'non_installé',autoNotice:effective.notice||''};
+      flights=confirmed?lat.dayFlights(lat.fromRows(p.serverRows),now):[];
+      error=confirmed?'':p.error||'Programme partagé indisponible.';
+      evidence=confirmed?{owner:who,dated:false,rows:[]}:null;
+    }else if(!effective.ok){
+      source={name:'programme non confirmé',generatedAt:Date.now(),autoMode:'inconnu'};flights=[];error=effective.error||'Programme daté indisponible.';
+    }else{
+      source={name:'programme de la compagnie',generatedAt:Date.now(),autoMode:effective.mode,autoNotice:effective.notice||'',autoEnabled:effective.enabled,autoAssign:effective.autoAssign};
+      flights=effective.flights;evidence={owner:who,dated:effective.dated,rows:effective.evidence};
+    }
+    // Read the own portal only with verified access. Direction fields are dropped.
+    // Read after any authorized generation/assignment, not concurrently with it.
+    if(opStill(who)){
+      chatProfile();const r=await opWithin(()=>assignmentPortal.request(chat,'portal',{}),null);
+      assignment=serviceAssignments.read(r,Date.now());
+    }
+    if(!opStill(who)||epoch!==serviceReadEpoch)return invalid();
+    autoProgrammeEvidence=evidence;
+    serviceProgramme={owner:who,day:lat.dayKey(now),source,flights,error,assignment};
+    return {day:lat.dayKey(now),flights,mine:myDay.get(now),airports:lat.BUNDLED.airports,source,admin:confirmed&&!!p.admin,error,service:serviceProgramView(Date.now())};
   }
   // Tableau opérations : aucune action de réservation, de rapport ou de maintenance.
   const operations=require('./operations');
@@ -1010,7 +1060,8 @@ app.whenReady().then(() => {
         opWithin(()=>program(false),null)
       ]);
       if(!opStill(who))return null;
-      return operations.snapshot({hangar,bookings,stats,program:progNow,live:live.status(),now:Date.now()});
+      const mode=await opWithin(()=>autoProgrammeEffective.discordMode(chat),'unknown');if(!opStill(who))return null;
+      return operations.snapshot({hangar,bookings,stats,program:progNow,live:live.status(),now:Date.now(),includeRotations:mode==='legacy'});
     })();
     opBusy={who,promise};
     try{return await promise;}finally{if(opBusy?.promise===promise)opBusy=null;}
@@ -1020,10 +1071,24 @@ app.whenReady().then(() => {
     const result=await opWithin(()=>operations.history(chat,reg,limit),null);
     return opStill(who)?result:null;
   });
-  handlePilot('planning:get', (_e, refresh) => companyDay(!!refresh));
+  handlePilot('assign:request', async (_e, action, payload) => {
+    const who=pilotAccess.state.matricule;chatProfile();
+    const result=await opWithin(()=>assignmentPortal.request(chat,action,payload),{ok:false,error:'Confirmation non obtenue. Consulte le portail avant de réessayer.'});
+    if(!opStill(who))return {ok:false,error:'Accès pilote non confirmé.'};
+    if(action!=='portal'&&result.ok){serviceProgramme=null;serviceReadEpoch++;} // no stale personal assignment/PDF after a mutation
+    return result;
+  });
+  handlePilot('auto-programme:request', async (_e, action, payload) => {
+    const who=pilotAccess.state.matricule;chatProfile();
+    const result=await opWithin(()=>autoProgrammePortal.request(chat,action,payload),{ok:false,error:'Confirmation non obtenue. Consulte le portail Direction avant de réessayer.'});
+    if(!opStill(who))return {ok:false,error:'Accès pilote non confirmé.'};
+    if(action!=='portal'&&action!=='preview'&&result.ok){serviceProgramme=null;serviceReadEpoch++;autoProgrammeEvidence=null;}
+    return result;
+  });
+  handlePilot('planning:get', (_e, refresh, openDirection) => companyDay(!!refresh,openDirection===true));
   handlePilot('planning:toggle', async (_e, key) => { myDay.toggle(String(key || ''), Date.now()); return companyDay(false); });
   // direction : ajouter / modifier / retirer un vol du programme
-  handlePilot('flights:rows', async () => { const p = await program(true); return { admin: !!p.admin, rows: p.rows || [], source: p.source, error: p.error || '' }; });
+  handlePilot('flights:rows', async () => { const p = await program(true); return { admin: p.readOk===true&&!!p.admin, rows: p.readOk===true?p.serverRows:[], source: p.readOk===true?'serveur':'indisponible', error: p.error || '' }; });
   handlePilot('flights:save', async (_e, f) => { const r = await chat.flightSave(f || {}); if (r.ok) await program(true); return r; });
   // statistiques de la compagnie : chaque vol terminé part dans le journal commun (file d'attente si pas de réseau)
   let logBusy = false;
@@ -1108,7 +1173,11 @@ app.whenReady().then(() => {
     if(!pilotAccess.allowed||store.settings.chat===false)return;
     const who=pilotAccess.state.matricule, epoch=++genRefreshEpoch;
     try {
-      chatProfile();const actual=await chat.planningFleet();
+      chatProfile();
+      const mode=await opWithin(()=>autoProgrammeEffective.discordMode(chat),'unknown');
+      if(mode!=='legacy'){genShown=null;return;}
+      if(epoch!==genRefreshEpoch||!opStill(who))return;
+      const actual=await chat.planningFleet();
       if(epoch!==genRefreshEpoch||!pilotAccess.allowed||pilotAccess.state.matricule!==who)return;
       if(!actual.ok){genShown=null;return;} // do not announce a guessed/stale fleet
       const list=discordPlanning.fleet(actual.list,store.genFleet),signature=JSON.stringify(list);
@@ -1122,8 +1191,8 @@ app.whenReady().then(() => {
     }catch(e){if(epoch===genRefreshEpoch)genShown=null;jlog('planning','Actualisation hangar indisponible : '+e.message);}
   }
   setInterval(()=>regenShown(false),60*1000); // ajout, déplacement, retrait, nouvelle rotation
-  handlePilot('gen:flights', async (_e, o) => { const p = await program(false); return shown(o, generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'vol'); });
-  handlePilot('gen:day', async (_e, o) => { const p = await program(false); return shown(o, generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'jour'); });
+  handlePilot('gen:flights', async (_e, o) => { if(await opWithin(()=>autoProgrammeEffective.discordMode(chat),'unknown')!=='legacy')return {ok:false,error:'Programme daté : aucun vol suggéré.'};const p = await program(false); return shown(o, generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'vol'); });
+  handlePilot('gen:day', async (_e, o) => { if(await opWithin(()=>autoProgrammeEffective.discordMode(chat),'unknown')!=='legacy')return {ok:false,error:'Programme daté : aucune suggestion.'};const p = await program(false); return shown(o, generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'jour'); });
   // date locale du PC (AAAA-MM-JJ)
   const localDate = (t) => { const d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   handlePilot('scenes:status', () => {
@@ -1163,6 +1232,9 @@ app.whenReady().then(() => {
     clearTimeout(dayTimer);
     dayTimer=setTimeout(async()=>{
       if(!pilotAccess.allowed||store.settings.chat===false)return;
+      const whoMode=pilotAccess.state.matricule;
+      if(await opWithin(()=>autoProgrammeEffective.discordMode(chat),'unknown')!=='legacy')return;
+      if(!opStill(whoMode)||store.settings.chat===false)return;
       if(dayBusy){dayDirty=true;return;}
       const d=discordDayList();if(!d)return;
       const key=discordPlanning.fingerprint(d);if(key===daySent)return;
@@ -1177,7 +1249,8 @@ app.whenReady().then(() => {
   onDayChanged=discordDayPush;
   setTimeout(()=>regenShown(true),15000);
   // journée complète : tous les vols sont gardés, le premier devient le vol en cours
-  handlePilot('gen:pickDay', (_e, legs) => {
+  handlePilot('gen:pickDay', async (_e, legs) => {
+    if(Array.isArray(legs)&&legs.length){const who=pilotAccess.state.matricule;if(await opWithin(()=>autoProgrammeEffective.discordMode(chat),'unknown')!=='legacy'||!opStill(who))throw Error('Programme daté ou non confirmé : aucune journée supposée.');}
     const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg', 'toHub'];
     store.genDay = Array.isArray(legs) && legs.length ? legs.slice(0, 8).map((f) => Object.fromEntries(k.map((x) => [x, f[x]]))) : null;
     store.genFlight = store.genDay ? Object.assign({}, store.genDay[0], { pickedAt: Date.now() }) : null;
@@ -1190,6 +1263,9 @@ app.whenReady().then(() => {
   });
   handlePilot('gen:pick', (_e, f) => {
     if (f && typeof f === 'object') {
+      const view=serviceProgramView(Date.now()),mode=view.source.autoMode;
+      if(mode==='auto_official'&&!serviceAssignments.selectionAllowed(view,f,Date.now()))throw Error('Occurence officielle ou immatriculation non confirmée.');
+      if(['auto_not_generated','inconnu'].includes(mode))throw Error('Programme daté non confirmé.');
       const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg', 'toHub'];
       store.genFlight = Object.assign(Object.fromEntries(k.map((x) => [x, f[x]])), { pickedAt: Date.now() });
     } else store.genFlight = null;

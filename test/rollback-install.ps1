@@ -1,27 +1,27 @@
 $ErrorActionPreference = 'Stop'
 # Disposed Windows Actions VM. Do not launch either real tracker against any service.
-$old = Join-Path $env:RUNNER_TEMP 'tracker-test20-validated.exe'
+$old = Join-Path $env:RUNNER_TEMP 'tracker-test22-validated.exe'
 $install = Join-Path $env:RUNNER_TEMP 'lat-rollback-install'
-$new = (Resolve-Path 'dist/LesAilesTricolores-Tracker-Setup-1.2.2-test.22.exe').Path
+$new = (Resolve-Path 'dist/LesAilesTricolores-Tracker-Setup-1.2.2-test.23.exe').Path
 $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\fr.airfrancevirtuel.tracker'
 $ownership = 'HKCU:\Software\Air France Virtuel\Tracker'
 $data = Join-Path $env:APPDATA 'Air France Virtuel Tracker'
 if ((Test-Path $registry) -or (Test-Path $ownership) -or (Test-Path $install) -or (Test-Path $data)) { throw 'Test requires a clean isolated Windows user' }
-curl.exe --fail --location --retry 3 'https://github.com/tedchalosse/tracker-test/releases/download/v1.2.2-test.20/LesAilesTricolores-Tracker-Setup-1.2.2-test.20.exe' -o $old
-if ($LASTEXITCODE -ne 0) { throw 'Test.20 download failed' }
-if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLowerInvariant() -ne '78ab555fc8d6d2a5bd756d2f83e38508ceaa1d7b1f092b8edf3e195fb82612b5') { throw 'Unexpected Test.20 installer' }
+curl.exe --fail --location --retry 3 'https://github.com/tedchalosse/tracker-test/releases/download/v1.2.2-test.22/LesAilesTricolores-Tracker-Setup-1.2.2-test.22.exe' -o $old
+if ($LASTEXITCODE -ne 0) { throw 'Test.22 download failed' }
+if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLowerInvariant() -ne '0562de69de15081462a52ac476079cbc006bfc04f9e03b4330eee37f711e3636') { throw 'Unexpected Test.22 installer' }
 function InstallVersion($exe,$argsList,$expected) {
   $p = Start-Process -FilePath $exe -ArgumentList $argsList -Wait -PassThru
   if ($p.ExitCode -ne 0) { throw "Install failed: $expected ($($p.ExitCode))" }
   $r = Get-ItemProperty $registry
   if ($r.DisplayVersion -ne $expected -or $r.InstallLocation -ne $install -or (Get-ItemProperty $ownership).InstallLocation -ne $install) { throw "App identity/version/path failed: $expected" }
 }
-InstallVersion $old @('/S', "/D=$install") '1.2.2-test.20'
+InstallVersion $old @('/S', "/D=$install") '1.2.2-test.22'
 $env:AFV_INSTALL_TEST_PATH = $install
 $env:AFV_USERDATA_TEST_PATH = $data
 node test/rollback-store.cjs prepare
 if ($LASTEXITCODE -ne 0) { throw 'Fixture preparation failed' }
-InstallVersion $new @('/S') '1.2.2-test.22'
+InstallVersion $new @('/S') '1.2.2-test.23'
 node test/rollback-store.cjs verify
 if ($LASTEXITCODE -ne 0) { throw 'Upgrade verification failed' }
-Write-Host 'PASS: SHA256-verified published Test.20 -> silent Test.22 same install/registry, data intact, restored source load/save works.'
+Write-Host 'PASS: SHA256-verified published Test.22 -> silent Test.23 same install/registry, data intact, restored source load/save works.'

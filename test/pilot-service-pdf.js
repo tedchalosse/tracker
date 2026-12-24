@@ -6,7 +6,11 @@ const second={...first,key:'LAT9351-2026-12-24',number:'LAT9351',from:'CYUL',to:
 const booked={reg:'F-ATRI',until:now+1200*MIN,mine:true,maint:false};
 const input={now,access:{status:'active',matricule:who},pilotName:'Pilote test local',ownConfirmed:true,flight:first,day:[first,second],hg:{fleet:[plane],homeReadAt:now,bookingsKnown:true,bookings:[booked]},book:{list:[booked],confirmedAt:now},program:{source:{name:'programme de la compagnie',generatedAt:now},flights:[first,second]},presentation:45};
 const manual={...input,ownConfirmed:false,flight:null,day:null,manualPlan:{flightNumber:'LAT9350',aircraft:'A359',registration:'F-ATRI',origin:{icao:'LFPG',name:'Paris'},destination:{icao:'CYUL',name:'Montréal'},schedOut:null,schedIn:null}};
+const assignedRows=[first,second].map(x=>({...x,plannedReg:x.reg,official:true,review:false}));
+const assignmentInput={...input,ownConfirmed:false,flight:null,day:null,hg:{...input.hg,bookings:[]},book:{list:[],confirmedAt:now},program:{source:{name:'programme de la compagnie',generatedAt:now,autoMode:'auto_official',autoEnabled:true,autoAssign:true},flights:assignedRows,assignment:{status:'confirmed',readAt:now,rows:assignedRows.map(x=>({flight:x.number,date:new Date(x.depEst).toISOString().slice(0,10),departure:x.from,arrival:x.to,dep_at:new Date(x.depEst).toISOString(),arr_at:new Date(x.arrEst).toISOString(),reg:x.reg,type:x.type,state:'planned',review:false})),qualifications:[{type:'A359',active:true}],availability:[]}}};
 
+const assigned=pdf.build(assignmentInput);assert.ok(assigned?.assigned);assert.equal(assigned.rows.length,2);assert.equal(assigned.rows[0].booking,'unknown');assert.match(pdf.html(assigned),/Affectation pilote planifiée/);assert.doesNotMatch(pdf.html(assigned),/Réservation avion confirmée/);
+assert.equal(pdf.build({...assignmentInput,program:{...assignmentInput.program,assignment:{...assignmentInput.program.assignment,readAt:now-16*MIN}}}),null);
 const d=pdf.build(input);assert.equal(d.rows.length,2);assert.equal(d.rows[0].booking,'confirmed');assert.equal(d.rows[1].turn,120);assert.equal(d.presentationAt,first.depEst-45*MIN);
 assert.equal(pdf.build({...input,access:{status:'denied'}}),null);
 assert.equal(pdf.build({...input,ownConfirmed:false}),null);

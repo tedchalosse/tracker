@@ -9,7 +9,7 @@ app.whenReady().then(async()=>{
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));const errors=[];
  win.webContents.on('console-message',(_e,level,message)=>{if(level===3&&!/ERR_BLOCKED_BY_CLIENT|Failed to load resource|Content Security Policy/.test(message))errors.push(message)});
  await win.loadFile(path.join(__dirname,'../renderer/index.html'));
- await win.webContents.executeJavaScript(`(async()=>{const f=afv.modernFixture();S.store={settings:{...f.settings,maxVoice:false},fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.career=f.c;S.infos=f.info;document.getElementById('ver').textContent='1.2.2-test.22';setSim(false);await loadCompanyFleet();await loadHangar(true);await refreshDemoAccess();})()`);
+ await win.webContents.executeJavaScript(`(async()=>{const f=afv.modernFixture();S.store={settings:{...f.settings,maxVoice:false},fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.career=f.c;S.infos=f.info;document.getElementById('ver').textContent='1.2.2-test.23';setSim(false);await loadCompanyFleet();await loadHangar(true);await refreshDemoAccess();})()`);
  for(const [w,h] of [[1485,894],[1000,700],[700,620]]){
   win.setContentSize(w,h);await pause(120);
   const a=await win.webContents.executeJavaScript(`(async()=>{

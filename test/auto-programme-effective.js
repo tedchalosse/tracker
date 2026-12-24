@@ -1,0 +1,26 @@
+'use strict';
+const assert=require('node:assert/strict'),api=require('../src/auto-programme-effective');
+const now=Date.parse('2026-12-24T05:30:00Z'),today='2026-12-24',prev='2026-12-23';
+const row=(date,flight='LAT101',extra={})=>({...{flight,date,departure:'LFPG',arrival:'LFMN',type:'A320',block_min:90,dep_at:date+'T07:00:00Z',arr_at:date+'T08:30:00Z',reg:'F-HLAT',review:false,turn_min:55,rotation_order:1,status:'planned'},...extra});
+const data=(date,source='auto_official',rows=[])=>({date,source,enabled:true,auto_assign_enabled:true,rows});
+assert.equal(api.normalize(data(today,'auto_official',[row(today)]),today).rows[0].plannedReg,'F-HLAT');
+assert.equal(api.normalize(data(today,'auto_official',[row(today),row(today,'LAT0101')]),today),null);
+assert.equal(api.normalize(data(today,'auto_not_generated',[row(today)]),today),null);
+assert.equal(api.normalize(data(today,'auto_official',[row(today,'LAT101',{reg:null})]),today),null);
+const overnight=row(prev,'LAT102',{dep_at:prev+'T23:40:00Z',arr_at:today+'T07:40:00Z',block_min:480,type:'A359',reg:'F-ATRI',turn_min:120});
+let calls=[],todayResult=data(today,'auto_not_generated',[]);
+const chat={session:async()=>{},sb:{rpc:async(name,args)=>{calls.push(name);if(name==='lat_auto_generate'){todayResult=data(today,'auto_official',[row(today)]);return {data:{status:'official'}};}if(name==='lat_auto_assign_day')return {data:{assigned:1}};return {data:args.p_day===today?todayResult:data(prev,'auto_official',[overnight])};}}};
+(async()=>{
+ let r=await api.read(chat,now,{admin:false,openDirection:true});assert.equal(r.mode,'auto_not_generated');assert.equal(r.flights.length,1);assert.deepEqual(calls,['lat_auto_program','lat_auto_program']);
+ calls=[];r=await api.read(chat,now,{admin:true,openDirection:false});assert.deepEqual(calls,['lat_auto_program','lat_auto_program']);
+ calls=[];r=await api.read(chat,now,{admin:true,openDirection:true});assert.deepEqual(calls,['lat_auto_program','lat_auto_generate','lat_auto_program','lat_auto_assign_day','lat_auto_program']);assert.equal(r.flights.length,2);assert.match(r.notice,/1 nouvelle/);
+ const f=r.flights.find(x=>x.key==='LAT101-'+today);assert.equal(f.plannedReg,'F-HLAT');assert.equal(f.status,'Programmé');
+ const pick={...f,reg:'F-HLAT'},report={date:today+'T08:35:00Z',from:'LFPG',to:'LFMN',flightNumber:'LAT101',companyReg:'F-HLAT',blockMinutes:90};
+ assert.equal(api.punctuality(report,pick,r.evidence).arrDelay,5);assert.equal(api.punctuality({...report,companyReg:'F-OTHER'},pick,r.evidence),null);
+ assert.equal(api.punctuality(report,{...pick,key:'unselected'},r.evidence),null);
+ chat.sb.rpc=async()=>({error:{code:'PGRST202'}});assert.equal((await api.read(chat,now)).legacy,true);assert.equal(await api.discordMode(chat,now),'legacy');
+ chat.sb.rpc=async()=>({data:{...data(today,'manual_catalogue',[]),enabled:false,auto_assign_enabled:false}});assert.equal(await api.discordMode(chat,now),'legacy');
+ chat.sb.rpc=async()=>({data:data(today,'auto_official',[row(today)])});assert.equal(await api.discordMode(chat,now),'official');
+ chat.sb.rpc=async()=>({error:{code:'42501'}});const bad=await api.read(chat,now);assert.equal(bad.ok,false);assert.equal(bad.legacy,undefined);assert.equal(await api.discordMode(chat,now),'unknown');
+ console.log('PASS dated official reader, UTC overnight, no catalogue fallback, authorized one-shot auto generation and assignment, dated punctuality');
+})().catch(err=>{console.error(err);process.exitCode=1;});

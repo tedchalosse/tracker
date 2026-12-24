@@ -1,0 +1,22 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const src=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8'),read=require('../src/service-assignment-read');
+const range=src.slice(src.indexOf('let prog = { at: 0'),src.indexOf('  // Tableau opérations :'));
+const fallback=[{number:'LAT000'}],verified=[{number:'LAT999',active:true}];let reply={ok:true,list:verified,admin:true},calls=0;
+const access={allowed:true,state:{matricule:'LAT001'}};
+const day=t=>new Date(t).toISOString().slice(0,10),lat={BUNDLED:{flights:fallback,airports:{}},dayKey:day,dayFlights:rows=>rows,fromRows:rows=>rows.filter(x=>x.active!==false)};
+let effective={legacy:true},reads=[],assignment={ok:true,data:{assignments:[],qualifications:[],availability:[],pilots:[{pseudo:'SECRET'}]}};
+const auto={read:async(_chat,_now,opts)=>{reads.push(opts);return effective;}},portal={request:async()=>assignment};
+const api=new Function('lat','pilotAccess','chat','chatProfile','myDay','companyProgram','autoProgrammeEffective','opWithin','opStill','autoProgrammeEvidence','serviceAssignments','assignmentPortal',range+'return {companyDay,program,serviceProgramView};')(lat,access,{flightsProgram:async()=>{calls++;return reply;}},()=>{}, {get:()=>[]},fallback,auto,async f=>f(),who=>access.allowed&&who===access.state.matricule,null,read,portal);
+(async()=>{
+ const first=await api.companyDay(true);assert.deepEqual(first.flights,verified);assert.equal(first.source.name,'programme de la compagnie');assert.equal(first.source.autoMode,'non_installé');assert.equal(first.admin,true);assert.doesNotMatch(JSON.stringify(first.service),/SECRET/);
+ reply={ok:true,list:[],admin:true};const empty=await api.companyDay(true);assert.deepEqual(empty.flights,[]);assert.equal(empty.admin,true);assert.equal(empty.source.name,'programme de la compagnie');assert.equal(empty.error,'');
+ reply={ok:false,error:'offline'};const missing=await api.companyDay(true);assert.deepEqual(missing.flights,[]);assert.equal(missing.admin,false);assert.equal(missing.source.name,'programme non confirmé');
+ access.state.matricule='LAT002';assert.equal(api.serviceProgramView(Date.now()).assignment.status,'unavailable');reply={ok:true,list:[{number:'LAT001'}],admin:false};const next=await api.companyDay(false);assert.equal(next.admin,false);assert.deepEqual(next.flights,reply.list);assert.equal(calls,4);
+ effective={ok:false,error:'source indisponible'};const uncertain=await api.companyDay(false,true);assert.deepEqual(uncertain.flights,[]);assert.equal(uncertain.source.autoMode,'inconnu');assert.equal(reads.at(-1).admin,false);
+ effective={ok:true,flights:[],evidence:[],mode:'auto_not_generated',enabled:true,dated:true,notice:'En attente du programme'};const emptyOfficial=await api.companyDay(false);assert.deepEqual(emptyOfficial.flights,[]);assert.equal(emptyOfficial.source.autoMode,'auto_not_generated');assert.equal(emptyOfficial.source.autoEnabled,true);
+ effective={ok:true,flights:[{number:'LAT999',plannedReg:'F-ATRI'}],evidence:[],mode:'auto_official',enabled:true,autoAssign:true,dated:true};reply={ok:true,list:verified,admin:true};const approved=await api.companyDay(true,true);assert.equal(approved.flights[0].plannedReg,'F-ATRI');assert.equal(reads.at(-1).admin,true);assert.equal(reads.at(-1).openDirection,true);assert.equal(approved.service.source.autoAssign,true);
+ assert.equal(approved.service.assignment.status,'confirmed');assert.equal(api.serviceProgramView(Date.now()+16*60000).source.autoMode,'inconnu');
+ assignment={ok:false,error:'Module d’affectation non installé sur le serveur.'};const partial=await api.companyDay(false);assert.equal(partial.service.assignment.status,'non_installé');
+ console.log('Programme et affectation personnels : source réelle, réponse vide, lecture ancienne ou erreur, rôle et cache personnel.');
+})().catch(err=>{console.error(err);process.exitCode=1;});
