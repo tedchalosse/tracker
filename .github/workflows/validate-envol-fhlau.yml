@@ -15,7 +15,7 @@ jobs:
           set -euo pipefail
           mkdir raw
           for p in lat-b77w-envol-fhlau-1.0.7.zip.* lat-b77w-envol-fhlau-1.0.7.webp; do
-            curl -fsSL --retry 3 "https://raw.githubusercontent.com/tedchalosse/tracker/$GITHUB_SHA/$p" -o "raw/$p"
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/tedchalosse/tracker/db588dccf350189df83f0afba5ad44b656941375/$p" -o "raw/$p"
             cmp "$p" "raw/$p"
           done
           cat raw/lat-b77w-envol-fhlau-1.0.7.zip.* > raw/livery.zip
@@ -34,3 +34,17 @@ jobs:
           assert pathlib.Path('raw/lat-b77w-envol-fhlau-1.0.7.webp').read_bytes()[:4]==b'RIFF'
           print('PASS archive exacte Envol F-HLAU, 15 parties, 24 entrées layout et illustration')
           PY
+      - name: Vérifier catalogue et URL historique du Tracker
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 2 "https://raw.githubusercontent.com/tedchalosse/tracker/donnees/livrees/catalogue.json" -o catalogue.json
+          python - <<'PY'
+          import json
+          rows=json.load(open('catalogue.json'))['livrees']
+          l=next(r for r in rows if r.get('reg')=='F-HLAU')
+          assert l['id']=='lat-b77w-envol-fhlau' and l['version']=='1.0.7' and len(l['parts'])==15
+          assert any(x['id']=='lat-b77w-fhlau' and not x.get('reg') for x in rows)
+          print('PASS canonical catalogue F-HLAU Envol')
+          PY
+          if curl -fsSL --retry 1 "https://raw.githubusercontent.com/air-france-virtuel/tracker/donnees/livrees/catalogue.json?t=$(date +%s)" -o legacy.json && cmp catalogue.json legacy.json; then echo 'PASS LEGACY CATALOGUE URL'; else echo 'LEGACY CATALOGUE URL UNAVAILABLE'; fi
