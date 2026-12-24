@@ -20,15 +20,16 @@ app.whenReady().then(async()=>{
    if(id('homeHeadline')||q('#tab-infos .home-headline')||q('#tab-infos [data-gotab="maj"]'))throw Error('Redundant version summary remains');
    const daily=q('#tab-infos .home-daily'),activity=q('#tab-infos .home-activity');
    if(daily.children.length!==1||Math.abs(daily.getBoundingClientRect().width-activity.getBoundingClientRect().width)>2||activity.querySelectorAll('.home-kpis > div').length!==3)throw Error('Activity card does not fill the freed width');
-   const map=id('liveCard'),mapRect=map.getBoundingClientRect(),flightRect=box.getBoundingClientRect(),directionRect=id('infoTitle').closest('section').getBoundingClientRect();
-   if(box.closest('.home-primary').nextElementSibling!==map.parentElement||mapRect.top<flightRect.bottom-1||directionRect.top<mapRect.bottom-1||Math.abs(mapRect.width-box.closest('.home-primary').getBoundingClientRect().width)>2)throw Error('Live map is not full width directly after the primary flight row');
+   const map=id('liveCard'),mapRect=map.getBoundingClientRect(),primary=box.closest('.home-primary'),primaryRect=primary.getBoundingClientRect(),directionRect=id('infoTitle').closest('section').getBoundingClientRect();
+   if(q('#tab-infos .home-shortcuts').nextElementSibling!==map.parentElement||map.parentElement.nextElementSibling!==primary||primaryRect.top<mapRect.bottom-1||directionRect.top<primaryRect.bottom-1||Math.abs(mapRect.width-primaryRect.width)>2)throw Error('Live map is not full width directly after hero shortcuts and before activity/flight');
    if(!id('liveMapToggle')||!id('liveMap')||!id('homeMapOptions'))throw Error('Live map controls lost');
-   box.scrollIntoView({block:'center'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+   const toggle=id('liveMapToggle');toggle.click();if(toggle.getAttribute('aria-expanded')!=='true'||!map.classList.contains('map-expanded'))throw Error('Map expand broke');toggle.click();if(toggle.getAttribute('aria-expanded')!=='false'||map.classList.contains('map-expanded'))throw Error('Map collapse broke');
+   id('homeWelcome').closest('.home-hero').scrollIntoView({block:'start'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
    const rect=box.getBoundingClientRect();
    return {scroll:box.scrollWidth<=box.clientWidth+2,bounds:rect.left>=0&&rect.right<=innerWidth+2,width:innerWidth,height:innerHeight};
   })()`);
   assert.ok(check.scroll&&check.bounds,JSON.stringify(check));
-  await new Promise(r=>setTimeout(r,100));
+  await new Promise(r=>setTimeout(r,900));
   const image=await win.webContents.capturePage();fs.writeFileSync(path.join(out,'home-'+w+'.png'),image.toPNG());
   const cases=await win.webContents.executeJavaScript(`(async()=>{
    const q=s=>document.querySelector(s),box=document.getElementById('dayFlight'),wait=async(fn,msg)=>{for(let i=0;i<120;i++){if(fn())return;await new Promise(r=>setTimeout(r,25));}throw Error(msg+' : '+box.innerText);};
