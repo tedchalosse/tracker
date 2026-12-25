@@ -1,0 +1,26 @@
+name: Vérifier assistance pilotes LAT
+on:
+  push:
+    branches: ['preview-pilot-assistance-sql']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_discord
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester droits et diagnostics dans PostgreSQL isolé
+        env:
+          PGPASSWORD: postgres
+          PGHOST: localhost
+          PGUSER: postgres
+          PGDATABASE: mock_discord
+        run: psql -v ON_ERROR_STOP=1 -f test/pilot-support-postgres.sql
