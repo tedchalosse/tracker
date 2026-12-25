@@ -12,10 +12,10 @@ insert into public.aircraft_state(reg,type,location) values('F-GATE','B38M','ZYG
 insert into public.aircraft_bookings(reg,user_id,pseudo,taken_at,until,kind) values ('F-GATE','00000000-0000-0000-0000-000000000091','Gate test pilot',now(),now()+interval '2 hours','vol');
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000091',false);
-do $begin
+do $$begin
  if not public.lat_parking_gate_invalidate('F-GATE') then raise exception 'first tracking must mark gate unknown';end if;
  if exists(select from public.lat_parking_gate_read('F-GATE')) then raise exception 'tombstone exposed as gate';end if;
-end $;
+end $$;
 select public.finish_flight('F-GATE','LAT9909','ZYGA','ZYGB',65,-125,true);
 select set_config('fixture.gatelog',(select id::text from public.aircraft_log where reg='F-GATE' and kind='vol'),false);
 do $$begin
