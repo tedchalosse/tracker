@@ -2097,10 +2097,10 @@ app.whenReady().then(() => {
     try{
       const dispatch=require('./service-dispatch');
       // Re-read the aircraft reservation; nothing is reserved, shifted or started.
-      chatProfile();const r=await opWithin(()=>chat.aircraftList(),null);
-      if(!still()||!r)return denied();
-      const book=servicePdf.cacheBookings(r,Date.now());
-      const input=()=>({now:Date.now(),access:{status:'active',matricule:who},ownConfirmed:true,flight:selected,day:store.genDay,reports:allReports(),inFlight:false,program:serviceProgramView(Date.now()),hg:serviceHangar?.who===who?serviceHangar.data:null,book});
+      chatProfile();const [r,h]=await Promise.all([opWithin(()=>chat.aircraftList(),null),opWithin(()=>chat.hangarGet(),null)]);
+      if(!still()||!r||!h)return denied();
+      const book=servicePdf.cacheBookings(r,Date.now()),hg=servicePdf.cacheHangar(h,Date.now());
+      const input=()=>({now:Date.now(),access:{status:'active',matricule:who},ownConfirmed:true,flight:selected,day:store.genDay,reports:allReports(),inFlight:false,program:serviceProgramView(Date.now()),hg,book});
       const c=dispatch.candidate(input());
       if(!c?.booked||!dispatch.matchesExpected(c,selected))return denied();
       const p=await dispatch.lookupExisting(c,id,fetchOfp,Date.now(),allReports());
