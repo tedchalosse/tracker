@@ -1443,7 +1443,7 @@ app.whenReady().then(() => {
   });
   async function dossierGate(f,who){
     if(!f?.booked||!f.reg||!f.from||serviceWho()!==who)return null;
-    const gates=await opWithin(()=>chat.parkingGateRead(f.reg),[]);
+    let timer;const gates=await Promise.race([Promise.resolve().then(()=>opWithin(()=>chat.parkingGateRead(f.reg),[])),new Promise(resolve=>{timer=setTimeout(()=>resolve([]),2000);})]).finally(()=>clearTimeout(timer));
     if(serviceWho()!==who)return null;
     return gates?.find(g=>g.reg===f.reg&&g.airport===f.from)||null;
   }
@@ -1479,7 +1479,7 @@ app.whenReady().then(() => {
       if((request?.dayOnly===true||request?.includeRotation===true)&&input.program?.source?.autoMode==='auto_official'){chatProfile();const r=await opWithin(()=>assignmentPortal.request(chat,'rotation-today',{}),null);if(!still())return {ok:false,error:'Compte modifié.'};if(r?.ok)rotationData=r.data;}
       const freshInput=pdfInput();const document=servicePdf.buildDuty(freshInput,rotationData)||servicePdf.build(freshInput);if(!document)return {ok:false,error:'Aucun service confirmé ni prévisionnel disponible.'};
       let enriched=await servicePdf.withGates(document,{lookup:(route,timeout)=>sim.plannedServiceGates(route,timeout),expected:before,stillAuthorized:still});
-      if(before?.booked)enriched=servicePdf.withRememberedGate(enriched,before,await dossierGate(before,who));
+      if(before?.booked){const remembered=await dossierGate(before,who);if(still()&&dispatch.same(before,dispatch.candidate(pdfInput())))enriched=servicePdf.withRememberedGate(enriched,before,remembered);}
       if(!still())return {ok:false,error:'Compte modifié : aperçu indisponible.',dispatchOpened:false};
       const latestInput=pdfInput();const currentDocument=servicePdf.buildDuty(latestInput,rotationData)||servicePdf.build(latestInput);
       if(!currentDocument||JSON.stringify(currentDocument.rows.map(servicePdf.gateKey))!==JSON.stringify(document.rows.map(servicePdf.gateKey)))return {ok:false,error:'Le service a changé. Actualise Ma journée avant de préparer la feuille.'};
@@ -1937,7 +1937,8 @@ app.whenReady().then(() => {
       pilot:store.settings.pilot, pilotMatricule:pilotAccess?.state?.matricule || '', rotationBasis:o.mode==='sim'&&expected?rotation.capture(allReports(),matricule,reg,plan?.origin?.icao):null, rotationBlockOffAt:null, offset:0, plannedKey:free?null:store.genFlight?.key || null, companyReg:expected?reg:'', hangarProof:proof, hangarExpected:expected,
       engine: new FlightEngine({ plan, hardLanding: store.settings.hard1, veryHardLanding: store.settings.hard2 })
     };
-    if(o.mode==='sim'){gateGeneration.current++;if(proof)void chat.parkingGateInvalidate(reg,proof);}
+    gateGeneration.current++;
+    if(o.mode==='sim'&&proof)void chat.parkingGateInvalidate(reg,proof);
     if (o.mode !== 'demo') { saveFlightState(true); try { airportsPrefetch(plan); } catch (e) { /* rien */ } }
     if (o.mode === 'demo') {
       const demo = new DemoFlight({ hardLanding: !!o.demoHard });
