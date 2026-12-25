@@ -2531,7 +2531,9 @@ async function refreshServiceRotation(){
    const accepted=await afv.assignmentRequest(c.operation==='claim'?'rotation-claim':'late-confirm',c.operation==='claim'?{expected:c.expected}:c);
    if(S.serviceAccess?.matricule!==who||S.freeFlight)return;
    if(accepted?.ok&&accepted.data?.status==='official'&&accepted.data.flight===c.expected.flight&&accepted.data.reg===c.expected.reg){
+    const savedFlex=S.flexStatus;
     await loadPlanning(true,false);
+    if(S.serviceAccess?.matricule===who&&savedFlex?.who===who)S.flexStatus=savedFlex;
     S.serviceMessage='Secteur affecté automatiquement : '+accepted.data.flight+'. Réserve et prépare ce vol quand tu es prêt.';
     const again=await afv.assignmentRequest('rotation-today',{}),confirmed=await afv.pilotAccess();if(confirmed?.status==='active'&&confirmed.matricule===who&&S.serviceAccess?.matricule===who){const data=again?.ok?window.ServiceRotation.parse(again.data,Date.now()):null;S.rotationToday=data?{...data,who}:null;}
    }else S.serviceMessage='La disponibilité a changé ; le prochain départ sera recalculé. Aucun avion réservé.';
@@ -2551,8 +2553,8 @@ function rotationPanel(m){
  if(r?.slotEnd)html+='<p class="muted small">Fin du créneau : '+e(serviceTime(r.slotEnd))+'</p>';
  if(all.length){html+='<div class="service-rotation-rows">'+all.map((f,i)=>'<div class="service-rotation-row"><b>'+String(i+1).padStart(2,'0')+'</b><div><strong>'+e(f.number+' · '+f.from+' → '+f.to)+'</strong><small>'+e(f.reg+' · '+f.type)+'</small></div><div><strong>'+e(serviceTime(f.depEst)+' – '+serviceTime(f.arrEst))+'</strong><small>'+e(serviceMins(f.blockMin))+'</small></div><span class="service-rotation-status '+e(f.status)+'">'+(f.status==='completed'?'Effectué':f.status==='assigned'?'Affecté':'Prévisionnel')+'</span></div>').join('')+'</div>';}
  if(!r&&!flex)html+='<p class="muted small">Projection complète indisponible : actualise ou installe le module serveur. Les affectations existantes restent visibles.</p>';
- else if(r.status==='review')html+='<p class="muted small">Position, arrivée ou conditions à vérifier avant de poursuivre.</p>';
- else if(!all.length)html+='<p class="muted small">Aucun vol supplémentaire compatible avec ton créneau et la flotte.</p>';
+ else if(r?.status==='review')html+='<p class="muted small">Position, arrivée ou conditions à vérifier avant de poursuivre.</p>';
+ else if(!all.length&&!flex)html+='<p class="muted small">Aucun vol supplémentaire compatible avec ton créneau et la flotte.</p>';
  html+='<p class="muted small">'+(enabled?'Service automatique actif. Le prochain secteur sera affecté seulement après revalidation réelle.':'Un clic active l’affectation des secteurs de ce service, sans réserver les avions.')+' Les secteurs prévisionnels peuvent changer après une arrivée ou un aléa. Vol libre toujours possible.</p></section>';
  return html;
 }
