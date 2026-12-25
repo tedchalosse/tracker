@@ -31,15 +31,15 @@ async function inspect({community,officialRoots=[],catalogue=[],flight,now=Date.
   if(expired()){complete=false;if(area==='community')communityComplete=false;return;}
   let root;try{root=await fs.realpath(dir);}catch(_){complete=false;if(area==='community')communityComplete=false;return;}
   if(seen.has(root))return;seen.add(root);packages++;
-  const raw=await read(root,'manifest.json',256*1024);if(!raw)return;
-  let m;try{m=JSON.parse(raw.replace(/^\uFEFF/,''));}catch(_){complete=false;if(area==='community')communityComplete=false;return;}
   const cat=catalogueMatches.filter(x=>x.folder.toLowerCase()===folder.toLowerCase());
+  const raw=await read(root,'manifest.json',256*1024);if(!raw){if(cat.length){complete=false;if(area==='community')communityComplete=false;}return;}
+  let m;try{m=JSON.parse(raw.replace(/^\uFEFF/,''));}catch(_){complete=false;if(area==='community')communityComplete=false;return;}
   if(!cat.length&&!/AIRCRAFT|LIVERY/i.test(m.content_type||'')&&!product([m.title,m.creator,m.manufacturer].join(' ')))return;
   const marker=await read(root,'.livree-lat.json',64*1024);let mark;try{mark=JSON.parse(marker||'null');}catch(_){}
   const l=await read(root,'layout.json',8*1024*1024);let files;
   try{files=JSON.parse(l||'null')?.content?.map(v=>v.path).filter(x=>typeof x==='string')||[];}catch(_){files=[];}
   const candidates=files.filter(x=>/^SimObjects\/Airplanes\/(?:[A-Za-z0-9_ .()-]+\/){1,6}(?:aircraft|livery)\.cfg$/i.test(x)&&!x.split('/').includes('..')).slice(0,100);
-  if(!candidates.length){if(area==='community'&&cat.length)communityComplete=false;complete=false;}
+  if(!candidates.length){if(area==='community')communityComplete=false;complete=false;}
   let aircraft=false,exactReg=false,dependency=false,declared=false;const evidence=[];
   for(const name of candidates){
    if(expired()){complete=false;if(area==='community')communityComplete=false;break;}configs++;

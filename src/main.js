@@ -2127,7 +2127,7 @@ app.whenReady().then(() => {
       if(!ctx.still())return serviceLaunchDenied();
       const community=liv.community(),base=scenes.packagesRoot();
       const officialRoots=base?['Official','Official2020','Official2024'].map(x=>path.join(base,x)).filter(x=>fs.existsSync(x)):[];
-      const result=await require('./service-preflight').inspect({community,officialRoots,catalogue,flight:c});
+      const result=await opWithin(()=>require('./service-preflight').inspect({community,officialRoots,catalogue,flight:c,budget:7500}),{aircraft:{status:'unknown',detail:'Lecture locale non terminée.'},livery:{status:'unknown',detail:'Lecture locale non terminée.'},complete:false});
       return ctx.still()?{ok:true,...result}:serviceLaunchDenied();
     }catch(_){return serviceLaunchDenied();}finally{preflightBusy=false;}
   });

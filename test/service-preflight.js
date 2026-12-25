@@ -26,7 +26,9 @@ const paint=pkg(community,'lat-b38m-fhlaw',{cfg:'[VARIATION]\nbase_container = "
   fs.rmSync(paint,{recursive:true});result=await inspect({community,officialRoots:[official],catalogue:cat,flight});assert.equal(result.livery.status,'missing');
   const wrong=pkg(community,'lat-b38m-fhlaw',{cfg:'[GENERAL]\nicao_type_designator = B738\n',mark:{id:cat[0].id},content_type:'LIVERY'});
   result=await inspect({community,officialRoots:[official],catalogue:cat,flight});assert.notEqual(result.livery.status,'installed');
-  fs.rmSync(wrong,{recursive:true});fs.unlinkSync(path.join(community,'base-addon'));
+  fs.rmSync(wrong,{recursive:true});
+  fs.mkdirSync(path.join(community,'lat-b38m-fhlaw'));result=await inspect({community,officialRoots:[official],catalogue:cat,flight});assert.equal(result.livery.status,'unknown','matching folder without readable manifest cannot prove absence');fs.rmSync(path.join(community,'lat-b38m-fhlaw'),{recursive:true});
+  fs.unlinkSync(path.join(community,'base-addon'));
   pkg(community,'iFly-B38M-name-alone',{cfg:'[GENERAL]\nicao_type_designator = B738\n'});
   result=await inspect({community,officialRoots:[official],catalogue:cat,flight});assert.equal(result.aircraft.status,'unknown');
   pkg(official,'actual-base',{cfg:'[GENERAL]\nicao_type_designator = B38M\n'});
