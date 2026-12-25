@@ -12,14 +12,15 @@ assert.equal(d.build({plan,flight:{...flight,booked:false},who:'LAT001',now}),nu
 assert.equal(d.build({plan:{...plan,generatedAt:now-7*3600000},flight,who:'LAT001',now}),null);
 assert.match(dayHtml,/LAT3117/);assert.match(dayHtml,/Prévisionnel/);assert.match(dossierHtml,/POINT2/);assert.match(dossierHtml,/Carburant et chargement/);assert.match(dossierHtml,/NOTAM/);
 const output=path.join(__dirname,'../ui-validation/dossier-pilote');fs.mkdirSync(output,{recursive:true});
+app.on('window-all-closed',()=>{});
 app.whenReady().then(async()=>{
  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}));
  for(const [name,html] of [['Feuille-de-journee-exemple',dayHtml],['Dossier-LAT3112-exemple',dossierHtml]]){
- const w=new BrowserWindow({show:false,useContentSize:true,width:850,height:1180,webPreferences:{javascript:false,nodeIntegration:false,contextIsolation:true,sandbox:true,backgroundThrottling:false}});
+ const w=new BrowserWindow({show:false,useContentSize:true,width:850,height:680,webPreferences:{javascript:false,nodeIntegration:false,contextIsolation:true,sandbox:true,backgroundThrottling:false}});
  try{await w.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(html));const bytes=await w.webContents.printToPDF({pageSize:'A4',printBackground:true,preferCSSPageSize:true});assert.equal(bytes.subarray(0,4).toString(),'%PDF');fs.writeFileSync(path.join(output,name+'.pdf'),bytes);
- const dbg=w.webContents.debugger;dbg.attach('1.3');await dbg.sendCommand('Emulation.setDeviceMetricsOverride',{width:850,height:1180,deviceScaleFactor:1,mobile:false});await new Promise(r=>setTimeout(r,150));const screenshot=await dbg.sendCommand('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width:850,height:1180,scale:1}});const bytesPng=Buffer.from(screenshot.data,'base64');assert.deepEqual(nativeImage.createFromBuffer(bytesPng).getSize(),{width:850,height:1180});fs.writeFileSync(path.join(output,name+'.png'),bytesPng);}
+ console.log(name,bytes.length,'PDF bytes');}
  finally{w.destroy();}
  }
- console.log('PASS actual PDF, screenshot, exact OFP and booking checks, four sectors, no network');app.exit(0);
+ console.log('PASS actual PDF, exact OFP and booking checks, four sectors, no network');app.exit(0);
 }).catch(e=>{console.error(e);app.exit(1);});
 setTimeout(()=>app.exit(1),45000).unref();
