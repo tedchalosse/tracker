@@ -25,6 +25,5 @@
 #latHelpOpenScreen {margin-bottom:10px;width:100%;text-align:left}
 .lat-help-panel small {display:block;color:#a6c1dc;font-size:11px}
 .lat-help-panel button:focus-visible {outline:2px solid #a5e5ff;outline-offset:2px}
-@media(min-width:1321px) and (max-width:1450px) {.lat-topbar{flex-wrap:wrap;justify-content:space-between;padding:6px 12px 0;gap:6px}.lat-primary-nav{order:3;flex:1 0 100%;justify-content:flex-start;gap:12px;padding-inline-start:11px;overflow-x:auto;scrollbar-width:thin}.lat-primary-nav>.lat-tab{padding:9px 5px 8px}}
 @media(max-width:700px){.lat-help-toggle{min-height:30px;padding:4px 6px;font-size:11px}.lat-help-panel{bottom:8px;right:8px;width:min(345px,calc(100vw - 16px));max-height:calc(100vh - 16px)}.lat-help-panel.lat-help-left{left:8px}}
 @media(max-width:440px){.lat-help-toggle span{display:none}}
