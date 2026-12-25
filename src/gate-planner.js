@@ -197,4 +197,19 @@ async function plannedServiceGates(sim,route,cfg,timeout=3500) {
     return {departure:chooseGate(a,model,reg,pose),arrival:chooseGate(from===to?a:b,model,reg,null)};
   }catch(_){return both('scenery-unavailable');}
 }
-module.exports={plannedServiceGates,collectAirport,chooseGate,gateName,minRadius};
+// Arrival-only observer. No fallback to a forecast gate; the exact pose must be
+// live after parking, at the confirmed destination, with exact registration.
+async function observedParkingGate(sim,route,cfg,timeout=2400){
+  const at=airportId(route?.airport),reg=clean(route?.reg),model=clean(route?.type);
+  if(!at||!reg||!minRadius[model]||!sim?.connected||sim.inSim===false||!sim.handle)return null;
+  const h=sim.handle;
+  try{
+    const airport=await airportGates(h,at,timeout);
+    if(!airport||sim.handle!==h||!sim.connected||sim.inSim===false)return null;
+    const pose=await getPose(h,cfg,timeout);
+    if(!pose||sim.handle!==h||!sim.connected||sim.inSim===false)return null;
+    const result=chooseGate(airport,model,reg,pose);
+    return result.status==='observed'?{reg,airport:at,label:result.label,at:pose.at}:null;
+  }catch(_){return null;}
+}
+module.exports={plannedServiceGates,observedParkingGate,collectAirport,chooseGate,gateName,minRadius};

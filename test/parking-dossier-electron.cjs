@@ -1,0 +1,20 @@
+'use strict';
+const {app,BrowserWindow,session}=require('electron'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const pdf=require('../src/pilot-service-pdf');
+app.on('window-all-closed',()=>{});const timer=setTimeout(()=>app.exit(1),45000);
+app.whenReady().then(async()=>{
+ session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}));
+ const now=Date.now(),f={number:'LAT9901',reg:'F-GATE',from:'LFPG',to:'ENGM',type:'B38M',depEst:now+3600000,arrEst:now+10800000,booked:true};
+ const plan={flightNumber:f.number,callsign:f.number,registration:f.reg,aircraft:f.type,origin:{icao:f.from},destination:{icao:f.to},route:'FIXTURE',generatedAt:now-60000,schedOut:f.depEst};
+ const doc=pdf.dossierBuild({plan,flight:f,who:'LAT999',pilot:'Fixture',now,parkingGate:{reg:f.reg,airport:f.from,label:'K42',observed_at:new Date(now-300000).toISOString()}});
+ assert.ok(doc);
+ const window=new BrowserWindow({show:false,width:1050,height:850,webPreferences:{javascript:false,nodeIntegration:false,contextIsolation:true,sandbox:true}});
+ window.webContents.setWindowOpenHandler(()=>({action:'deny'}));await window.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(pdf.html(doc)));
+ const bytes=await window.webContents.printToPDF({pageSize:'A4',printBackground:true,preferCSSPageSize:true});
+ assert.equal(bytes.subarray(0,4).toString(),'%PDF');
+ const dir=path.join(__dirname,'../ui-validation/parking-dossier');fs.mkdirSync(dir,{recursive:true});
+ fs.writeFileSync(path.join(dir,'dossier-gate-fixture.pdf'),bytes);
+ fs.writeFileSync(path.join(dir,'dossier-gate-fixture.png'),(await window.webContents.capturePage()).toPNG());
+ assert.match(pdf.html(doc),/K42 · .*MSFS, à revalider/);
+ window.destroy();clearTimeout(timer);console.log('PASS real Electron PDF dossier gate last observed (synthetic fixture only)');app.exit(0);
+}).catch(e=>{clearTimeout(timer);console.error(e);app.exit(1)});

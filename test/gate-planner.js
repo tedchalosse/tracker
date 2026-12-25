@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {EventEmitter}=require('node:events');
-const {plannedServiceGates,collectAirport,gateName,minRadius}=require('../src/gate-planner');
+const {plannedServiceGates,observedParkingGate,collectAirport,gateName,minRadius}=require('../src/gate-planner');
 // Documented byte layout, little endian, as supplied by node-simconnect RawBuffer.
 function reader(fields) {
   const b=Buffer.alloc(fields.reduce((n,[k])=>n+({s8:8,s32:32,i:4,u:4,f:4,d:8}[k]),0));
@@ -93,5 +93,10 @@ async function run(opts,overrides={}) {
   assert.equal(c.finish(),null); // wrong parent
   c=collectAirport('LFPG',false);c.add(apt(1,'LFPG',2));c.add(parking(2,1,22,42,36,[],0,0,10,false));
   assert.equal(c.finish(),null); // incomplete list
+  const arrival={airport:'LFPG',type:'A359',reg:'F-ATRI'};
+  const observe=async opts=>observedParkingGate({handle:new Fake(opts),connected:true,inSim:true},arrival,cfg,15);
+  const parked=await observe({pose:{}});assert.equal(parked?.label,'K42');assert.equal(parked?.airport,'LFPG');assert.equal(parked?.reg,'F-ATRI');assert.ok(Number.isFinite(parked.at));assert.deepEqual(Object.keys(parked).sort(),['airport','at','label','reg']);
+  for(const opts of [{pose:{reg:'F-OTHER'}},{pose:{gs:10}},{pose:{brake:0}},{pose:{hdg:270}},{pose:{ground:0}},{pose:{lat:50}},{},{wrongAirport:true},{noResponse:true}])assert.equal(await observe(opts),null);
+  assert.equal(await observedParkingGate({handle:new Fake({pose:{}}),connected:false},arrival,cfg,15),null);
   console.log('gate-planner: synthetic SimConnect request path and selection checks passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});

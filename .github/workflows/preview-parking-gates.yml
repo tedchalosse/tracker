@@ -1,0 +1,64 @@
+name: Vérifier postes observés MSFS
+on:
+  push:
+    branches: ['preview-parking-gate-tracking']
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-parking-gate-tracking'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Conserver le menu compact et le service SimBrief
+        shell: bash
+        run: |
+          git merge-base --is-ancestor 76d05b12530d23056ad0ed72bfee2cf764566405 HEAD
+          git diff --exit-code 76d05b12530d23056ad0ed72bfee2cf764566405 HEAD -- renderer/index.html renderer/identity.css src/service-dispatch.js src/assignment-portal.js src/service-assignment-read.js src/preload.js
+          node --check src/main.js
+          node --check renderer/app.js
+      - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - run: npm test
+      - run: node test/gate-planner.js
+      - run: npx --no-install electron test/hangar-groupes-electron.cjs
+      - run: npx --no-install electron test/parking-dossier-electron.cjs
+      - run: npx --no-install electron test/compact-nav-electron.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Postes-Observes-preview
+          path: |
+            ui-validation/hangar-groupes/*.png
+            ui-validation/parking-dossier/*
+            ui-validation/menu-compact/*.png
+          retention-days: 7
+          if-no-files-found: error
+  postgres:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-parking-gate-tracking'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_discord
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      PGPASSWORD: postgres
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: mock_discord
+    steps:
+      - uses: actions/checkout@v4
+      - name: Schéma complet isolé, données et permissions
+        run: psql -v ON_ERROR_STOP=1 -f test/parking-gates-postgres.sql
