@@ -101,7 +101,7 @@ insert into public.lat_auto_occurrences(departure_date,flight_number,departure,a
  and (now() at time zone 'UTC')::time<time '20:00';
 update public.lat_auto_days d set selected_count=(select count(*) from public.lat_auto_occurrences x where x.departure_date=d.departure_date),source_count=greatest(d.source_count,(select count(*) from public.lat_auto_occurrences x where x.departure_date=d.departure_date)) where d.departure_date=(now() at time zone 'UTC')::date;
 -- Exact consigned flight and even a stale but matched airborne observation protect the record.
-insert into public.aircraft_log(reg,kind,user_id,at,callsign,dep,arr,minutes) values('F-DSP4','vol','00000000-0000-0000-0000-000000000093',now()-interval '3 hours','LAT9961Q','ZKDA','ZKDX',30);
+insert into public.aircraft_log(reg,kind,user_id,at,callsign,dep,arr,minutes) values('F-DSP4','vol','00000000-0000-0000-0000-000000000097',now()-interval '3 hours','LAT9961Q','ZKDA','ZKDX',30);
 insert into public.lat_discord_airborne(departure_date,flight_number,dep_at,reg,pilot_id,seen_at)
  select departure_date,flight_number,dep_at,reg,'00000000-0000-0000-0000-000000000094',now()-interval '3 hours' from public.lat_auto_occurrences where flight_number='LAT9963Q';
 -- A separate pilot's official assignment, even after its time, is not touched.
