@@ -1373,12 +1373,12 @@ app.whenReady().then(() => {
       const id=store.settings.simbrief;if(!id)return {ok:false,error:'Configure ton compte SimBrief.'};
       servicePdfBusy=true;try{
         const cached=serviceManual?.who===who&&serviceManual.id===id?serviceManual.full:null;
-        const p=dispatch.reusablePlan(cached,f,Date.now(),allReports())?cached:await dispatch.lookupExisting(f,id,fetchOfp,Date.now(),allReports());
+        const p=dispatch.reusablePlan(cached,f,Date.now(),allReports())?cached:await dispatch.readLatest(id,fetchOfp);
         const verified=dispatch.candidate({...pdfInput(),inFlight:false});
         if(!still()||id!==store.settings.simbrief||!dispatch.same(f,verified))return {ok:false,error:'Le vol ou le compte a changé.'};
         const d=servicePdf.dossierBuild({plan:p,flight:verified,who,pilot:store.settings.pilot,now:Date.now(),reports:allReports()});
-        if(!d)return {ok:false,error:'Génère le dossier SimBrief exact de ce vol (Generate Flight), puis réessaie.'};
-        serviceFlightDossier={who,document:d};return previewService(d,who);
+        if(!d)return {ok:false,error:dispatch.planMismatch(p,verified,Date.now(),allReports())};
+        serviceFlightDossier={who,document:d};return {...previewService(d,who),dispatchExisting:true,dispatchFlight:verified,dispatchPlan:p};
       }catch(_){return {ok:false,error:'Dossier SimBrief indisponible.'};}finally{servicePdfBusy=false;}
     }
     const before=dispatch.candidate(input);

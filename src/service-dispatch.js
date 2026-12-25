@@ -32,9 +32,27 @@ function reusablePlan(p,f,now,reports=[]){
  const identity=JSON.stringify([p.generatedAt||null,p.callsign||'',p.origin?.icao||'',p.destination?.icao||'',p.route||'']);
  return !reports.some(r=>r.mode!=='demo'&&r.ofpIdentity===identity);
 }
-async function lookupExisting(f,id,fetcher,now,reports,budget=5000){
+async function readLatest(id,fetcher,budget=5000){
  if(!id)return null;
  let timer;
- try{const p=await Promise.race([Promise.resolve().then(()=>fetcher(id)),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),budget);})]);return reusablePlan(p,f,now,reports)?p:null;}catch(_){return null;}finally{clearTimeout(timer);}
+ try{return await Promise.race([Promise.resolve().then(()=>fetcher(id)),new Promise(resolve=>{timer=setTimeout(()=>resolve(null),budget);})]);}catch(_){return null;}finally{clearTimeout(timer);}
 }
-module.exports={candidate,url,same,matchesExpected,reusablePlan,lookupExisting};
+async function lookupExisting(f,id,fetcher,now,reports,budget=5000){const p=await readLatest(id,fetcher,budget);return reusablePlan(p,f,now,reports)?p:null;}
+function planMismatch(p,f,now,reports=[]){
+ if(reusablePlan(p,f,now,reports))return '';
+ if(!p)return 'SimBrief ne répond pas ou aucun OFP n’est disponible. Vérifie ton identifiant SimBrief et clique sur Generate Flight.';
+ if(!f)return 'Le secteur et sa réservation ne sont plus confirmés.';
+ const reg=x=>normalize(x).replace(/-/g,''),safe=x=>normalize(x).replace(/[^A-Z0-9-]/g,'').slice(0,20)||'non renseigné';
+ const errors=[];
+ if(normalize(p.flightNumber)!==normalize(f.number)&&normalize(p.callsign)!==normalize(f.number))errors.push('numéro '+safe(p.flightNumber||p.callsign)+' au lieu de '+safe(f.number));
+ if(reg(p.registration)!==reg(f.reg))errors.push('immatriculation '+safe(p.registration)+' au lieu de '+safe(f.reg));
+ if(normalize(p.aircraft)!==normalize(f.type))errors.push('type '+safe(p.aircraft)+' au lieu de '+safe(f.type));
+ if(normalize(p.origin?.icao)!==normalize(f.from)||normalize(p.destination?.icao)!==normalize(f.to))errors.push('trajet '+safe(p.origin?.icao)+' → '+safe(p.destination?.icao)+' au lieu de '+safe(f.from)+' → '+safe(f.to));
+ const utc=x=>Number.isFinite(x)&&Number.isFinite(new Date(x).getTime())?new Date(x).toISOString().slice(0,16).replace('T',' ')+'Z':'non renseigné';
+ if(!Number.isFinite(p.schedOut)||!Number.isFinite(f.depEst)||Math.abs(p.schedOut-f.depEst)>30*60000||utc(p.schedOut).slice(0,10)!==utc(f.depEst).slice(0,10))errors.push('départ '+utc(p.schedOut)+' au lieu de '+utc(f.depEst));
+ if(!Number.isFinite(p.generatedAt)||p.generatedAt>now+120000||now-p.generatedAt>6*3600000)errors.push('OFP trop ancien ou non daté');
+ if(p.demo||p.latDispatch)errors.push('dossier non SimBrief');
+ const identity=JSON.stringify([p.generatedAt||null,p.callsign||'',p.origin?.icao||'',p.destination?.icao||'',p.route||'']);if(reports.some(r=>r.mode!=='demo'&&r.ofpIdentity===identity))errors.push('OFP déjà utilisé pour un rapport');
+ return 'Dossier SimBrief non conforme : '+(errors.join(' ; ')||'vérifie les données du secteur')+'. Ouvre le vol prérempli et clique sur Generate Flight.';
+}
+module.exports={candidate,url,same,matchesExpected,reusablePlan,lookupExisting,readLatest,planMismatch};

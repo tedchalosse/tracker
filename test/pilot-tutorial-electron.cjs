@@ -12,7 +12,7 @@ app.whenReady().then(async()=>{
  await cdp('Emulation.setDeviceMetricsOverride',{width:1278,height:833,deviceScaleFactor:1,mobile:false});
  await run(`(async()=>{const f=afv.modernFixture();S.store={settings:{...f.settings,maxVoice:false},fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.career=f.c;S.infos=f.info;setSim(false);await loadCompanyFleet();await loadHangar(true);await refreshDemoAccess();afv.fixtureServiceReset();afv.fixtureRotationFull();})()`);
  const shot=async n=>{await wait(300);const s=await cdp('Page.captureScreenshot',{format:'png',clip:{x:0,y:0,width:1278,height:833,scale:1},captureBeyondViewport:false,fromSurface:true});fs.writeFileSync(path.join(dir,n+'.png'),Buffer.from(s.data,'base64'));};
- await run("document.getElementById('latHelpToggle').click()");assert.equal(await run("document.getElementById('latTutorial').hidden"),false);await shot('01-guide-pilote');
+ await run("document.getElementById('latHelpToggle').click()");assert.equal(await run("document.getElementById('latTutorial').hidden"),false);assert.equal(await run("document.querySelectorAll('[data-tour-course]').length"),5);await shot('01-guide-pilote');
  await run("document.querySelector('[data-tour-course=first]').click()");assert.match(await run("document.querySelector('.tour-step h2').textContent"),/Ouvre ton planning/);
  assert.equal(await run("document.querySelector('.pilot-tour-target').dataset.latOpen"),'service');await shot('02-ouvrir-planning');
  // Navigation is the user's explicit action; guides never fake functional commands.

@@ -903,6 +903,7 @@ $('btnFreeFlight')?.addEventListener('click',async()=>{
 });
 $('btnSimbrief').addEventListener('click', async () => {
   if(S.flight)return;
+  if(S.gen?.sheetOwn===true&&S.gen.flight&&!S.gen.flight.doneAt&&!S.freeFlight){await openFlightDossier(serviceExpected(S.gen.flight));return;}
   $('sbMsg').textContent = 'Chargement…';
   try {
     if(S.freeFlight&&!await refreshFreeAccess())throw Error('Affectations personnelles non vérifiées.');
@@ -1357,6 +1358,7 @@ async function autoSimbrief() {
     if (first && (S.plan || !p.generatedAt || Date.now() - p.generatedAt > 3 * 3600000)) return;
     S.rotationBlocked=false; S.plan = p; renderPlan(); renderMissionHint(); renderDayNext(false); try { renderPlanning(); } catch (e) { /* rien */ }
     $('sbMsg').textContent = 'Plan chargé : ' + (p.callsign ? p.callsign + ' · ' : '') + p.origin.icao + ' → ' + p.destination.icao + '.';
+    if(S.gen?.sheetOwn===true&&S.gen.flight&&!S.gen.flight.doneAt&&reusableServicePlan(p,S.gen.flight))void openFlightDossier(serviceExpected(S.gen.flight),true);
     maxSays('Ton plan de vol est prêt dans SimBrief' + (p.callsign ? ', ' + p.callsign : '') + ', de ' + p.origin.icao + ' vers ' + p.destination.icao + ' : je l’ai chargé tout seul dans le tracker' + (p.fuelPlanKg ? ', carburant prévu ' + Math.round(p.fuelPlanKg).toLocaleString('fr-FR') + ' kilos' : '') + '.');
   } catch (e) { /* pas de plan ou SimBrief injoignable */ } finally { S.sbBusy = false; }
 }
@@ -2410,7 +2412,9 @@ async function renderDayNext(load) {
 const planeFor = (f) => { const m = companyPlane(S.plan2.myReg); return m && sameFamily(m.type, f.type) ? m : (S.plan2.company || []).find((c) => sameFamily(c.type, f.type)) || null; };
 function planSimbrief(f) {
   const own = (f.reg&&companyPlane(f.reg))||planeFor(f);
-  const p = Object.assign({ orig: f.from, dest: f.to, airline: 'LAT', fltnum: (f.number || '').replace(/\D/g, '') }, f.type ? { type: f.type } : {}, own ? { reg: own.reg } : {});
+  const number=String(f.number||'').toUpperCase(),p=Object.assign({orig:f.from,dest:f.to,airline:'LAT',fltnum:/^LAT[0-9]{2,4}[A-Z]?$/.test(number)?number.slice(3):number.replace(/\D/g,'')},f.type?{type:f.type}:{},own?{reg:own.reg}:{});
+  if(/^LAT[0-9]{2,4}[A-Z]?$/.test(number))p.callsign=number;
+  if(Number.isFinite(f.depEst)&&Number.isFinite(f.arrEst)&&f.arrEst>f.depEst&&f.arrEst-f.depEst<=86400000){const d=new Date(f.depEst),mins=Math.round((f.arrEst-f.depEst)/60000),pad=x=>String(x).padStart(2,'0'),months=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];p.date=pad(d.getUTCDate())+months[d.getUTCMonth()]+String(d.getUTCFullYear()).slice(-2);p.deph=pad(d.getUTCHours());p.depm=pad(d.getUTCMinutes());p.steh=String(Math.floor(mins/60));p.stem=pad(mins%60);p.units='KGS';p.find_sidstar='1';}
   return 'https://dispatch.simbrief.com/options/custom?' + new URLSearchParams(p).toString();
 }
 // ---------------- Planning équipage : générateur de vols ----------------
@@ -2570,7 +2574,7 @@ function renderPilotService(){
     const prepared=local&&S.gen.flight&&!S.gen.flight.doneAt;
     const dispatchUnavailable=!!S.plan2.dayErr||!S.store?.settings?.simbrief;
     const action=assigned&&!c.localPrepared?'<button type="button" class="btn red" data-service-assigned'+(!m.canPrepare||S.serviceBusy?' disabled':'')+'>Réserver et préparer ce vol</button>':prepared&&!planOk&&(!S.sbWatch||S.plan2.dayErr)?'<a class="btn red" data-daysb href="'+e(planSimbrief(S.gen.flight))+'" target="_blank" rel="noopener">Ouvrir SimBrief</a>':'';
-    html+='<div class="service-actions row wrap">'+action+(assigned&&!c.localPrepared&&c.booking!=='confirmed'&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-return-preview'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Revenir au prévisionnel</button>':'')+(assigned&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-cancel'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Annuler ce vol</button>':'')+(prepared&&!planOk&&S.plan2.dayErr?'<button type="button" class="btn ghost" data-dayload>Réessayer l’import</button>':'')+(prepared&&!planOk&&dispatchUnavailable?'<button type="button" class="btn ghost" data-service-dispatch>Utiliser LAT Dispatch</button>':'')+(prepared&&c.booking==='confirmed'&&S.plan&&!S.plan.latDispatch&&samePlan(S.plan,S.gen.flight)&&exactServicePlan(S.plan,S.gen.flight)?'<button type="button" class="btn ghost" data-service-ofp'+(S.serviceBusy?' disabled':'')+'>Dossier de vol SimBrief PDF</button>':'')+(planOk?'<span class="muted small">✓ '+(S.plan?.latDispatch?'Dossier LAT Dispatch chargé':'Plan SimBrief chargé')+'</span>':prepared?'<span class="muted small">'+e(S.plan2.dayErr||'Le plan sera chargé automatiquement après Generate Flight.')+'</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'</div>';
+    html+='<div class="service-actions row wrap">'+action+(assigned&&!c.localPrepared&&c.booking!=='confirmed'&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-return-preview'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Revenir au prévisionnel</button>':'')+(assigned&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-cancel'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Annuler ce vol</button>':'')+(prepared&&!planOk&&S.plan2.dayErr?'<button type="button" class="btn ghost" data-dayload>Réessayer l’import</button>':'')+(prepared&&!planOk&&dispatchUnavailable?'<button type="button" class="btn ghost" data-service-dispatch>Utiliser LAT Dispatch</button>':'')+(prepared?'<button type="button" class="btn ghost" data-service-ofp'+(S.serviceBusy||S.flightDossierBusy?' disabled':'')+'>'+(S.plan&&!S.plan.latDispatch&&samePlan(S.plan,S.gen.flight)&&exactServicePlan(S.plan,S.gen.flight)?'Dossier de vol SimBrief PDF':'Importer et afficher mon dossier LAT')+'</button>':'')+(planOk?'<span class="muted small">✓ '+(S.plan?.latDispatch?'Dossier LAT Dispatch chargé':'Plan SimBrief chargé')+'</span>':prepared?'<span class="muted small">'+e(S.plan2.dayErr||'Le plan sera chargé automatiquement après Generate Flight.')+'</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'</div>';
   }else if(m.reviewedAssignments?.length){
     // The following explicit review panel replaces the misleading empty state.
   }else if(m.localUnavailable){
@@ -2640,11 +2644,33 @@ async function showServicePreview(result,expectedWho){
 window.addEventListener?.('lat:service-pdf-preview',ev=>{void showServicePreview(ev.detail,S.serviceAccess?.matricule);});
 window.addEventListener?.('pagehide',closeServicePreview);
 async function openFlightDossier(expected,automatic=false){
-  const who=S.serviceAccess?.matricule;if(!who||!expected)return;
-  try{const r=await afv.pilotServicePdf({flightDossier:true,expected});if(S.serviceAccess?.matricule!==who)return;
-    if(r?.ok){const opened=await showServicePreview(r,who);if(opened)S.serviceMessage='Dossier du vol '+expected.number+' prêt à consulter ou enregistrer.';}
-    else if(!automatic)S.serviceMessage=r?.error||'Dossier indisponible.';
-  }catch(_){if(!automatic)S.serviceMessage='Dossier SimBrief indisponible.';}finally{renderPilotService();}
+  const who=S.serviceAccess?.matricule;if(!who||!expected||S.flightDossierBusy)return false;
+  S.flightDossierBusy=true;
+  const still=()=>S.serviceAccess?.matricule===who&&S.gen?.sheetOwn===true&&sameServiceExpected(S.gen.flight,expected)&&!S.gen.flight.doneAt;
+  if(!still()){S.serviceMessage='Prépare d’abord un secteur de ta journée.';S.flightDossierBusy=false;renderPilotService();return false;}
+  S.serviceMessage='Vérification du dossier SimBrief et de la réservation…';renderPilotService();
+  try{
+    if(!S.flight){
+      const access=await afv.pilotAccess();if(access?.status!=='active'||access.matricule!==who||!still())throw Error('Compte ou vol modifié.');
+      // The exact OFP remains tied to the reserved sector. Refresh the read-only
+      // snapshots so a late import does not fail merely because the cache aged.
+      await loadHangar(true);await loadBookings(true);
+      if(!still())throw Error('Le secteur préparé a changé.');
+      S.plan2.data=await afv.getPlanning(true,false);
+      if(!still())throw Error('Le secteur préparé a changé.');
+    }
+    const r=await afv.pilotServicePdf({flightDossier:true,expected});if(!still())return false;
+    if(r?.ok){
+      if(!S.flight&&r.dispatchFlight?.booked&&sameServiceExpected(r.dispatchFlight,expected)&&reusableServicePlan(r.dispatchPlan,S.gen.flight)){
+        clearInterval(S.nextPoll);S.sbWatch=null;S.rotationBlocked=false;S.plan=r.dispatchPlan;S.plan2.dayErr='';
+        renderPlan();renderMissionHint();renderDayNext();$('sbMsg').textContent='Dossier SimBrief importé : '+S.plan.callsign+'.';
+      }
+      const opened=await showServicePreview(r,who);if(opened){S.serviceMessage='Dossier du vol '+expected.number+' prêt à consulter ou enregistrer.';return true;}
+      S.serviceMessage='Dossier vérifié ; aperçu non disponible. Réessaie depuis Ma journée.';
+    }else{S.serviceMessage=r?.error||'Dossier SimBrief indisponible.';S.plan2.dayErr=S.serviceMessage;}
+  }catch(e){if(S.serviceAccess?.matricule===who){S.serviceMessage=e?.message||'Dossier SimBrief indisponible.';S.plan2.dayErr=S.serviceMessage;}}
+  finally{S.flightDossierBusy=false;if(S.serviceAccess?.matricule===who)renderPilotService();}
+  return false;
 }
 async function openDutySheet(){
  const who=S.serviceAccess?.matricule;if(!who||S.serviceBusy)return;
@@ -3983,6 +4009,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-dayload]')) {
     const b = e.target.closest('[data-dayload]'); b.disabled = true; b.textContent = 'Chargement…';
+    if(S.gen?.sheetOwn===true&&S.gen.flight&&!S.gen.flight.doneAt&&!S.freeFlight){await openFlightDossier(serviceExpected(S.gen.flight));return;}
     S.plan2.dayErr = '';
     try { const p = await afv.loadSimbrief(); const fit = planFitsPlanning(p); if (!fit.ok) throw new Error(fit.why); if(S.gen.sheetOwn&&S.gen.flight&&!S.gen.flight.doneAt&&!exactServicePlan(p,S.gen.flight))throw new Error('Ce dossier SimBrief ne correspond pas au numéro, avion ou immatriculation du vol choisi.'); S.plan = p; renderPlan(); renderMissionHint(); } catch (err) { S.plan2.dayErr = String((err && err.message) || err).replace(/^Error:\s*/, ''); }
     renderPlanning(); return;
