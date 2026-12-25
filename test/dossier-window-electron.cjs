@@ -31,7 +31,7 @@ app.whenReady().then(async()=>{
  const decoded=Buffer.from(win.webContents.getURL().split(',')[1],'base64').toString('utf8');assert.ok(decoded.includes('FIXTURE SAFE ROUTE')&&decoded.includes('LAT3146')&&!decoded.includes('ARBITRARY'));assert.match(decoded,/script-src 'none'/);
  let blocked=false;win.webContents.emit('will-navigate',{preventDefault(){blocked=true}},'https://example.invalid');assert.ok(blocked);
  blocked=false;win.webContents.session.emit('will-download',{preventDefault(){blocked=true}});assert.ok(blocked);
- const menu=nativeMenu.items[0].submenu.items[0];assert.equal(menu.checked,true);menu.checked=false;menu.click(menu,win);assert.equal(win.isAlwaysOnTop(),false);menu.checked=true;menu.click(menu,win);assert.equal(win.isAlwaysOnTop(),true);
+ const menu=nativeMenu.items[0].submenu.items[0];assert.equal(menu.checked,true);menu.click(menu,win);await new Promise(r=>setTimeout(r,50));assert.equal(menu.checked,false);assert.equal(win.isAlwaysOnTop(),false);menu.click(menu,win);await new Promise(r=>setTimeout(r,50));assert.equal(menu.checked,true);assert.equal(win.isAlwaysOnTop(),true);
  win.setSize(650,700);assert.ok(win.getBounds().width>=380);
  const out=path.join(__dirname,'../ui-validation/dossier-detache');fs.mkdirSync(out,{recursive:true});
  await new Promise(r=>setTimeout(r,200));fs.writeFileSync(path.join(out,'dossier-vol-fenetre-native.png'),(await win.webContents.capturePage()).toPNG());
