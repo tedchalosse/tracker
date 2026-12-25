@@ -1,0 +1,169 @@
+name: Vérifier annulation Tracker Test.49
+on:
+  push:
+    branches: ['preview-tracker-cancellation-1.2.2-test.49']
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-tracker-cancellation-1.2.2-test.49'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 30
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Conserver exactement le menu compact et le service SimBrief
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE=c020e7769c6684658ffec20b7a8d1861156ae120
+          git merge-base --is-ancestor "$BASE" HEAD
+          git diff --exit-code "$BASE" HEAD -- renderer/identity.css src/service-dispatch.js src/service-assignment-read.js src/service-scenes.js src/service-preflight.js src/sim-launch.js
+          node <<'NODE'
+          const fs=require('node:fs'),cp=require('node:child_process'),assert=require('node:assert/strict');
+          const base='c020e7769c6684658ffec20b7a8d1861156ae120';
+          const old=cp.execFileSync('git',['show',base+':renderer/index.html'],{encoding:'utf8'}).replace(/\r/g,'');
+          const current=fs.readFileSync('renderer/index.html','utf8').replace(/\r/g,'');
+          const header=x=>x.match(/<header class="lat-topbar"[\s\S]*?<\/header>/)?.[0];
+          assert.ok(header(old));assert.equal(header(current),header(old),'menu Test48 strictement identique');
+          assert.equal(require('./package.json').version,'1.2.2-test.49');
+          NODE
+          node --check src/main.js
+          node --check renderer/app.js
+      - name: Installer NSIS
+        shell: pwsh
+        run: |
+          # NSIS déjà présent sur la machine GitHub ? Sinon, le paquet d'electron-builder hébergé sur GitHub
+          # (le même que pour les essais locaux), sans dépendre du site Chocolatey.
+          if ((Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe') -or (Test-Path 'C:\Program Files\NSIS\makensis.exe')) { Write-Host 'NSIS déjà installé'; exit 0 }
+          $url = 'https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z'
+          for ($i = 1; $i -le 3; $i++) {
+            curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\nsis.7z" $url
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 20
+          }
+          7z x "$env:RUNNER_TEMP\nsis.7z" "-o$env:RUNNER_TEMP\nsis" -y | Out-Null
+          $exe = "$env:RUNNER_TEMP\nsis\Bin\makensis.exe"
+          if (-not (Test-Path $exe)) { $exe = "$env:RUNNER_TEMP\nsis\makensis.exe" }
+          if (-not (Test-Path $exe)) { Write-Error 'makensis introuvable'; exit 1 }
+          "MAKENSIS=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $exe -VERSION
+      - name: Installer les dépendances
+        run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Toutes les régressions Node et OFP
+        run: npm test
+      - name: Menu compact quatre tailles
+        run: npx --no-install electron test/compact-nav-electron.cjs
+        timeout-minutes: 4
+      - name: Guide pilote interactif
+        run: npx --no-install electron test/pilot-tutorial-electron.cjs
+        timeout-minutes: 4
+      - name: Hangar groupé et postes observés
+        run: npx --no-install electron test/hangar-groupes-electron.cjs
+        timeout-minutes: 4
+      - name: Import conforme et lancement MSFS
+        run: npx --no-install electron test/flight-dossier-retry-electron.cjs
+        timeout-minutes: 4
+      - name: Navigation et rubriques
+        run: npx --no-install electron test/identity-electron.cjs
+        timeout-minutes: 4
+      - name: Aperçu et PDF local
+        run: npx --no-install electron test/pilot-service-preview-electron.cjs
+        timeout-minutes: 4
+      - name: Assistance pilote et Direction
+        run: npx --no-install electron test/pilot-support-electron.cjs
+        timeout-minutes: 4
+      - name: Dossier détaché et sécurité native
+        run: npx --no-install electron test/dossier-window-electron.cjs
+        timeout-minutes: 4
+      - name: Clic de détachement authentique
+        run: npx --no-install electron test/dossier-detach-ui-electron.cjs
+        timeout-minutes: 4
+      - name: PDF dossier poste, CRZ WIND et FMC iFly
+        run: npx --no-install electron test/parking-dossier-electron.cjs
+        timeout-minutes: 4
+      - name: Annulation réelle dans Electron, stockage et consentement
+        run: npx --no-install electron test/flight-cancellation-electron.cjs
+        timeout-minutes: 4
+      - name: Aperçu de test synthétique (sans donnée réelle)
+        shell: bash
+        run: |
+          node -e "const fs=require('fs');const b=fs.readFileSync('ui-validation/cancellation/annuler-vol-engage.jpg');console.log('FIXTURE_JPEG_SIZE='+b.length);const s=b.toString('base64');for(let i=0;i<s.length;i+=1600)console.log('FIXTURE_JPEG_CHUNK '+(i/1600)+' '+s.slice(i,i+1600))"
+      - name: Fabriquer l'application et l'installateur
+        run: npm run dist
+      - name: Vérifier installateur et manifeste Test et empreintes
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+          const file='LesAilesTricolores-Tracker-Setup-1.2.2-test.49.exe';
+          const exe=fs.readFileSync('dist/'+file);
+          assert.equal(exe.subarray(0,2).toString(),'MZ');
+          const manifest=fs.readFileSync('dist/test.yml','utf8').replace(/\r/g,'').split('\n').map(l=>l.trim());
+          assert.deepEqual(fs.readFileSync('dist/test.yml'),fs.readFileSync('dist/latest.yml'));
+          assert.equal(require('./package.json').build.publish[0].repo,'tracker-test');
+          assert.equal(require('./package.json').build.publish[0].releaseType,'prerelease');
+          const hash=crypto.createHash('sha512').update(exe).digest('base64');
+          for(const line of ['version: 1.2.2-test.49','path: '+file,'- url: '+file,'sha512: '+hash,'size: '+exe.length])
+            assert.ok(manifest.includes(line),'Entrée manquante : '+line);
+          const evidence={file,size:exe.length,sha256:crypto.createHash('sha256').update(exe).digest('hex'),sha512:hash,manifestSha256:crypto.createHash('sha256').update(fs.readFileSync('dist/test.yml')).digest('hex'),version:require('./package.json').version};
+          fs.writeFileSync('dist/build-evidence.json',JSON.stringify(evidence,null,2));console.log(JSON.stringify(evidence));
+          NODE
+      - name: Installer la version privée silencieusement (VM isolée)
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $exe = (Resolve-Path 'dist/LesAilesTricolores-Tracker-Setup-1.2.2-test.49.exe').Path
+          $install = Join-Path $env:RUNNER_TEMP 'lat-tracker49-cancel'
+          $p = Start-Process -FilePath $exe -ArgumentList @('/S', "/D=$install") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Échec installation silencieuse' }
+          $r = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\fr.airfrancevirtuel.tracker'
+          if ($r.DisplayVersion -ne '1.2.2-test.49' -or $r.InstallLocation -ne $install) { throw 'Version/chemin non conformes' }
+          if (-not (Test-Path (Join-Path $install 'resources\app.asar'))) { throw 'ASAR absent' }
+          Write-Host 'PASS fresh private Test49 installation (no tracker launch)'
+      - name: Garder l'installateur (pas de publication)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Integré-1.2.2-test.49
+          path: |
+            dist/LesAilesTricolores-Tracker-Setup-*.exe
+            dist/test.yml
+            dist/build-evidence.json
+            ui-validation/cancellation/*
+          if-no-files-found: error
+          retention-days: 7
+  postgres:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-tracker-cancellation-1.2.2-test.49'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_discord
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      PGPASSWORD: postgres
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: mock_discord
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Comparer les sources SQL exactes à la transaction combinée
+        run: node test/test48-migration-integrity.js
+      - name: Test48 complet, module de motifs, permissions et tables intactes
+        run: psql -v ON_ERROR_STOP=1 -f test/flight-cancellation-postgres.sql

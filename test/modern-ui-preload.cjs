@@ -157,6 +157,8 @@ function fixtureHomeSnapshot(){
  return {day:d,access,program:{source,flights,assignment:{status,readAt:t,rows,qualifications:[{type:'A359',active:true},{type:'A321',active:true}]},error}};
 }
 contextBridge.exposeInMainWorld('afv',{
+ stopFlight:async request=>ipcRenderer.invoke('test:cancellation-stop',request),cancelledFlights:async()=>ipcRenderer.invoke('test:cancellation-list'),directionCancellations:async()=>serviceAdmin?ipcRenderer.invoke('test:cancellation-direction'):{ok:false},
+ fleetRelease:async reg=>{serviceCalls.push('fleetRelease');serviceBookings=serviceBookings.filter(x=>x.reg!==reg);return {ok:true};},fleetBookings:async()=>({ok:true,list:serviceBookings}),maxClose:()=>{},
  pilotServiceDetach:async previewId=>{serviceCalls.push({detach:previewId});return {ok:previewId==='fixture-dossier'};},
  servicePreflight:async()=>{serviceCalls.push('servicePreflight');return {ok:true,aircraft:{status:'installed',detail:'Avion confirmé dans Community (fixture).'},livery:{status:'missing',detail:'Livrée LAT non détectée (fixture).'}};},
  launchServiceSim:async()=>{serviceCalls.push('launchServiceSim');return {ok:true,via:'store'};},

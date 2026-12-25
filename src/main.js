@@ -7,6 +7,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, Tray, Menu, nativeImage } = 
 const { SimLink } = require('./sim');
 const { FlightEngine, PHASES } = require('./flight');
 const recovery = require('./recovery');
+const cancellation=require('./flight-cancellation');
 const rotation = require('./rotation');
 const debrief = require('./debrief');
 const hangarCompletion = require('./hangar-completion');
@@ -107,6 +108,7 @@ let airportsPrefetch = () => {};
 // ---------- sauvegarde locale (dossier de l'utilisateur) ----------
 const dataDir = () => app.getPath('userData');
 const storeFile = () => path.join(dataDir(), 'donnees.json');
+const cancelFile = () => path.join(dataDir(),'annulations-vol.json');
 const defaults = {
   settings: { pilot: '', simbrief: '', announcements: true, volume: 0.8, hard1: 600, hard2: 900, maxVoice: true, maxVolume: 0.9, closeToTray: true, discord: true, discordFlights: true, chat: true, liveShare: true, maxOverlay: true, maxPos: null, community: '', uaDir: '' },
   fleet: [],
@@ -385,6 +387,12 @@ function restoreFlightState() {
     // Preserve the other pilot's checkpoint without using it or overwriting it.
     try { fs.renameSync(resumeFile(),resumeFile()+'.'+st.id+'.archive'); } catch(e) { recoveryBlocked=true; jlog('vol','Sauvegarde autre pilote conservée'); }
     return false;
+  }
+  // A durable explicit abandonment is authoritative even if unlinking the old checkpoint failed.
+  // Pending completed reports retain priority and must never be treated as abandoned.
+  if(!st.pendingReport&&st.engine.phase!==PHASES.length-1){
+    try{if(cancellation.has(cancelFile(),st.id,matricule)){clearFlightState();return false;}}
+    catch(_){recoveryBlocked=true;jlog('vol','Journal des annulations non vérifiable : sauvegarde conservée');return false;}
   }
   const engine = new FlightEngine({ plan: st.plan, hardLanding: store.settings.hard1, veryHardLanding: store.settings.hard2 });
   Object.assign(engine, st.engine, { since: {} });
@@ -1094,6 +1102,14 @@ app.whenReady().then(() => {
     Promise.resolve().then(fn).then(v=>{clearTimeout(timer);resolve(v);},()=>{clearTimeout(timer);resolve(fallback);});
   });
   const opStill=who=>pilotAccess.allowed&&who&&pilotAccess.state.matricule===who;
+  // Separate local outbox; only the currently verified pilot can send their own explicit cancellation.
+  const cancelOutbox=new cancellation.Outbox({file:cancelFile,owner:()=>pilotAccess.allowed?pilotAccess.state.matricule:'',enabled:()=>store.settings.chat!==false,
+    request:async (payload,who)=>{chatProfile();return opWithin(async()=>{await chat.session();if(!opStill(who))return {error:true};return chat.sb.rpc('lat_cancelled_flight_record',payload);},{error:true});}});
+  setInterval(()=>void cancelOutbox.flush(),60000);
+  handlePilot('flight-cancel:own',()=>{try{void cancelOutbox.flush();return {ok:true,rows:cancellation.own(cancelFile(),pilotAccess.state.matricule)};}catch(_){return {ok:false,rows:[]};}});
+  handlePilot('flight-cancel:direction',async()=>{const who=pilotAccess.state.matricule;if(pilotAccess.state.admin!==true)return {ok:false};chatProfile();
+    const r=await opWithin(async()=>{await chat.session();if(!opStill(who)||pilotAccess.state.admin!==true)return null;return chat.sb.rpc('lat_cancelled_flight_direction');},null);
+    return opStill(who)&&pilotAccess.state.admin===true&&!r?.error&&Array.isArray(r?.data?.rows)?{ok:true,rows:r.data.rows}:{ok:false};});
   let opBusy=null;
   handlePilot('operations:get', async ()=>{
     const who=pilotAccess.state.matricule;
@@ -1862,7 +1878,7 @@ app.whenReady().then(() => {
 
   handlePilot('app:init', () => {
     refreshFleet();
-    return { version: VERSION, showNews: !!store.lastSeenVersion && store.lastSeenVersion !== VERSION, firstRun: !store.lastSeenVersion, store, reports: listReports(), sim: { connected: sim.connected }, flight: flight ? { phase: flight.engine.phase, plan: flight.plan, mode: flight.mode, aircraft: flight.aircraft, missionId: flight.missionId, resumed: !!flight.resumed, paused: flightPaused, recoveryReason: flight.recoveryReason || '' } : null };
+    return { version: VERSION, showNews: !!store.lastSeenVersion && store.lastSeenVersion !== VERSION, firstRun: !store.lastSeenVersion, store, reports: listReports(), sim: { connected: sim.connected }, flight: flight ? { id:flight.id, phase: flight.engine.phase, plan: flight.plan, mode: flight.mode, aircraft: flight.aircraft, missionId: flight.missionId, resumed: !!flight.resumed, paused: flightPaused, recoveryReason: flight.recoveryReason || '' } : null };
   });
   ipcMain.handle('update:get', () => upd);
   ipcMain.handle('update:check', () => { checkUpdateNow(); return upd; });
@@ -1967,9 +1983,10 @@ app.whenReady().then(() => {
         if (demo.done && flight) { clearInterval(flight.timer); flight.timer = null; }
       }, 100);
     }
-    return { ok: true };
+    return { ok: true, flightId:flight.id };
   });
-  handlePilot('flight:stop', () => { if(flight?.pendingReport){finishFlight();if(flight)return {ok:false,error:'Rapport terminé en attente de sauvegarde. Libère de l’espace disque pour le conserver.'};return {ok:true};} stopFlight(); return { ok: true }; });
+  handlePilot('flight:stop', (_e,request) => cancellation.stopExplicit({getFlight:()=>flight,owner:()=>pilotAccess.state.matricule,
+    file:cancelFile(),request,finish:finishFlight,stop:stopFlight,flush:()=>cancelOutbox.flush()}));
 
   handlePilot('feedback:save', (_e, f) => {
     const item = Object.assign({ date: new Date().toISOString(), version: VERSION, pilot: store.settings.pilot }, f);
@@ -2237,6 +2254,7 @@ app.whenReady().then(() => {
     running = pilotAccess.allowed;
     if (running) {
       restoreFlightState();
+      void cancelOutbox.flush();
       flushHangar();
       flushAchievements();
       createWindow(!startedOnce && process.argv.includes('--cache') && !accessWindow);

@@ -1,0 +1,20 @@
+.flight-cancel-dialog{width:min(510px,calc(100vw - 28px));max-height:calc(100vh - 28px);margin:auto;padding:20px;overflow:auto;background:#102747;color:#f5f8ff;border:1px solid #7196c2;border-radius:8px;box-shadow:0 12px 40px #000a}
+.flight-cancel-dialog::backdrop{background:#0009}
+.flight-cancel-dialog:not([open]){display:none}
+.flight-cancel-dialog h2{color:#f5f8ff;font-size:23px;margin:6px 0 8px;line-height:1.2}
+.cancel-dialog-head{border-bottom:1px solid #355477;padding-bottom:12px}
+.cancel-dialog-head strong{color:#a9d0ff;font-size:13px}
+#cancelPhase{font-weight:700;color:#f5f8ff;margin:13px 0 8px}
+.cancel-consequence,.cancel-privacy{font-size:12px;line-height:1.55;margin:6px 0 13px;color:#c7dcf3}
+.cancel-privacy{padding:9px 11px;background:#0b1d34;border-left:3px solid #6484ae;border-radius:3px}
+.flight-cancel-dialog .field{margin:11px 0;color:#eaf3ff}
+.flight-cancel-dialog .field select,.flight-cancel-dialog .field input{width:100%;background:#091b32;color:#fff;border:1px solid #7196c2;border-radius:4px;min-height:40px;padding:8px 10px}
+.flight-cancel-dialog .field input::placeholder{color:#a9bed6}
+.flight-cancel-dialog button:focus-visible,.flight-cancel-dialog input:focus-visible,.flight-cancel-dialog select:focus-visible{outline:2px solid #b2d8ff;outline-offset:3px}
+#cancelError{min-height:18px;margin:5px 0;color:#ffc6cb;font-size:12px}
+.cancel-actions{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cancel-actions .btn.ghost{color:#f5f8ff;background:#183754;border-color:#7196c2}
+.cancel-actions .btn.red{background:#e92849}
+.cancel-actions .btn.red:disabled{opacity:.42}
+.cancel-history .cancel-detail,#cancelDirection .cancel-detail{white-space:normal;overflow-wrap:anywhere;max-width:330px;font-size:12px;margin-top:3px}
+.cancel-history .lb-scroll,#cancelDirection .lb-scroll{overflow:auto}

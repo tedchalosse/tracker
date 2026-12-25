@@ -923,7 +923,7 @@ $('btnSimbrief').addEventListener('click', async () => {
 });
 
 async function startFlight(mode) {
-  if(S.flight) return;
+  if(S.flight||S.cancelFinalizing) return;
   const supportStartScope=window.PilotSupport?.scope(serviceModel());
   S.waitStart = null;
   if(mode==='sim' && (S.rotationBlocked || completedOfp(S.plan))) { $('startMsg').textContent='Prépare un nouveau plan SimBrief pour le prochain vol.'; return; }
@@ -940,7 +940,7 @@ async function startFlight(mode) {
   if(started?.ok===false){ $('startMsg').textContent=started.error||'Démarrage impossible.'; markSupportIssue('START_BLOCKED',supportStartScope); return; }
   clearInterval(S.nextPoll); S.sbWatch=null; S.rotationBlocked=false; setPrompt(null);
   S.lastLanding=null; S.lastTod=null; S.resumeSay=0; S.paused=false;
-  S.flight = { mode, aircraft };
+  S.flight = { mode, aircraft, id:started?.flightId || null };
   resetCockpitData();
   try { renderPlanning(); loadInfosNext(); } catch (e) { /* planning pas encore prêt */ }
   S.phase = 0; S.trail = []; queue.length = 0;
@@ -965,7 +965,7 @@ async function startFlight(mode) {
 // Le tracker a été fermé en plein vol (ou la fenêtre rouverte) : on reprend le vol là où il en était.
 async function resumeFlight(fl) {
   S.plan = fl.plan || S.plan;
-  S.flight = { mode: fl.mode, aircraft: fl.aircraft };
+  S.flight = { mode: fl.mode, aircraft: fl.aircraft, id:fl.id || null };
   try { renderPlanning(); loadInfosNext(); } catch (e) { /* planning pas encore prêt */ }
   S.phase = fl.phase; S.paused=!!fl.paused; S.trail = []; queue.length = 0;
   resetCockpitData();
@@ -1023,24 +1023,68 @@ async function cancelPlanned() {
   if (!g.doneAt && g.reg && (bookingOf(g.reg) || {}).mine) { await afv.fleetRelease(g.reg, 0); await loadBookings(true); }
   renderPlanning(); renderDayNext(false);
 }
-// « Annuler le vol » : deux clics (le premier demande confirmation pendant 5 s), aucun rapport enregistré
-let stopAsk = 0;
-$('btnStop').addEventListener('click', async () => {
-  const b = $('btnStop');
-  if (Date.now() - stopAsk > 5000) {
-    stopAsk = Date.now(); b.textContent = 'Confirmer l’annulation ?';
-    setTimeout(() => { if (Date.now() - stopAsk >= 5000) b.textContent = 'Annuler le vol'; }, 5100);
+// Explicit abandonment, never a timed accidental second click.
+let cancelContext=null,cancelBusy=false;
+function closeCancellation(){
+ if($('flightCancelDialog').open)$('flightCancelDialog').close();
+ cancelContext=null;cancelBusy=false;$('btnCancelConfirm').disabled=true;
+}
+function cancellationNeedsReason(){return S.flight?.mode==='sim'&&((S.phase??0)>=2||cockpitFrameAt!=null&&S.lastT?.onGround===false);}
+function refreshCancellation(){
+ if(!cancelContext||!$('flightCancelDialog').open)return;
+ const need=cancellationNeedsReason()||cancelContext.required;
+ cancelContext.required=need;
+ $('cancelReasonFields').hidden=!need;
+ $('cancelPhase').textContent=need?'Vol déjà engagé — annulation définitive du suivi.':'Suivi avant décollage — annulation de la préparation.';
+ const code=$('cancelCode').value,detail=$('cancelNote').value;
+ $('cancelNoteLabel').textContent=code==='AUTRE'?'Précision (obligatoire)':'Précision (facultative)';
+ $('cancelNote').required=need&&code==='AUTRE';
+ $('btnCancelConfirm').disabled=cancelBusy||S.flight!==cancelContext.flight||!S.flight?.id||need&&!window.FlightCancellation.reason(code,detail);
+ $('btnCancelBack').disabled=cancelBusy;
+ $('cancelCode').disabled=cancelBusy;$('cancelNote').disabled=cancelBusy;
+}
+function openCancellation(){
+ if(!S.flight||cancelBusy||$('flightCancelDialog').open)return;
+ cancelContext={flight:S.flight,required:cancellationNeedsReason()};
+ $('cancelContext').textContent=((S.plan?.callsign||S.plan?.flightNumber||'Vol en cours')+' · '+(S.plan?.origin?.icao||'—')+' → '+(S.plan?.destination?.icao||'—'));
+ $('cancelCode').value='';$('cancelNote').value='';$('cancelError').textContent='';
+ $('flightCancelDialog').showModal();refreshCancellation();$('btnCancelBack').focus();
+}
+$('btnStop').addEventListener('click',openCancellation);
+$('btnCancelBack').addEventListener('click',()=>{if(!cancelBusy)closeCancellation();});
+$('flightCancelDialog').addEventListener('cancel',e=>{e.preventDefault();if(!cancelBusy)closeCancellation();});
+$('cancelCode').addEventListener('change',refreshCancellation);
+$('cancelNote').addEventListener('input',refreshCancellation);
+$('btnCancelConfirm').addEventListener('click',async e=>{
+ if(e.isTrusted!==true||cancelBusy||!cancelContext||S.flight!==cancelContext.flight||$('btnCancelConfirm').disabled)return;
+ const current=cancelContext.flight;
+ const request={confirmed:true,flightId:current.id,code:$('cancelCode').value,detail:$('cancelNote').value};
+ cancelBusy=true;$('cancelError').textContent='Enregistrement…';refreshCancellation();
+ try{
+  const stopped=await afv.stopFlight(request);
+  if(stopped?.ok!==true){
+    if(cancelContext?.flight!==current)return;
+    if(stopped?.reasonRequired)cancelContext.required=true;
+    $('cancelError').textContent=stopped?.error||'Annulation non confirmée. Le suivi est conservé.';
     return;
   }
-  stopAsk = 0; b.textContent = 'Annuler le vol';
-  const stopped=await afv.stopFlight();
-  if(stopped?.ok===false){addAlert('Rapport sauvegardé',stopped.error,'red');return;}
+  // The actual report event may have finalized the flight while this dialog was open.
+  // Never cancel its next assigned rotation or remove the newly completed report.
+  if(stopped.completed||S.flight!==current){closeCancellation();return;}
+  if(stopped.cancelled!==true){$('cancelError').textContent='Annulation non confirmée.';return;}
+  S.cancelFinalizing=true;
+  closeCancellation();
   resetFlightUi();
-  try { await cancelPlanned(); } catch (e) { /* planning indisponible */ } // le vol du planning équipage est annulé aussi
-  addAlert('Vol annulé', 'Tu as arrêté le suivi : aucun rapport n’est enregistré. Une affectation officielle reste au planning tant qu’elle n’est pas retirée explicitement.', 'red');
-  $('flightSub').textContent = 'Vol annulé. Prépare ton vol pour recommencer';
+  let planningOK=true;
+  try { await cancelPlanned(); } catch (_) { planningOK=false; }
+  addAlert('Vol annulé','Le suivi est arrêté. Aucun rapport de vol terminé n’est enregistré. Une affectation officielle reste au planning tant qu’elle n’est pas retirée explicitement.','red');
+  $('flightSub').textContent=stopped.recorded?'Vol annulé · motif enregistré sur ce PC ; transmission Direction en attente de confirmation.':'Suivi annulé avant décollage.';
+  if(!planningOK)$('flightSub').textContent+=' Vérifie ta sélection et ta réservation dans Ma journée.';
+ }catch(_){if(cancelContext?.flight===current)$('cancelError').textContent='Annulation non confirmée. Vérifie le suivi avant de réessayer.';}
+ finally{S.cancelFinalizing=false;cancelBusy=false;if(cancelContext?.flight===current)refreshCancellation();}
 });
 function resetFlightUi({ completed = false } = {}) {
+  closeCancellation();
   if (curAudio) curAudio.pause();
   maxStop();
   queue.length = 0;
@@ -1118,7 +1162,7 @@ afv.on('flight:paused', (d) => {
     maxStop(); setPrompt(null);
     const text = 'Ton vol est sauvegardé et mis en pause. Reviens dans MSFS avec le même avion au dernier endroit : la reprise sera vérifiée avant de repartir.';
     maxSays(text, true);
-    setPrompt({ text: 'Simulateur fermé : arrêter le vol ?', yes: 'Arrêter le vol', no: 'Je vais reprendre', onYes: async () => { const r=await afv.stopFlight();if(r?.ok!==false)resetFlightUi();else addAlert('Rapport sauvegardé',r.error,'red'); }, onNo: () => maxSays('D’accord, je garde ton vol en pause. Relance le simulateur au même endroit.', true) });
+    setPrompt({ text: 'Simulateur fermé : arrêter le vol ?', yes: 'Arrêter le vol', no: 'Je vais reprendre', onYes: () => {openCancellation();}, onNo: () => maxSays('D’accord, je garde ton vol en pause. Relance le simulateur au même endroit.', true) });
   } else {
     if (S.maxPrompt && /Simulateur fermé/.test(S.maxPrompt.text)) setPrompt(null);
     maxSays('Simulateur de retour : le vol reprend.');
@@ -1161,6 +1205,7 @@ afv.on('flight:tick', (d) => {
   if (!S.flight || !d.t) return;
   const t = d.t;
   S.lastT = t;
+  refreshCancellation();
   const lastTr = S.trail[S.trail.length - 1];
   if (!lastTr || Math.abs(lastTr.lat - t.lat) + Math.abs(lastTr.lon - t.lon) > 0.02) S.trail.push({ lat: t.lat, lon: t.lon });
   renderTelem(t);
@@ -1185,6 +1230,7 @@ afv.on('flight:event', (e) => {
   opsEvent(e);
   if (e.type === 'phase') {
     S.phase = e.phase;
+    refreshCancellation();
     renderPhases(e.phase);
     pushVol(true);
     $('maxPhase').textContent = 'Phase : ' + e.name;
@@ -1464,8 +1510,26 @@ function renderPersonalLogbook(book) {
     '<h3>Progression sur 6 mois (UTC)</h3><div class="lb-months">' + book.recentMonths.map(m=>'<div class="lb-month"><strong>'+esc(monthLabel(m.month))+'</strong><div class="lb-meter" aria-hidden="true"><i style="width:'+Math.round((m.flightMinutes||0)/max*100)+'%"></i></div><b>' + logbookHours(m.flightMinutes)+'</b><span class="muted small">'+m.flights+' vol'+(m.flights===1?'':'s')+'</span></div>').join('') + '</div></div>' +
     group('Statistiques par type d’avion',book.byType)+group('Statistiques par immatriculation renseignée',book.byRegistration);
 }
+function cancellationRows(rows,direction=false){
+ const list=Array.isArray(rows)?rows:[];
+ if(!list.length)return '<p class="muted small">Aucune annulation de vol engagé enregistrée.</p>';
+ return '<div class="lb-scroll"><table><thead><tr><th>Date UTC</th>'+(direction?'<th>Pilote</th>':'')+'<th>Vol / trajet déclaré</th><th>Motif</th>'+(direction?'':'<th>Direction</th>')+'</tr></thead><tbody>'+list.map(x=>{
+  const label=window.FlightCancellation.labels[x.code]||'Motif inconnu';
+  const date=Number.isFinite(Date.parse(x.date))?new Date(x.date).toLocaleString('fr-FR',{timeZone:'UTC'}):'—';
+  return '<tr><td>'+esc(date)+'</td>'+(direction?'<td>'+esc(x.pilot||'—')+'</td>':'')+'<td>'+esc(x.flight||'Vol libre / inconnu')+'<br>'+esc(x.from||'—')+' → '+esc(x.to||'—')+(x.reg?' · '+esc(x.reg):'')+'</td><td><b>'+esc(label)+'</b>'+(x.detail?'<div class="cancel-detail">'+esc(x.detail)+'</div>':'')+'</td>'+(direction?'':'<td>'+esc(x.sync==='sent'?'Transmis':Date.parse(x.date)<Date.now()-30*86400000?'Conservé localement · délai de transmission dépassé':'Conservé localement · en attente')+'</td>')+'</tr>';
+ }).join('')+'</tbody></table></div>';
+}
+async function renderCancellationHistory(seq){
+ const box=$('cancelHistoryRows');if(!box)return;box.textContent='Chargement…';
+ try{
+  const r=await afv.cancelledFlights?.();
+  if(seq!==logbookRequest)return;
+  box.innerHTML=r?.ok?cancellationRows(r.rows):'<p class="muted small">Historique des annulations indisponible.</p>';
+ }catch(_){if(seq===logbookRequest)box.textContent='Historique des annulations indisponible.';}
+}
 async function renderReports() {
   const seq = ++logbookRequest;
+  void renderCancellationHistory(seq);
   $('personalLogbook').innerHTML = '<div class="card muted">Chargement de ton carnet…</div>';
   $('reports').innerHTML = '';
   $('reportSearchCount').textContent = 'Chargement des rapports…';
@@ -2629,9 +2693,10 @@ async function supportPilotClick(ev){
  }catch(_){if(still())S.supportUi.message='Assistance indisponible. Transmission non confirmée.';}
  finally{if(S.supportUi?.key===scope.key){S.supportUi.busy=false;if(still())renderPilotService();}}
 }
-let supportDirectionWho='',supportDirectionRows=[],supportDirectionBusy=false,supportDirectionEpoch=0;
+let supportDirectionWho='',supportDirectionRows=[],supportDirectionBusy=false,supportDirectionEpoch=0,cancelDirectionBusy=false;
 function clearSupportDirection(){
- supportDirectionEpoch++;supportDirectionWho='';supportDirectionRows=[];supportDirectionBusy=false;
+ supportDirectionEpoch++;supportDirectionWho='';supportDirectionRows=[];supportDirectionBusy=false;cancelDirectionBusy=false;
+ const cancelPanel=$('cancelDirection');if(cancelPanel){cancelPanel.hidden=true;cancelPanel.open=false;$('cancelDirectionRows').innerHTML='';$('cancelDirectionStatus').textContent='Lecture sur demande.';}
  const panel=$('pilotSupportDirection');if(panel){panel.hidden=true;panel.open=false;$('pilotSupportDirectionRows').innerHTML='';$('pilotSupportDirectionStatus').textContent='Lecture sur demande.';}
 }
 function setSupportDirection(admin){
@@ -2639,6 +2704,7 @@ function setSupportDirection(admin){
  const who=S.serviceAccess?.matricule;if(!who)return;
  if(supportDirectionWho!==who){clearSupportDirection();supportDirectionWho=who;}
  $('pilotSupportDirection').hidden=false;
+ $('cancelDirection').hidden=false;
 }
 async function supportDirectionClick(ev){
  const panel=$('pilotSupportDirection'),resolve=ev.target.closest('[data-support-resolve]');
@@ -2657,6 +2723,18 @@ async function supportDirectionClick(ev){
  finally{if(supportDirectionEpoch===epoch)supportDirectionBusy=false;}
 }
 $('pilotSupportDirection')?.addEventListener('click',supportDirectionClick);
+$('cancelDirectionLoad')?.addEventListener('click',async e=>{
+ if(e.isTrusted!==true||cancelDirectionBusy||!supportDirectionWho||$('cancelDirection').hidden||$('serviceDirection')?.hidden)return;
+ const who=supportDirectionWho,epoch=supportDirectionEpoch;
+ const still=()=>supportDirectionEpoch===epoch&&supportDirectionWho===who&&S.serviceAccess?.matricule===who&&S.serviceAccess?.admin===true&&S.plan2.data?.admin===true&&!$('cancelDirection').hidden&&!$('serviceDirection')?.hidden;
+ cancelDirectionBusy=true;$('cancelDirectionRows').innerHTML='';$('cancelDirectionStatus').textContent='Vérification Direction…';
+ try{const a=await afv.pilotAccess();if(a?.status!=='active'||a.admin!==true||a.matricule!==who||!still())return;
+ const r=await afv.directionCancellations(),b=await afv.pilotAccess();if(b?.status!=='active'||b.admin!==true||b.matricule!==who||!still())return;
+ $('cancelDirectionRows').innerHTML=r?.ok?cancellationRows(r.rows,true):'';
+ $('cancelDirectionStatus').textContent=r?.ok?'Déclarations reçues (30 derniers jours).':'Annulations Direction indisponibles ou module serveur non installé.';
+ }catch(_){if(still())$('cancelDirectionStatus').textContent='Lecture non confirmée.';}
+ finally{if(supportDirectionEpoch===epoch)cancelDirectionBusy=false;}
+});
 
 function renderPilotService(){
   const box=$('pilotService'),m=serviceModel();if(!box||!m)return;

@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="help-mode.css">
 <link rel="stylesheet" href="pilot-tutorial.css">
 <link rel="stylesheet" href="pilot-support.css">
+<link rel="stylesheet" href="flight-cancel.css">
 </head>
 <body class="lat-identity">
 <header class="lat-topbar" aria-label="Espace équipage">
@@ -342,7 +343,7 @@
         <p class="muted small">Suggestions locales de simulation uniquement, horaires estimés UTC, pas de programme serveur confirmé. Les réservations sont vérifiées par le serveur.</p></div></details>
         <details id="crewRoster" class="service-details" hidden><summary>Mon planning équipage · 14 jours</summary><section class="card crew-roster" id="crewRosterBody"><div class="row between wrap"><h2>Mon calendrier de service</h2><button class="btn ghost small" id="rosterLoad" type="button">Consulter le planning</button></div><p class="muted small" id="rosterStatus" role="status">Sélectionne tes journées de disponibilité. Les créneaux restent volontaires.</p><div id="rosterCalendar"></div><div id="rosterOwn"></div><div id="rosterDirection" hidden></div></section></details>
         <details id="serviceAvailability" class="service-details" hidden><summary>Mes disponibilités volontaires et qualifications</summary><section class="card service-portal" id="assignmentPortal"><p class="muted small">Déclare uniquement les créneaux que tu souhaites proposer. Une affectation ne réserve pas un avion.</p><button class="btn ghost small" type="button" id="assignmentLoad">Consulter mes disponibilités</button><p class="muted small" id="assignmentStatus" role="status">Lecture sur demande.</p><div id="assignmentBody"></div></section></details>
-        <details id="serviceDirection" class="service-details" hidden><summary>Gestion Direction · programme et affectations</summary><p class="muted small">Configuration facultative du moteur. Tant que les modules ne sont pas installés et activés, le planning reste manuel.</p><details class="service-details"><summary>1 · Catalogue des vols</summary><div class="card" id="flightAdmin" hidden></div></details><details class="service-details"><summary>2 · Modèles, capacité et programme officiel</summary><section class="card service-portal" id="autoProgrammePortal" hidden><button class="btn ghost small" type="button" id="autoProgrammeLoad">Consulter la configuration automatique</button><p class="muted small" id="autoProgrammeStatus" role="status">Lecture sur demande.</p><div id="autoProgrammeBody"></div></section></details><details class="service-details"><summary>3 · Qualifications, disponibilités et affectations</summary><section class="card service-portal" id="assignmentDirectionPortal" hidden><button class="btn ghost small" type="button" id="assignmentDirectionLoad">Consulter les affectations Direction</button><p class="muted small" id="assignmentDirectionStatus" role="status">Lecture sur demande.</p><div id="assignmentDirectionBody"></div></section></details><details id="pilotSupportDirection" class="service-details" hidden><summary>4 · Assistance pilotes</summary><section class="card service-portal"><p class="muted small">Signalements volontaires des pilotes. Aucun fichier, log ou identifiant SimBrief n’est transmis.</p><button class="btn ghost small" type="button" id="pilotSupportDirectionLoad">Consulter les signalements</button><p class="muted small" id="pilotSupportDirectionStatus" role="status">Lecture sur demande.</p><div id="pilotSupportDirectionRows"></div></section></details></details>
+        <details id="serviceDirection" class="service-details" hidden><summary>Gestion Direction · programme et affectations</summary><p class="muted small">Configuration facultative du moteur. Tant que les modules ne sont pas installés et activés, le planning reste manuel.</p><details class="service-details"><summary>1 · Catalogue des vols</summary><div class="card" id="flightAdmin" hidden></div></details><details class="service-details"><summary>2 · Modèles, capacité et programme officiel</summary><section class="card service-portal" id="autoProgrammePortal" hidden><button class="btn ghost small" type="button" id="autoProgrammeLoad">Consulter la configuration automatique</button><p class="muted small" id="autoProgrammeStatus" role="status">Lecture sur demande.</p><div id="autoProgrammeBody"></div></section></details><details class="service-details"><summary>3 · Qualifications, disponibilités et affectations</summary><section class="card service-portal" id="assignmentDirectionPortal" hidden><button class="btn ghost small" type="button" id="assignmentDirectionLoad">Consulter les affectations Direction</button><p class="muted small" id="assignmentDirectionStatus" role="status">Lecture sur demande.</p><div id="assignmentDirectionBody"></div></section></details><details id="pilotSupportDirection" class="service-details" hidden><summary>4 · Assistance pilotes</summary><section class="card service-portal"><p class="muted small">Signalements volontaires des pilotes. Aucun fichier, log ou identifiant SimBrief n’est transmis.</p><button class="btn ghost small" type="button" id="pilotSupportDirectionLoad">Consulter les signalements</button><p class="muted small" id="pilotSupportDirectionStatus" role="status">Lecture sur demande.</p><div id="pilotSupportDirectionRows"></div></section></details><details id="cancelDirection" class="service-details" hidden><summary>5 · Annulations de vols en cours</summary><section class="card service-portal"><p class="muted small">Déclarations des pilotes, non assimilées à des vols terminés. La liste ne modifie ni programme ni réservation.</p><button class="btn ghost small" type="button" id="cancelDirectionLoad">Consulter les motifs</button><p class="muted small" id="cancelDirectionStatus" role="status">Lecture sur demande.</p><div id="cancelDirectionRows"></div></section></details></details>
       </div>
     </section>
 
@@ -474,6 +475,7 @@
           </div>
         </div>
         <div id="reports"></div>
+        <section class="card cancel-history"><h2>Vols annulés en cours de suivi</h2><p class="muted small">Historique local distinct des vols terminés. Les annulations ne sont pas comptées dans ton carnet ni tes statistiques.</p><div id="cancelHistoryRows" aria-live="polite">Lecture sur demande.</div></section>
         <div id="personalLogbook" aria-live="polite"></div><div class="card ponct-head" id="ponctHead" hidden></div>
       </div>
     </section>
@@ -611,6 +613,17 @@
   <div id="identitySearchResults" role="list"></div>
   <p id="identitySearchEmpty" hidden>Aucun écran correspondant.</p>
 </dialog>
+<dialog id="flightCancelDialog" class="flight-cancel-dialog" aria-labelledby="cancelTitle" aria-describedby="cancelPhase">
+  <div class="cancel-dialog-head"><span class="identity-kicker">SUIVI ACARS · CONFIRMATION</span><h2 id="cancelTitle">Annuler le vol ?</h2><strong id="cancelContext"></strong></div>
+  <p id="cancelPhase"></p><p class="cancel-consequence">Le suivi sera arrêté et aucun rapport de vol terminé ne sera enregistré. L’affectation officielle reste au planning tant qu’elle n’est pas retirée explicitement.</p>
+  <div id="cancelReasonFields" hidden>
+    <label class="field" for="cancelCode">Pourquoi annules-tu ce vol ?<select id="cancelCode" required><option value="">Choisir un motif…</option><option value="SIMULATEUR">Problème de simulateur ou d’avion</option><option value="CONNEXION">Problème de connexion</option><option value="METEO">Météo / brouillard</option><option value="IMPREVU">Imprévu ou manque de temps</option><option value="AUTRE">Autre motif</option></select></label>
+    <label class="field" for="cancelNote"><span id="cancelNoteLabel">Précision (facultative)</span><input id="cancelNote" type="text" maxlength="160" placeholder="Une courte précision si nécessaire"></label>
+    <p class="cancel-privacy">Ton motif sera conservé sur ce PC puis transmis uniquement à la Direction (matricule, date et trajet déclaré si connu). Si le serveur est indisponible, la transmission reste en attente. N’indique aucune donnée personnelle ou sensible.</p>
+  </div>
+  <p id="cancelError" role="status" aria-live="polite"></p>
+  <div class="cancel-actions"><button type="button" class="btn ghost" id="btnCancelBack" autofocus>Retour au vol</button><button type="button" class="btn red" id="btnCancelConfirm" disabled>Confirmer l’annulation</button></div>
+</dialog>
 <div class="ach-toast" id="achToast" hidden role="status" aria-live="polite"></div>
 <div class="modal" id="livDelModal" hidden>
   <div class="modal-box" role="dialog" aria-labelledby="livDelTitle" style="max-width:520px">
@@ -698,6 +711,7 @@
 <script src="assignments.js"></script>
 <script src="crew-roster.js"></script>
 <script src="auto-programme.js"></script>
+<script src="flight-cancel.js"></script>
 <script src="app.js"></script>
 <script src="pilot-access-admin.js"></script>
 <script src="modern-shell.js"></script>
