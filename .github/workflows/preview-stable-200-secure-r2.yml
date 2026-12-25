@@ -1,0 +1,244 @@
+name: Vérifier Tracker Stable 2.0.0 sans publication
+on:
+  push:
+    branches: ['preview-tracker-stable-2.0.0-secure-verified-r2']
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-tracker-stable-2.0.0-secure-verified-r2'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 30
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Conserver exactement le menu compact et le service SimBrief
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE=c020e7769c6684658ffec20b7a8d1861156ae120
+          git merge-base --is-ancestor "$BASE" HEAD
+          git diff --exit-code "$BASE" HEAD -- renderer/identity.css src/service-dispatch.js src/service-assignment-read.js src/service-scenes.js src/service-preflight.js src/sim-launch.js
+          node <<'NODE'
+          const fs=require('node:fs'),cp=require('node:child_process'),assert=require('node:assert/strict');
+          const base='c020e7769c6684658ffec20b7a8d1861156ae120';
+          const old=cp.execFileSync('git',['show',base+':renderer/index.html'],{encoding:'utf8'}).replace(/\r/g,'');
+          const current=fs.readFileSync('renderer/index.html','utf8').replace(/\r/g,'');
+          const header=x=>x.match(/<header class="lat-topbar"[\s\S]*?<\/header>/)?.[0];
+          assert.ok(header(old));assert.equal(header(current),header(old),'menu Test48 strictement identique');
+          assert.equal(require('./package.json').version,'2.0.0');
+          assert.equal(require('./package-lock.json').version,'2.0.0');
+          assert.equal(require('./package-lock.json').packages[''].version,'2.0.0');
+          NODE
+          git merge-base --is-ancestor ef3689bd1ad51115ceba9996830156527bd77b5b HEAD
+          test "$(git rev-parse HEAD^)" = 'bf2530db23567eb7024810b302ad7813e872c41b'
+          test "$(git rev-parse HEAD^1^{tree})" = '536dd97d236fd485f66aa0770e928a379025c5e4'
+          git diff --exit-code HEAD^ HEAD -- src renderer package.json package-lock.json supabase
+          node -e "const c=require('crypto'),cp=require('child_process');if(c.createHash('sha256').update(cp.execFileSync('git',['show','HEAD:package-lock.json'])).digest('hex')!=='22d99db0e034fb8d730df3b2ec77339d19674a671c43d64d36db4b3d66c7284d')throw Error('Verrou sécurité incorrect')"
+          node --check src/main.js
+          node --check renderer/app.js
+      - name: Installer NSIS
+        shell: pwsh
+        run: |
+          # NSIS déjà présent sur la machine GitHub ? Sinon, le paquet d'electron-builder hébergé sur GitHub
+          # (le même que pour les essais locaux), sans dépendre du site Chocolatey.
+          if ((Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe') -or (Test-Path 'C:\Program Files\NSIS\makensis.exe')) { Write-Host 'NSIS déjà installé'; exit 0 }
+          $url = 'https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z'
+          for ($i = 1; $i -le 3; $i++) {
+            curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\nsis.7z" $url
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 20
+          }
+          7z x "$env:RUNNER_TEMP\nsis.7z" "-o$env:RUNNER_TEMP\nsis" -y | Out-Null
+          $exe = "$env:RUNNER_TEMP\nsis\Bin\makensis.exe"
+          if (-not (Test-Path $exe)) { $exe = "$env:RUNNER_TEMP\nsis\makensis.exe" }
+          if (-not (Test-Path $exe)) { Write-Error 'makensis introuvable'; exit 1 }
+          "MAKENSIS=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $exe -VERSION
+      - name: Installer les dépendances
+        run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Audit production et binaire Electron livré (aucune modification)
+        shell: bash
+        run: |
+          for name in production full; do
+            if [ "$name" = production ]; then npm audit --omit=dev --json > "$name.json" || true; else npm audit --json > "$name.json" || true; fi
+          done
+          node <<'NODE'
+          const fs=require('node:fs'),assert=require('node:assert/strict'),l=require('./package-lock.json');
+          for(const mode of ['production','full']){
+            const a=JSON.parse(fs.readFileSync(mode+'.json','utf8'));if(a.error)throw Error('Audit unavailable');
+            console.log(mode.toUpperCase()+'_AUDIT '+JSON.stringify({metadata:a.metadata?.vulnerabilities,packages:Object.values(a.vulnerabilities||{}).map(v=>({name:v.name,severity:v.severity,isDirect:v.isDirect,range:v.range,via:v.via.map(x=>typeof x==='string'?x:{title:x.title,severity:x.severity,url:x.url,range:x.range}),fixAvailable:v.fixAvailable}))}));
+            if(mode==='production')assert.equal(a.metadata.vulnerabilities.total,0,'runtime npm advisory');
+            else {assert.equal(a.metadata.vulnerabilities.critical,0,'build critical');assert.ok(!a.vulnerabilities?.electron,'Electron runtime advisory');assert.ok(!a.vulnerabilities?.['cross-spawn'],'cross-spawn advisory');assert.ok(!a.vulnerabilities?.['electron-updater'],'updater advisory');for(const v of Object.values(a.vulnerabilities||{}).filter(x=>x.severity==='high')){assert.equal(v.name,'tar');assert.ok(l.packages['node_modules/tar'].dev,'tar is only build-time');}}
+          }
+          NODE
+      - name: Moteur Electron maintenu et modules natifs réels
+        run: npx --no-install electron test/stable-native-electron.cjs
+        timeout-minutes: 4
+      - name: Toutes les régressions Node et OFP
+        run: npm test
+      - name: Menu compact quatre tailles
+        run: npx --no-install electron test/compact-nav-electron.cjs
+        timeout-minutes: 4
+      - name: Guide pilote interactif
+        run: npx --no-install electron test/pilot-tutorial-electron.cjs
+        timeout-minutes: 4
+      - name: Hangar groupé et postes observés
+        run: npx --no-install electron test/hangar-groupes-electron.cjs
+        timeout-minutes: 4
+      - name: Import conforme et lancement MSFS
+        run: npx --no-install electron test/flight-dossier-retry-electron.cjs
+        timeout-minutes: 4
+      - name: Navigation et rubriques
+        run: npx --no-install electron test/identity-electron.cjs
+        timeout-minutes: 4
+      - name: Aperçu et PDF local
+        run: npx --no-install electron test/pilot-service-preview-electron.cjs
+        timeout-minutes: 4
+      - name: Assistance pilote et Direction
+        run: npx --no-install electron test/pilot-support-electron.cjs
+        timeout-minutes: 4
+      - name: Dossier détaché et sécurité native
+        run: npx --no-install electron test/dossier-window-electron.cjs
+        timeout-minutes: 4
+      - name: Clic de détachement authentique
+        run: npx --no-install electron test/dossier-detach-ui-electron.cjs
+        timeout-minutes: 4
+      - name: PDF dossier poste, CRZ WIND et FMC iFly
+        run: npx --no-install electron test/parking-dossier-electron.cjs
+        timeout-minutes: 4
+      - name: Annulation réelle dans Electron, stockage et consentement
+        run: npx --no-install electron test/flight-cancellation-electron.cjs
+        timeout-minutes: 4
+      - name: Prévision arrivée et alternative officielle vérifiées dans Electron
+        run: npx --no-install electron test/service-rotation-electron.cjs
+        timeout-minutes: 4
+      - name: Aperçu météo visible et lisibilité réelle
+        run: npx --no-install electron test/weather-visible-preview.cjs
+        timeout-minutes: 4
+      - name: Mise à jour protégée et repli module serveur absent dans Electron
+        run: npx --no-install electron test/stable-update-electron.cjs
+        timeout-minutes: 4
+      - name: Tracé compact historisé Stable
+        run: npx --no-install electron test/taxi-overlay.cjs
+        timeout-minutes: 4
+      - name: Réduction et restauration des fenêtres
+        run: npx --no-install electron test/brief-minimize.cjs
+        timeout-minutes: 4
+      - name: Livrée Prestige isolée
+        run: node test/prestige.cjs
+      - name: Fabriquer l'application et l'installateur
+        run: npm run dist
+      - name: Vérifier manifeste Stable, empreintes et compatibilité des anciens liens
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+          const file='LesAilesTricolores-Tracker-Setup-2.0.0.exe';
+          const exe=fs.readFileSync('dist/'+file);
+          assert.equal(exe.subarray(0,2).toString(),'MZ');
+          const manifest=fs.readFileSync('dist/latest.yml','utf8').replace(/\r/g,'').split('\n').map(l=>l.trim());
+          assert.deepEqual(fs.readFileSync('dist/latest.yml'),fs.readFileSync('dist/beta.yml'));
+          assert.ok(!fs.existsSync('dist/test.yml'));
+          const p=require('./package.json');assert.equal(p.build.publish[0].repo,'tracker');assert.equal(p.build.publish[0].releaseType,'release');assert.equal(p.build.appId,'fr.airfrancevirtuel.tracker');assert.equal(p.productName,'Air France Virtuel Tracker');
+          const hash=crypto.createHash('sha512').update(exe).digest('base64');
+          for(const line of ['version: 2.0.0','path: '+file,'- url: '+file,'sha512: '+hash,'size: '+exe.length])
+            assert.ok(manifest.includes(line),'Entrée manquante : '+line);
+          const aliases=['LesAilesTricolores-Tracker-Setup.exe','AirFranceVirtuel-Tracker-Setup.exe'];
+          const sha=crypto.createHash('sha256').update(exe).digest('hex');
+          for(const alias of aliases){fs.copyFileSync('dist/'+file,'dist/'+alias);assert.equal(crypto.createHash('sha256').update(fs.readFileSync('dist/'+alias)).digest('hex'),sha);}
+          const evidence={file,aliases,size:exe.length,sha256:sha,sha512:hash,manifestSha256:crypto.createHash('sha256').update(fs.readFileSync('dist/latest.yml')).digest('hex'),version:p.version};
+          fs.writeFileSync('dist/build-evidence.json',JSON.stringify(evidence,null,2));console.log(JSON.stringify(evidence));
+          NODE
+      - name: Installer ancienne Stable 1.2.2 et vérifier authentique mise à niveau 2.0.0
+        shell: pwsh
+        timeout-minutes: 8
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = Invoke-RestMethod 'https://api.github.com/repos/tedchalosse/tracker/releases/tags/v1.2.2' -Headers @{'User-Agent'='LAT-Tracker-Stable-Upgrade-Validation';'Accept'='application/vnd.github+json'}
+          if ($release.tag_name -ne 'v1.2.2' -or $release.draft -or $release.prerelease) { throw 'Ancienne Stable incorrecte' }
+          $oldAsset = @($release.assets | Where-Object name -eq 'LesAilesTricolores-Tracker-Setup-1.2.2.exe')
+          $oldManifest = @($release.assets | Where-Object name -eq 'latest.yml')
+          if ($oldAsset.Count -ne 1 -or $oldManifest.Count -ne 1 -or $oldAsset[0].digest -ne 'sha256:90fa8492bcd41f7bc1879b57d1bd4a95c45566a1c6b77bb60b6a8741f363d6b2' -or $oldManifest[0].digest -ne 'sha256:379a0a59fb8ee33ddf254d04e1b3160aa6a2ffcbfe2fa592bf8a661ec4f51709') { throw 'Empreintes publiques différentes' }
+          $origin = 'https://github.com/tedchalosse/tracker/releases/download/v1.2.2/'
+          if ($oldAsset[0].browser_download_url -ne ($origin + $oldAsset[0].name) -or $oldManifest[0].browser_download_url -ne ($origin + 'latest.yml')) { throw 'URL non conforme' }
+          $old=Join-Path $env:RUNNER_TEMP $oldAsset[0].name
+          $manifest=Join-Path $env:RUNNER_TEMP 'latest-122.yml'
+          Invoke-WebRequest $oldAsset[0].browser_download_url -OutFile $old
+          Invoke-WebRequest $oldManifest[0].browser_download_url -OutFile $manifest
+          if ((Get-FileHash $old).Hash.ToLowerInvariant() -ne $oldAsset[0].digest.Substring(7) -or (Get-FileHash $manifest).Hash.ToLowerInvariant() -ne $oldManifest[0].digest.Substring(7) -or (Get-Item $old).Length -ne $oldAsset[0].size) { throw 'Publication Stable précédente non conforme' }
+          $hash = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash $old -Algorithm SHA512).Hash))
+          $lines = @(Get-Content $manifest | ForEach-Object {$_.Trim()})
+          foreach ($line in @('version: 1.2.2',('path: ' + $oldAsset[0].name),('sha512: ' + $hash),('size: ' + $oldAsset[0].size))) { if ($line -notin $lines) { throw "Manifeste Stable 1.2.2 incorrect: $line" } }
+          Write-Host "PASS Stable 1.2.2 SHA256=$($oldAsset[0].digest) SHA512=$hash size=$($oldAsset[0].size)"
+          $install = Join-Path $env:LOCALAPPDATA 'Programs\Air France Virtuel Tracker'
+          $data = Join-Path $env:APPDATA 'Air France Virtuel Tracker'
+          $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\fr.airfrancevirtuel.tracker'
+          if (Test-Path $install) { throw 'Environnement de test non vierge' }
+          $p = Start-Process -FilePath $old -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or (Get-ItemProperty $registry).DisplayVersion -ne '1.2.2') { throw 'Ancienne Stable non installée' }
+          $env:QA_ASAR=Join-Path $install 'resources\app.asar';$env:QA_PROFILE=$data
+          node test/stable-upgrade-packaged.cjs prepare
+          if ($LASTEXITCODE -ne 0) { throw 'Profil synthétique ancien non conforme' }
+          $before=Get-ChildItem -File -Recurse $data | Get-FileHash -Algorithm SHA256
+          $new=(Resolve-Path 'dist/LesAilesTricolores-Tracker-Setup-2.0.0.exe').Path
+          $e=Get-Content dist/build-evidence.json -Raw | ConvertFrom-Json
+          if ((Get-FileHash $new).Hash.ToLowerInvariant() -ne $e.sha256) { throw 'Installateur construit non conforme' }
+          $p=Start-Process -FilePath $new -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or (Get-ItemProperty $registry).DisplayVersion -ne '2.0.0' -or (Get-ItemProperty $registry).InstallLocation -ne $install) { throw 'Nouvelle Stable non installée' }
+          foreach ($f in $before) { if ((Get-FileHash $f.Path -Algorithm SHA256).Hash -ne $f.Hash) { throw 'Données pilote synthétiques modifiées' } }
+          node test/stable-upgrade-packaged.cjs verify
+          if ($LASTEXITCODE -ne 0) { throw 'Reprise / canal / emballage non conforme' }
+          npx --no-install electron test/stable-native-electron.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Module natif installé non conforme' }
+          $feed=Get-Content -Raw (Join-Path $install 'resources\app-update.yml')
+          if ($feed -notmatch 'repo:\s*tracker\s*(\r?\n|$)' -or $feed -match 'repo:\s*tracker-test') { throw 'Mauvais canal embarqué' }
+          Write-Host 'PASS actual upgrade Stable 1.2.2 to 2.0.0 with exact old and new artifacts; settings, reports, voices, planning, journal, real v1.2.2 resume snapshot unchanged; package recovery read and guarded updater; no simulator or live server'
+      - name: Garder l'installateur candidat (aucune publication)
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Stable-2.0.0-securise-candidat
+          path: |
+            dist/LesAilesTricolores-Tracker-Setup-2.0.0.exe
+            dist/latest.yml
+            dist/beta.yml
+            dist/build-evidence.json
+            ui-validation/cancellation/*
+            ui-validation/weather-visible/*
+          if-no-files-found: error
+          retention-days: 7
+  postgres:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-tracker-stable-2.0.0-secure-verified-r2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_discord
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      PGPASSWORD: postgres
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: mock_discord
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Comparer les sources SQL exactes à la transaction combinée
+        run: node test/test48-migration-integrity.js
+      - name: Test48 complet, module de motifs, permissions et tables intactes
+        run: psql -v ON_ERROR_STOP=1 -f test/flight-cancellation-postgres.sql
