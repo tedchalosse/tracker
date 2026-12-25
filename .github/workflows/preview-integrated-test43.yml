@@ -14,6 +14,26 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx --no-install electron test/pilot-flight-dossier-electron.cjs
+      - name: Vérifier pagination et texte des deux PDF
+        shell: bash
+        run: |
+          python -m pip install pypdf==5.4.0
+          python - <<'PY'
+          from pypdf import PdfReader
+          from pathlib import Path
+          root=Path('ui-validation/dossier-pilote')
+          for name,expected in [('Feuille-de-journee-exemple.pdf',1),('Dossier-LAT3112-exemple.pdf',None)]:
+              pdf=PdfReader(root/name)
+              pages=[p.extract_text() or '' for p in pdf.pages]
+              print(name, [(i+1,len(t)) for i,t in enumerate(pages)])
+              assert all(len(t.strip())>250 for t in pages), 'Page quasi vide'
+              if expected: assert len(pages)==expected
+              else:
+                  assert 2<=len(pages)<=3
+                  assert 'NAVIGATION EN ROUTE' in ' '.join(pages).upper()
+                  assert 'NOTAM' in ' '.join(pages)
+              assert 'DÉMONSTRATION' in pages[0]
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: Tracker-Dossier-Pilote-Test43
