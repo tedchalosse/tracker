@@ -2727,7 +2727,7 @@ async function showServicePreview(result,expectedWho){
   dialog.setAttribute('aria-labelledby','servicePdfPreviewTitle');
   const bar=document.createElement('div');bar.className='service-pdf-toolbar';
   const heading=document.createElement('div');heading.id='servicePdfPreviewTitle';heading.textContent=result.previewKind==='flight-dossier'?'Dossier de vol · '+(result.previewFlight||'SimBrief'):'Feuille de service pilote';
-  const close=document.createElement('button');close.type='button';close.className='btn ghost';close.textContent='Fermer';close.addEventListener('click',closeServicePreview);
+  const close=document.createElement('button');close.type='button';close.className='btn ghost';close.textContent='Fermer';close.dataset.servicePdfClose='';close.addEventListener('click',closeServicePreview);
   const actions=document.createElement('div');actions.className='service-pdf-actions';
   const save=document.createElement('button');save.type='button';save.className='btn red';save.textContent='Enregistrer le PDF';
   const status=document.createElement('span');status.className='muted small';status.setAttribute('role','status');
