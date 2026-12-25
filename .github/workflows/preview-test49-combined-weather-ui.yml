@@ -1,0 +1,35 @@
+name: Aperçu météo visible Tracker Test49 combiné
+on:
+  push:
+    branches: ['preview-tracker-test49-combined-weather-ui']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    if: github.repository == 'tedchalosse/tracker'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Vérifier candidat exact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "2ffa5e06cc3ef4a7e0722b9fc419aa810ad2e534"
+          test "$(git rev-parse HEAD^1^{tree})" = "ae649780c0e0e5d59fda2e7dc83454c6ebf167c4"
+          git diff --exit-code HEAD^ HEAD -- src renderer package.json package-lock.json supabase
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - run: npx --no-install electron test/weather-visible-preview.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Test49-meteo-visible
+          path: ui-validation/weather-visible/Tracker-Test49-meteo-arrivee.png
+          retention-days: 7
+          if-no-files-found: error
