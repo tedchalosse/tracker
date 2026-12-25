@@ -1,4 +1,4 @@
-const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{app,BrowserWindow,session}=require('electron'),p=require('../src/pilot-service-pdf'),d=require('../src/pilot-flight-dossier');
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{app,BrowserWindow,session,nativeImage}=require('electron'),p=require('../src/pilot-service-pdf'),d=require('../src/pilot-flight-dossier');
 const now=Date.parse('2026-12-25T03:35:00Z'),time=t=>Date.parse('2026-12-25T'+t+':00Z');
 const rows=[['LAT3112','LFPG','LFBO','08:55','10:15','assigned'],['LAT3113','LFBO','LFPG','12:00','13:20','forecast'],['LAT3116','LFPG','EGLL','14:57','16:12','forecast'],['LAT3117','EGLL','LFPG','17:49','19:04','forecast']].map(([number,from,to,dep,arr,status],i)=>({number,from,to,reg:'F-ATRC',type:'A320',depEst:time(dep),arrEst:time(arr),blockMin:(time(arr)-time(dep))/60000,status,assigned:status==='assigned',kind:status==='assigned'?'assignment':'forecast',source:status==='assigned'?'Affectation visible sur la capture':'Prévision de la capture',booking:'unknown'})).map((r,i,a)=>({...r,turn:i?(r.depEst-a[i-1].arrEst)/60000:null}));
 const doc={day:'2026-12-25',generated:now,pilot:'Exemple · LAT001',matricule:'LAT001',kind:'duty',rows,forecast:true,presentation:45,presentationAt:time('08:10')};
@@ -17,7 +17,7 @@ app.whenReady().then(async()=>{
  for(const [name,html] of [['Feuille-de-journee-exemple',dayHtml],['Dossier-LAT3112-exemple',dossierHtml]]){
  const w=new BrowserWindow({show:false,useContentSize:true,width:850,height:1180,webPreferences:{javascript:false,nodeIntegration:false,contextIsolation:true,sandbox:true,backgroundThrottling:false}});
  try{await w.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(html));const bytes=await w.webContents.printToPDF({pageSize:'A4',printBackground:true,preferCSSPageSize:true});assert.equal(bytes.subarray(0,4).toString(),'%PDF');fs.writeFileSync(path.join(output,name+'.pdf'),bytes);
- const shot=await w.webContents.capturePage();assert.deepEqual(shot.getSize(),{width:850,height:1180});fs.writeFileSync(path.join(output,name+'.png'),shot.toPNG());}
+ const dbg=w.webContents.debugger;dbg.attach('1.3');await dbg.sendCommand('Emulation.setDeviceMetricsOverride',{width:850,height:1180,deviceScaleFactor:1,mobile:false});await new Promise(r=>setTimeout(r,150));const screenshot=await dbg.sendCommand('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width:850,height:1180,scale:1}});const bytesPng=Buffer.from(screenshot.data,'base64');assert.deepEqual(nativeImage.createFromBuffer(bytesPng).getSize(),{width:850,height:1180});fs.writeFileSync(path.join(output,name+'.png'),bytesPng);}
  finally{w.destroy();}
  }
  console.log('PASS actual PDF, screenshot, exact OFP and booking checks, four sectors, no network');app.exit(0);
