@@ -1,0 +1,30 @@
+/* Mode découverte LAT, local et réversible. N'altère pas la disposition des pages. */
+.lat-help-toggle {display:inline-flex;align-items:center;gap:6px;min-height:36px;border:1px solid #52769b;background:#173654;color:#e8f4ff;border-radius:6px;font-size:12px;padding:5px 9px;font-weight:700;white-space:nowrap;cursor:pointer}
+.lat-help-toggle b {display:grid;place-items:center;width:18px;height:18px;border:1px solid #b6d6f7;border-radius:50%;font:800 12px/1 system-ui}
+.lat-help-toggle:hover {background:#274c70}
+.lat-help-toggle[aria-pressed=true] {background:#c9e6ff;color:#092744;border-color:#fff;box-shadow:0 0 0 2px #55a9e5}
+.lat-help-toggle[aria-pressed=true] b {border-color:#163d60}
+.lat-help-mode :is(button,a[href],summary,select,input,[role=button]) {cursor:help!important}
+.lat-help-mode #latHelpPanel button,.lat-help-mode #latHelpToggle {cursor:pointer!important}
+.lat-help-highlight {outline:3px solid #ffc96e!important;outline-offset:3px!important;}
+.lat-help-panel {position:fixed;z-index:10000;right:13px;bottom:13px;width:min(385px,calc(100vw - 26px));max-height:calc(100vh - 26px);overflow:auto;background:#0d2744;border:1px solid #9bc7ed;border-top:4px solid #ffc96e;color:#eef6ff;border-radius:9px;box-shadow:0 12px 40px #000b;padding:15px;line-height:1.55;font-size:13px}
+.lat-help-panel[hidden] {display:none!important}
+.lat-help-panel.lat-help-left {right:auto;left:13px}
+.lat-help-head {display:flex;align-items:center;justify-content:space-between;gap:8px;color:#ffc96e;font-weight:800;font-size:11px;letter-spacing:.7px}
+.lat-help-panel button {font:inherit;font-size:12px;font-weight:600;line-height:1.2;background:#244868;border:1px solid #6688a9;color:#eef5ff;padding:7px 10px;border-radius:6px;min-height:30px}
+.lat-help-panel button:hover {background:#365e81}
+.lat-help-instructions {color:#b6cfe7;margin:11px 0 13px}
+.lat-help-content {background:#102039;border:1px solid #406580;border-radius:7px;padding:13px;margin:0 0 11px}
+.lat-help-effect {display:inline-block;font-size:10px;font-weight:800;letter-spacing:.3px;background:#1f4868;color:#c7e9ff;padding:4px 8px;border-radius:4px}
+.lat-help-effect[data-kind=booking],.lat-help-effect[data-kind=danger] {background:#6e303a;color:#ffe0e4}
+.lat-help-effect[data-kind=server],.lat-help-effect[data-kind=system],.lat-help-effect[data-kind=prepare] {background:#5b452c;color:#ffe2ae}
+.lat-help-effect[data-kind=unknown] {background:#51452e;color:#ffe3ab}
+.lat-help-panel h2 {margin:8px 0;font-size:18px;color:#fff;line-height:1.25;overflow-wrap:anywhere}
+.lat-help-panel p {margin:8px 0;overflow-wrap:anywhere}
+#latHelpNote {border-top:1px solid #49667e;padding-top:8px;font-size:12px;color:#aadbc9}
+#latHelpOpenScreen {margin-bottom:10px;width:100%;text-align:left}
+.lat-help-panel small {display:block;color:#a6c1dc;font-size:11px}
+.lat-help-panel button:focus-visible {outline:2px solid #a5e5ff;outline-offset:2px}
+@media(min-width:1321px) and (max-width:1450px) {.lat-topbar{flex-wrap:wrap;justify-content:space-between;padding:6px 12px 0;gap:6px}.lat-primary-nav{order:3;flex:1 0 100%;justify-content:space-between}.lat-primary-nav>.lat-tab{padding:9px 10px 8px}}
+@media(max-width:700px){.lat-help-toggle{min-height:30px;padding:4px 6px;font-size:11px}.lat-help-panel{bottom:8px;right:8px;width:min(345px,calc(100vw - 16px));max-height:calc(100vh - 16px)}.lat-help-panel.lat-help-left{left:8px}}
+@media(max-width:440px){.lat-help-toggle span{display:none}}

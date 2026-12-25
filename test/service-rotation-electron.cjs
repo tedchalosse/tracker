@@ -20,17 +20,21 @@ app.whenReady().then(async()=>{
  })()`);assert.ok(x);fs.writeFileSync(path.join(out,'rotation-previsionnelle.png'),(await win.webContents.capturePage()).toPNG());
  const explicit=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('explicit choice timeout '+S.serviceMessage);};const panel=()=>document.querySelector('.service-rotation').textContent;
   window.confirm=()=>false;document.querySelector('[data-service-rotation-select]').click();await new Promise(r=>setTimeout(r,80));if(afv.fixtureAssignmentCalls().some(x=>['late-confirm','rotation-claim','rotation-claim-option'].includes(x.action)))throw Error('No consent');
-  window.confirm=()=>true;document.querySelector('[data-service-rotation-select]').click();await wait(()=>!S.rotationBusy&&serviceModel().current?.number==='LAT9861'&&S.rotationToday?.rows.length===2);
-  if(!panel().includes('LAT9863')||!panel().includes('Affecté')||!panel().includes('Prévisionnel')||afv.fixtureAssignmentCalls().filter(x=>x.action==='late-confirm').length!==1||afv.fixtureServiceStatus().calls.includes('fleetTake'))throw Error('Unexpected assignments/bookings');
+  window.confirm=()=>true;document.querySelector('[data-service-rotation-select]').click();await wait(()=>!S.rotationBusy&&!S.serviceBusy&&serviceModel().current?.number==='LAT9861'&&S.gen.sheetOwn&&serviceModel().current?.booking==='confirmed'&&S.rotationToday?.rows.length===2);
+  if(!panel().includes('LAT9863')||!panel().includes('Affecté')||!panel().includes('Prévisionnel')||afv.fixtureAssignmentCalls().filter(x=>x.action==='late-confirm').length!==1||afv.fixtureServiceStatus().calls.filter(x=>x==='fleetTake').length!==1)throw Error('Expected exactly one explicit assignment and one reservation');
   document.querySelector('.service-rotation').scrollIntoView({block:'start'});return true;
  })()`);assert.ok(explicit);fs.writeFileSync(path.join(out,'rotation-complete.png'),(await win.webContents.capturePage()).toPNG());
  }else console.log('Late UTC fixture: unit tests cover same-day projections; free-flight UI still tested.');
  if(beforeMidnight){
  const unassign=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('return to forecast timeout '+S.serviceMessage);};
-  if(!document.querySelector('[data-service-return-preview]'))throw Error('No unbooked return to forecast');
+  afv.fixtureServiceReset();afv.fixtureRotationFull();S.gen.flight=null;S.gen.sheetOwn=false;await showTab('planning');await wait(()=>!S.rotationBusy&&S.rotationToday?.status==='ready');
+  // Simulate an existing unbooked assignment in the isolated fixture, never a production call.
+  await afv.assignmentRequest('late-confirm',S.rotationToday.candidate);
+  await loadPlanning(true,false);await wait(()=>!S.rotationBusy&&serviceModel().current?.kind==='assignment'&&!!document.querySelector('[data-service-return-preview]'));
+
   window.confirm=()=>false;document.querySelector('[data-service-return-preview]').click();await new Promise(r=>setTimeout(r,80));if(afv.fixtureAssignmentCalls().some(x=>x.action==='return-preview'))throw Error('No release consent');
   window.confirm=()=>true;document.querySelector('[data-service-return-preview]').click();await wait(()=>!S.serviceBusy&&!S.rotationBusy&&S.rotationToday?.status==='ready');
-  if(serviceModel()?.current?.kind==='assignment'||!document.querySelector('[data-service-rotation-select]')||afv.fixtureAssignmentCalls().filter(x=>x.action==='return-preview').length!==1||afv.fixtureAssignmentCalls().filter(x=>x.action==='late-confirm').length!==1)throw Error('Return to preview caused another assignment');return true;
+  if(serviceModel()?.current?.kind==='assignment'||!document.querySelector('[data-service-rotation-select]')||afv.fixtureAssignmentCalls().filter(x=>x.action==='return-preview').length!==1||afv.fixtureAssignmentCalls().filter(x=>x.action==='late-confirm').length!==1||afv.fixtureServiceStatus().calls.includes('fleetTake'))throw Error('Return to preview caused another assignment or booking');return true;
  })()`);assert.ok(unassign);
  }
  if(beforeMidnight){
@@ -46,14 +50,10 @@ app.whenReady().then(async()=>{
  })()`);assert.ok(review);
  }
  if(beforeMidnight){
- const opt=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('option timeout '+JSON.stringify(S.rotationToday)+' '+S.serviceMessage);};
-  afv.fixtureServiceReset();afv.fixtureRotationFull();afv.fixtureOptionMode();await showTab('planning');
-  await wait(()=>document.querySelector('[data-service-rotation-option="1"]')&&!S.rotationBusy);
-  const button=document.querySelector('[data-service-rotation-option="1"]');button.closest('details').open=true;
-  window.confirm=()=>false;button.click();await new Promise(r=>setTimeout(r,70));
-  if(afv.fixtureAssignmentCalls().some(x=>x.action==='rotation-claim-option'))throw Error('No consent');
-  window.confirm=()=>true;document.querySelector('[data-service-rotation-option="1"]').click();await wait(()=>serviceModel().current?.number==='LAT9864'&&!S.rotationBusy);
-  if(afv.fixtureAssignmentCalls().filter(x=>x.action==='rotation-claim-option').length!==1||afv.fixtureServiceStatus().calls.includes('fleetTake'))throw Error('Unexpected implicit booking');
+ const opt=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('recommendation timeout '+S.serviceMessage);};
+  afv.fixtureServiceReset();afv.fixtureRotationFull();afv.fixtureOptionMode();await showTab('planning');await wait(()=>document.querySelector('[data-service-rotation-select]')&&!S.rotationBusy);
+  if(document.querySelector('[data-service-rotation-option]')||afv.fixtureAssignmentCalls().some(x=>x.action==='rotation-options')||serviceModel()?.current?.kind==='assignment')throw Error('A manual rotation choice is still imposed');
+  if(!document.querySelector('[data-service-rotation-select]').textContent.includes('Préparer mon prochain vol'))throw Error('Single preparation action missing');
   return true;
  })()`);assert.ok(opt);
  }
