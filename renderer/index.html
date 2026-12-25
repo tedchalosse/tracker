@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="identity.css">
 <link rel="stylesheet" href="home-compact.css">
 <link rel="stylesheet" href="help-mode.css">
+<link rel="stylesheet" href="pilot-tutorial.css">
 </head>
 <body class="lat-identity">
 <header class="lat-topbar" aria-label="Espace équipage">
@@ -31,7 +32,7 @@
     <button type="button" class="lat-tab" data-lat-open="company">Compagnie</button>
     <button type="button" class="lat-tab" data-lat-open="reglages">Réglages <span class="identity-nav-notice" data-lat-badge="updDot" hidden>MAJ</span></button>
   </nav>
-  <div class="lat-top-status"><span class="lat-sim" id="identitySim"><i aria-hidden="true"></i><span>MSFS hors ligne</span></span><time id="identityClock" aria-label="Heure UTC">—Z</time><button type="button" class="lat-quick-search" id="identitySearchOpen" aria-haspopup="dialog" aria-controls="identitySearch" aria-label="Rechercher un écran (Ctrl+K)" title="Rechercher un écran (Ctrl+K)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M16 16l5 5"/></svg></button><button type="button" class="lat-help-toggle" id="latHelpToggle" aria-label="Activer le mode aide (F1)" aria-pressed="false" aria-controls="latHelpPanel" title="Mode aide · F1"><b aria-hidden="true">?</b><span>Aide</span></button><button class="startfly" id="btnGoFly"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 13l8-2 4-8h2l-2 8 6 1v2l-6 1 2 7h-2l-4-7-8-1z"/></svg><span class="lb" id="goFlyText">Démarrer un vol</span></button></div>
+  <div class="lat-top-status"><span class="lat-sim" id="identitySim"><i aria-hidden="true"></i><span>MSFS hors ligne</span></span><time id="identityClock" aria-label="Heure UTC">—Z</time><button type="button" class="lat-quick-search" id="identitySearchOpen" aria-haspopup="dialog" aria-controls="identitySearch" aria-label="Rechercher un écran (Ctrl+K)" title="Rechercher un écran (Ctrl+K)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M16 16l5 5"/></svg></button><button type="button" class="lat-help-toggle" id="latHelpToggle" aria-label="Ouvrir le guide pilote (F1)" aria-pressed="false" aria-controls="latTutorial" title="Guide pilote · F1"><b aria-hidden="true">?</b><span>Aide</span></button><button class="startfly" id="btnGoFly"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 13l8-2 4-8h2l-2 8 6 1v2l-6 1 2 7h-2l-4-7-8-1z"/></svg><span class="lb" id="goFlyText">Démarrer un vol</span></button></div>
 </header>
 <section id="latHelpPanel" class="lat-help-panel" role="region" aria-label="Mode aide du Tracker" hidden><div class="lat-help-head"><span>MODE AIDE ACTIF</span><button type="button" id="latHelpClose">Quitter l’aide</button></div><p class="lat-help-instructions">Survole ou clique sur une commande pour comprendre son rôle. En mode aide, le clic n’exécute pas la commande.</p><div class="lat-help-content" aria-live="polite" aria-atomic="true"><span id="latHelpEffect" class="lat-help-effect">DÉCOUVERTE</span><h2 id="latHelpTitle">Découvre ton Tracker</h2><p id="latHelpDescription">Pointe une commande, une rubrique ou un champ pour voir ce qu’il fait.</p><p id="latHelpNote"></p></div><button type="button" id="latHelpOpenScreen" hidden>Quitter l’aide et ouvrir cet écran →</button><small>F1 ou Échap pour retrouver les commandes habituelles.</small></section>
 <div class="app">
@@ -700,7 +701,7 @@
 <script src="modern-shell.js"></script>
 <script src="identity-shell.js"></script>
 <script src="home-compact.js"></script>
-<script src="help-mode.js"></script>
+<script src="pilot-tutorial.js"></script>
 </body>
 </html>
 

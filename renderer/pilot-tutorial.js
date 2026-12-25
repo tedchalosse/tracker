@@ -1,0 +1,78 @@
+/* Interactive pilot guide preview. Navigation is advisory; no booking,
+   planning mutation, SimBrief import or flight start is executed by the guide. */
+(function(){
+'use strict';
+const q=s=>document.querySelector(s),id=s=>document.getElementById(s);
+const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nav=x=>'.lat-primary-nav [data-lat-open="'+x+'"]';
+const courses=[
+ {id:'first',icon:'01',title:'Préparer mon premier vol',desc:'Du planning au démarrage du suivi.',steps:[
+ {title:'Ouvre ton planning',detail:'Clique sur Planning pour retrouver les vols retenus par la compagnie. Tu n’as pas besoin de choisir une rotation manuellement.',target:nav('service'),expect:'Tu arrives sur Ma journée.',page:'service'},
+ {title:'Vérifie tes disponibilités',detail:'Ouvre Mon planning équipage pour enregistrer tes journées ou tes heures UTC. Le calcul tient compte de tes qualifications, de la flotte et de tes disponibilités.',target:'.identity-planning-switch [data-lat-open="calendar"]',expect:'Un créneau est enregistré pour le jour où tu veux voler.',page:'service'},
+ {title:'Lis ta feuille de journée',detail:'Dans Ma journée, consulte Ma rotation complète. Les secteurs suivants sont prévisionnels : horaires, avions, escales et fin de service. Tu peux enregistrer la feuille PDF.',target:'.service-rotation',expect:'Tu connais le premier vol et les étapes suivantes.',page:'service'},
+ {title:'Prépare uniquement le prochain vol',detail:'Clique sur Préparer mon prochain vol lorsque tu es prêt. Vérifie le trajet et l’immatriculation avant de confirmer. Ce clic prépare le secteur et réserve l’avion s’il est disponible ; les autres restent prévisionnels.',target:'[data-service-rotation-select],[data-service-assigned]',expect:'La réservation de ce seul vol est confirmée.',page:'service',important:true},
+ {title:'Génère le dossier SimBrief',detail:'Le Tracker ouvre SimBrief prérempli. Clique sur Generate Flight dans SimBrief. Le Tracker vérifie le vol exact, importe l’OFP et affiche le dossier PDF avec route, carburant et météo.',target:'[data-daysb],[data-service-ofp],#btnSimbrief',expect:'Le plan correspondant à ce secteur est chargé.',page:'dispatch'},
+ {title:'Connecte MSFS et démarre le suivi',detail:'Charge le bon avion au bon aéroport dans MSFS. Vérifie que le plan est chargé et que MSFS est connecté. Clique sur Démarrer un vol ou Démarrer le suivi seulement quand tu es prêt.',target:'#btnGoFly',expect:'L’ACARS détecte le vol réel dans le simulateur.',page:'dispatch',important:true},
+ {title:'Termine ton vol au parking',detail:'Après l’arrivée, rejoins le parking et confirme le rapport du vol lorsque le Tracker le propose. Le hangar actualise la position après validation. Reviens à Ma journée pour découvrir le prochain secteur.',target:nav('acars'),expect:'Le rapport est enregistré ; la rotation restante peut être recalculée.',page:'acars'}
+ ]},
+ {id:'availability',icon:'02',title:'Déclarer mes disponibilités',desc:'Préparer les 14 prochains jours.',steps:[
+ {title:'Accède au planning',detail:'Clique sur Planning, puis Mon calendrier. Les disponibilités sont volontaires.',target:nav('service'),expect:'Le planning équipage s’affiche.',page:'service'},
+ {title:'Choisis les journées où tu peux voler',detail:'Dans le calendrier, coche les jours où tu souhaites voler. Les jours 24 h signifient que tu es disponible, pas que tu dois voler 24 h.',target:'.identity-planning-switch [data-lat-open="calendar"]',expect:'Les jours choisis sont visibles.',page:'service'},
+ {title:'Définis des horaires si nécessaire',detail:'Active les horaires personnalisés et renseigne une heure de début et de fin UTC. Enregistre uniquement les jours concernés. Ne modifie jamais une journée que tu ne souhaites pas changer.',target:'#crewRosterBody',expect:'Le créneau enregistré correspond à tes heures UTC.',page:'service'},
+ {title:'Retrouve ta feuille de service',detail:'Le programme prévisionnel utilise ces disponibilités et tes qualifications. Ma journée retient une rotation ; tu ne choisis pas manuellement entre plusieurs propositions.',target:'.identity-planning-switch [data-lat-open="service"]',expect:'Ma journée affiche les secteurs compatibles.',page:'service'}
+ ]},
+ {id:'free',icon:'03',title:'Faire un vol libre',desc:'Voler hors du programme équipage.',steps:[
+ {title:'Ouvre Dispatch',detail:'Le vol libre est accessible depuis la préparation de vol, hors affectation qui se chevauche.',target:nav('dispatch'),expect:'La préparation du vol est ouverte.',page:'dispatch'},
+ {title:'Prépare le plan',detail:'Génère ton plan dans SimBrief, puis charge le dossier. Sélectionne Vol libre si aucun service incompatible n’est en cours.',target:'#btnFreeFlight',expect:'Le mode vol libre et le plan exact sont indiqués.',page:'dispatch',important:true},
+ {title:'Démarre le suivi quand tu es prêt',detail:'Vérifie l’avion, la position et la connexion MSFS avant de démarrer. Ne force pas un départ si un vol affecté est en cours.',target:'#btnGoFly',expect:'Le suivi démarre après confirmation.',page:'dispatch',important:true}
+ ]},
+ {id:'fleet',icon:'04',title:'Comprendre le hangar LAT',desc:'Avions, positions et disponibilité.',steps:[
+ {title:'Ouvre Compagnie',detail:'La rubrique Compagnie permet de consulter la flotte. Le hangar indique les avions et leur position connue.',target:nav('company'),expect:'La flotte de la compagnie est affichée.',page:'company'},
+ {title:'Consulte la fiche d’un avion',detail:'Lis l’immatriculation, le type, l’état, la position et la maintenance. Une disponibilité ne permet pas de déplacer automatiquement un avion : le départ doit correspondre à sa position.',target:'#hgFleet',expect:'Tu comprends quel avion est disponible et où il se trouve.',page:'company'}
+ ]}
+];
+const panel=document.createElement('section');panel.id='latTutorial';panel.className='pilot-tutorial';panel.setAttribute('role','region');panel.setAttribute('aria-label','Guide pilote');panel.hidden=true;document.body.append(panel);
+let course=null,step=0,highlight=null;
+const button=id('latHelpToggle');
+const visible=el=>!!el&&el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0&&getComputedStyle(el).visibility!=='hidden'&&!el.closest('[hidden]');
+function targetFor(s){return [...document.querySelectorAll(s.target)].find(visible)||null;}
+function clearMark(){if(highlight)highlight.classList.remove('pilot-tour-target');highlight=null;panel.classList.remove('pilot-tutorial-left');}
+function mark(scroll=false){
+ clearMark();if(!course||panel.hidden)return;let el=targetFor(course.steps[step]);const status=id('tourTargetStatus');
+ if(!el){if(status&&status.textContent!=='Ce bouton n’est pas encore accessible. Vérifie l’étape précédente ou ouvre la rubrique indiquée.')status.textContent='Ce bouton n’est pas encore accessible. Vérifie l’étape précédente ou ouvre la rubrique indiquée.';return;}
+ if(scroll)el.scrollIntoView({block:'center',inline:'nearest',behavior:'smooth'});
+ highlight=el;el.classList.add('pilot-tour-target');
+ const r=el.getBoundingClientRect(),width=Math.min(385,innerWidth-24);
+ if(r.right>innerWidth-width-24&&r.left>width+24)panel.classList.add('pilot-tutorial-left');
+ if(status&&status.textContent!=='Repère bleu : commande ou zone à utiliser. Le guide ne clique pas à ta place.')status.textContent='Repère bleu : commande ou zone à utiliser. Le guide ne clique pas à ta place.';
+}
+function open(){panel.hidden=false;button?.setAttribute('aria-pressed','true');render();}
+function close(){panel.hidden=true;button?.setAttribute('aria-pressed','false');clearMark();course=null;step=0;}
+function render(){
+ clearMark();
+ const head='<div class="tour-head"><div class="tour-logo">LAT <span>ACCOMPAGNEMENT PILOTE</span></div><button type="button" class="tour-close" data-tour-close aria-label="Fermer le guide">×</button></div>';
+ if(!course){panel.innerHTML=head+'<div class="tour-intro"><span class="tour-eyebrow">GUIDE DE DÉMARRAGE</span><h2>Bienvenue, pilote.</h2><p>Choisis ce que tu veux faire. Le guide te montre les étapes directement dans le Tracker.</p></div><div class="tour-courses">'+courses.map(c=>'<button type="button" data-tour-course="'+c.id+'"><span class="tour-course-num">'+c.icon+'</span><span><b>'+escape(c.title)+'</b><small>'+escape(c.desc)+'</small></span><i>›</i></button>').join('')+'</div><p class="tour-foot">Tu restes aux commandes : aucune réservation ni action automatique.</p>';return;}
+ const s=course.steps[step],last=step===course.steps.length-1;
+ panel.innerHTML=head+'<div class="tour-top"><button type="button" data-tour-home>← Tous les guides</button><span>ÉTAPE '+(step+1)+' / '+course.steps.length+'</span></div><div class="tour-progress">'+course.steps.map((_,i)=>'<i class="'+(i<=step?'on':'')+'"></i>').join('')+'</div><div class="tour-step"><span class="tour-eyebrow">'+escape(course.title)+'</span><h2>'+escape(s.title)+'</h2><p>'+escape(s.detail)+'</p><div class="tour-expected"><b>À la fin de cette étape</b><span>'+escape(s.expect)+'</span></div>'+(s.important?'<div class="tour-warning">Attention : cette action peut préparer ou réserver un vol. Confirme seulement si tu es prêt.</div>':'')+'<div id="tourTargetStatus" class="tour-target-status" role="status"></div><button type="button" class="tour-locate" data-tour-locate>Me montrer où cliquer</button></div><div class="tour-actions"><button type="button" data-tour-prev '+(!step?'disabled':'')+'>Précédent</button><button type="button" class="tour-next" data-tour-next>'+(last?'Terminer le guide':'Étape suivante')+' →</button></div><p class="tour-foot">Le guide reste ouvert ; tu peux utiliser le Tracker normalement.</p>';
+ mark(false);
+}
+panel.addEventListener('click',ev=>{
+ const b=ev.target.closest('button');if(!b)return;
+ if(b.hasAttribute('data-tour-close')){close();return;}
+ if(b.hasAttribute('data-tour-home')){course=null;step=0;render();return;}
+ if(b.dataset.tourCourse){course=courses.find(x=>x.id===b.dataset.tourCourse);step=0;render();return;}
+ if(!course)return;
+ if(b.hasAttribute('data-tour-prev')&&step>0){step--;render();return;}
+ if(b.hasAttribute('data-tour-next')){if(step===course.steps.length-1){close();return;}step++;render();return;}
+ if(b.hasAttribute('data-tour-locate')){
+  const s=course.steps[step];if(!targetFor(s)){const link=q(nav(s.page));if(link&&visible(link)&&link.getAttribute('aria-current')!=='page')link.click();}
+  setTimeout(()=>mark(true),300);
+ }
+});
+button?.addEventListener('click',()=>panel.hidden?open():close());
+window.addEventListener('keydown',e=>{if(e.key==='F1'){e.preventDefault();panel.hidden?open():close();}else if(e.key==='Escape'&&!panel.hidden)close();});
+const watcher=new MutationObserver(()=>{if(!panel.hidden&&course&&(!highlight||!highlight.isConnected)){clearMark();mark(false);}});
+watcher.observe(document.body,{childList:true,subtree:true});
+window.addEventListener('resize',()=>{if(!panel.hidden&&course)mark(false);});
+window.PilotTutorial={open,close,courses};
+})();

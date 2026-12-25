@@ -1,0 +1,26 @@
+name: Aperçu guide pilote LAT
+on:
+  push:
+    branches: ['preview-guide-pilote']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Tester le prototype et capturer la vraie interface
+        timeout-minutes: 3
+        run: npx --no-install electron test/pilot-tutorial-electron.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Guide-Pilote-Maquette
+          path: ui-validation/pilot-tutorial/*.png
+          retention-days: 7
+          if-no-files-found: error
