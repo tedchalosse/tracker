@@ -15,8 +15,8 @@ insert into public.aircraft_state(reg,type,location,condition,updated_at) values
  ('F-Q319','A319','ZYQA',100,now()),('F-QMAX','B38M','ZYQA',100,now()),('F-Q77','B77W','ZYQA',100,now()),('F-Q350','A359','ZYQA',100,now()),('F-Q738','B738','ZYQG',100,now());
 insert into public.company_flights(number,dep_airport,arr_airport,dep_utc,block_min,aircraft_type,days) values
  ('LAT9691','ZYQA','ZYQC','08:00',45,'A319',array[1,2,3,4,5,6,7]::smallint[]),('LAT9692','ZYQC','ZYQA','11:00',45,'A319',array[1,2,3,4,5,6,7]::smallint[]),
- ('LAT9693','ZYQA','ZYQD','08:00',60,'B38M',array[1,2,3,4,5,6,7]::smallint[]),('LAT9694','ZYQD','ZYQA','11:00',60,'B38M',array[1,2,3,4,5,6,7]::smallint[]),
- ('LAT9695','ZYQA','ZYQE','14:00',60,'B38M',array[1,2,3,4,5,6,7]::smallint[]),('LAT9696','ZYQE','ZYQA','17:00',60,'B38M',array[1,2,3,4,5,6,7]::smallint[]),
+ ('LAT9693','ZYQA','ZYQD','08:30',60,'B38M',array[1,2,3,4,5,6,7]::smallint[]),('LAT9694','ZYQD','ZYQA','11:30',60,'B38M',array[1,2,3,4,5,6,7]::smallint[]),
+ ('LAT9695','ZYQA','ZYQE','14:30',60,'B38M',array[1,2,3,4,5,6,7]::smallint[]),('LAT9696','ZYQE','ZYQA','17:30',60,'B38M',array[1,2,3,4,5,6,7]::smallint[]),
  ('LAT9697','ZYQA','ZYQB','09:00',480,'B77W',array[1,2,3,4,5,6,7]::smallint[]),('LAT9698','ZYQB','ZYQA','09:00',480,'B77W',array[1,2,3,4,5,6,7]::smallint[]),
  ('LAT9699','ZYQA','ZYQF','08:00',600,'A359',array[1,2,3,4,5,6,7]::smallint[]),
  ('LAT9681','ZYQG','ZYQH','08:00',100,'B738',array[1,2,3,4,5,6,7]::smallint[]),('LAT9682','ZYQH','ZYQG','12:00',100,'B738',array[1,2,3,4,5,6,7]::smallint[]);
