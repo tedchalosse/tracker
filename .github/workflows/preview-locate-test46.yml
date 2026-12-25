@@ -1,4 +1,4 @@
-name: Vérifier le bouton Me montrer où cliquer Test.46
+name: Vérifier le guide et le hangar Test.46
 on:
   push:
     branches: ['preview-locate-1.2.2-test.46']
@@ -19,7 +19,19 @@ jobs:
           set -euo pipefail
           BASE=3316412b091f2a50d4ab723d8a83f98f1f8cc746
           git merge-base --is-ancestor "$BASE" HEAD
-          git diff --exit-code "$BASE" HEAD -- renderer/identity.css renderer/help-mode.css renderer/index.html renderer/app.js src/main.js src/service-dispatch.js src/pilot-service-pdf.js src/pilot-flight-dossier.js
+          git diff --exit-code "$BASE" HEAD -- renderer/identity.css renderer/help-mode.css renderer/index.html renderer/style.css renderer/viewport.css renderer/modern-shell.css renderer/home-compact.css src/main.js src/service-dispatch.js src/pilot-service-pdf.js src/pilot-flight-dossier.js
+          node <<'NODE'
+          const fs=require('node:fs'),cp=require('node:child_process'),assert=require('node:assert/strict');
+          const base='3316412b091f2a50d4ab723d8a83f98f1f8cc746';
+          const old=cp.execFileSync('git',['show',base+':renderer/app.js'],{encoding:'utf8'}).replace(/\r/g,'');
+          const current=fs.readFileSync('renderer/app.js','utf8').replace(/\r/g,'');
+          const outside=s=>s.slice(0,s.indexOf('function renderHangar()'))+s.slice(s.indexOf('function tickHangar()'));
+          assert.equal(outside(current),outside(old),'app.js doit rester strictement identique hors renderHangar');
+          const oldCss=cp.execFileSync('git',['show',base+':renderer/modern-company.css'],{encoding:'utf8'}).replace(/\r/g,'');
+          const newCss=fs.readFileSync('renderer/modern-company.css','utf8').replace(/\r/g,'');
+          assert.ok(newCss.startsWith(oldCss),'CSS existante inchangée');
+          assert.ok(newCss.slice(oldCss.length).split('\n').filter(l=>l.trim()&&!l.startsWith('/*')).every(l=>l.startsWith('#tab-hgc ')),'CSS ajoutée uniquement au hangar');
+          NODE
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -65,6 +77,16 @@ jobs:
         with:
           name: Tracker-Guide-Pilote-Test46
           path: ui-validation/pilot-tutorial/*.png
+          retention-days: 7
+          if-no-files-found: error
+      - name: Tester les groupes réels du hangar
+        timeout-minutes: 3
+        run: npx --no-install electron test/hangar-groupes-electron.cjs
+      - name: Captures réelles du hangar groupé
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Hangar-Groupes-Test46
+          path: ui-validation/hangar-groupes/*.png
           retention-days: 7
           if-no-files-found: error
       - name: Vérifier Réessayer l’import et dossier exact

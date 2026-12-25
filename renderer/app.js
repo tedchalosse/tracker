@@ -3928,7 +3928,7 @@ function renderHangar() {
   const shown = st.filter(([a, x]) => (S.hg.filter === 'tous' || (S.hg.filter === 'dispo' ? x.k === 'ok' : x.k === 'mt')) && (!query || [a.reg,a.type,a.label,a.location,TYPE_LABEL[a.type],liveryOf(a.reg)?.name].filter(Boolean).join(' ').toUpperCase().includes(query)));
   $('hgResult').textContent=shown.length+' avion'+(shown.length===1?'':'s')+' sur '+F.length+(uncertain?' · données partielles':'')+' · Un avion disponible au hangar peut être prévu au programme officiel.';
   const img = (a) => { const c = (S.plan2.company || []).find((x) => x.reg === a.reg && x.type === a.type); return typeof HangarPreview!=='undefined'?HangarPreview.choose(a.reg,a.type,c?.image):{src:c?.image||'',local:false,fallback:''}; };
-  $('hgFleet').innerHTML = shown.length ? shown.map(([a, x]) => {
+  const renderCard = ([a, x]) => {
     const c = a.condition==null||a.condition===''||!Number.isFinite(+a.condition)?null:Math.max(0,Math.min(100,Math.round(+a.condition))), col = c == null ? '#8291a7' : c >= 80 ? '#3DBA6A' : c >= 60 ? '#E0A800' : '#C8102E';
     const lf = a.last_flight;
     const preview=img(a);
@@ -3945,7 +3945,25 @@ function renderHangar() {
       '<div class="muted small">' + (lf ? 'Dernier vol : ' + esc(lf.callsign || '—') + ' ' + esc(lf.dep || '') + ' → ' + esc(lf.arr || '') + ' par ' + esc(lf.pilot || '?') + ', ' + hWhen(lf.at) : 'Aucun vol pour le moment') + '</div>' +
       '<div class="row">' + (x.k === 'ok' ? '<button class="btn small red" data-hgtake="' + esc(a.reg) + '">Préparer un vol avec ' + esc(a.reg) + '</button>' : x.k === 'mt' && x.b ? '<button class="btn small ghost" disabled>Disponible à ' + hLocal(x.b.until) + '</button>' : '') + '</div>' +
       '</div></div>';
-  }).join('') : '<div class="empty">Aucun avion dans cette catégorie.</div>';
+  };
+  // Only the presentation changes: use the actual model of each filtered hangar row.
+  const root=$('hgFleet'), opened=S.hg.groupOpen||(S.hg.groupOpen=Object.create(null));
+  const filtering=!!query||S.hg.filter!=='tous';
+  if(!S.hg.groupFiltering) for(const group of root.querySelectorAll?.('details[data-hg-model]')||[]) opened[group.dataset.hgModel]=group.open;
+  S.hg.groupFiltering=filtering;
+  const models=new Map();
+  for(const entry of shown) {
+    const type=String(entry[0].type||'').trim().toUpperCase()||'AUTRE';
+    if(!models.has(type))models.set(type,[]);
+    models.get(type).push(entry);
+  }
+  const order=Object.keys(HANGAR_TYPES), rank=t=>order.includes(t)?order.indexOf(t):order.length;
+  root.classList?.add?.('hg-grouped');
+  root.innerHTML=models.size?[...models.entries()].sort(([a],[b])=>rank(a)-rank(b)||a.localeCompare(b)).map(([type,entries])=>{
+    const title=Object.hasOwn(HANGAR_TYPES,type)?HANGAR_TYPES[type]:type==='AUTRE'?'Modèle non renseigné':type;
+    return '<details class="hg-model-group" data-hg-model="'+esc(type)+'"'+(filtering||opened[type]?' open':'')+'><summary><span class="hg-model-name">'+esc(title)+'</span><span class="hg-model-count">'+entries.length+' appareil'+(entries.length===1?'':'s')+'</span></summary><div class="hg-fleet hg-model-cards">'+entries.slice().sort(([a],[b])=>String(a.reg).localeCompare(String(b.reg))).map(renderCard).join('')+'</div></details>';
+  }).join(''):'<div class="empty">Aucun avion dans cette catégorie.</div>';
+
   // historique de l'avion choisi
   const L = (S.hg.log || []).filter((l) => l.reg === S.hg.sel).slice(0, 12);
   const wear = typeof HangarWear !== 'undefined' ? HangarWear.render(hangarState(S.hg.sel), S.hg.log, {admin:S.hg.admin, stale:!!S.hg.error}) : '';

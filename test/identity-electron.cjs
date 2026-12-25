@@ -39,7 +39,7 @@ app.whenReady().then(async()=>{
       // is no cover and when a configured image fails. Never write hangar.
       afv.fixtureHangarPreview('missing');await loadCompanyFleet();await loadHangar(true);
       const card=()=>q('[data-hgsel="F-HLAV"]'),preview=()=>card()?.querySelector('img[data-hg-preview]');
-      await wait(()=>!!preview());preview().loading='eager';await wait(()=>preview()?.naturalWidth>0);
+      await wait(()=>!!preview());card().closest('details[data-hg-model]').open=true;preview().loading='eager';await wait(()=>preview()?.naturalWidth>0);
       if(!preview().src.endsWith('identity-envol-a319-f-hlav.webp')||card().querySelector('.hg-preview-source').hidden)throw Error('Aperçu local F-HLAV absent ou non identifié');
       afv.fixtureHangarPreview('broken');await loadCompanyFleet();await loadHangar(true);
       await wait(()=>!!preview());preview().loading='eager';await wait(()=>preview()?.dataset.previewLocal==='true'&&preview()?.naturalWidth>0);
@@ -54,7 +54,7 @@ app.whenReady().then(async()=>{
    const painted=await win.webContents.executeJavaScript(`document.querySelector('.tab.on')?.id`);assert.equal(painted,'tab-'+tab);
    if(w===1485||mode==='infos'||mode==='calendar') fs.writeFileSync(path.join(dir,name+'-'+w+'.png'),(await win.webContents.capturePage()).toPNG());
    if(w===1485&&mode==='company'){
-    const scrolled=await win.webContents.executeJavaScript(`(()=>{const card=document.querySelector('[data-hgsel="F-HLAV"]');if(!card)return false;card.scrollIntoView({block:'center'});return true;})()`);assert.equal(scrolled,true,'F-HLAV must survive subsequent hangar reads');
+    const scrolled=await win.webContents.executeJavaScript(`(()=>{const card=document.querySelector('[data-hgsel="F-HLAV"]');if(!card)return false;card.closest('details[data-hg-model]').open=true;card.scrollIntoView({block:'center'});return true;})()`);assert.equal(scrolled,true,'F-HLAV must survive subsequent hangar reads');
     await new Promise(r=>setTimeout(r,450));
     fs.writeFileSync(path.join(dir,'07-Hangar-F-HLAV-1485.png'),(await win.webContents.capturePage()).toPNG());
    }
