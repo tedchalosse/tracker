@@ -1,0 +1,30 @@
+name: Revalider météo et rotation corrective Test49
+on:
+  push:
+    branches: ['preview-tracker-cancellation-review-weather-ci']
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-tracker-cancellation-review-weather-ci'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prouver la source produit exacte
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD^1)" = "ef3689bd1ad51115ceba9996830156527bd77b5b"
+          test "$(git rev-parse HEAD^1^{tree})" = "8c5b2db3ed19c52d5a914830a9d463d1cd95a29b"
+          git diff --exit-code HEAD^1 HEAD -- renderer src supabase package.json package-lock.json
+      - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Prévision arrivée et alternative officielle vérifiées dans Electron
+        run: npx --no-install electron test/weather-visible-preview.cjs
+        timeout-minutes: 4
