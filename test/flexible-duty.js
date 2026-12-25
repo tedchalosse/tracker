@@ -6,5 +6,12 @@ const d='2026-12-25',payload={days:[d,'2026-12-26'],base:'LFPG',active:true,repl
 assert.deepEqual(portal.args('flex-calendar',payload),['lat_flex_calendar',{p_days:payload.days,p_base:'LFPG',p_active:true,p_replace:true}]);
 for(const p of [{...payload,days:[d,d]},{...payload,base:'bad'},{...payload,active:1},{...payload,replace:null},{...payload,days:['2026-02-31']},{...payload,days:[]}])assert.equal(portal.args('flex-calendar',p),null);
 const ui=roster.calendar(Date.parse(d+'T08:00:00Z'));
-assert.match(ui,/Disponible 24 h/);assert.match(ui,/Retirer disponibilité 24 h/);assert.match(ui,/Enregistrer les jours cochés/);assert.match(ui,/service de jour ou de nuit/);
+assert.match(ui,/Disponible 24 h/);assert.match(ui,/Décoche un jour pour retirer sa disponibilité volontaire/);assert.match(ui,/Enregistrer les jours cochés/);assert.match(ui,/service de jour ou de nuit/);
+const now=Date.parse(d+'T08:00:00Z'),v={id:8,departure:'LFPG',active:true,starts_at:'2026-12-26T08:00:00Z',ends_at:'2026-12-26T20:00:00Z'};
+assert.equal(roster.calendarDayState({availability:[v]},{days:[{day:d,base:'LFPG',active:true}]},d,now).checked,true);
+assert.equal(roster.calendarDayState({availability:[v]},{days:[]},'2026-12-26',now).checked,true);
+assert.equal(roster.calendarDayState({availability:[{...v,active:false}]},{days:[{day:'2026-12-26',base:'LFPG',active:false}]},'2026-12-26',now).checked,false);
+assert.equal(roster.overlapsPlanned({assignments:[{state:'planned',dep_at:'2026-12-26T10:00:00Z',arr_at:'2026-12-26T12:00:00Z'}]},[v]),true);
+assert.deepEqual(roster.activeDaySlots({availability:[v]},'2026-12-26',now),[v]);
+assert.equal(roster.activeDaySlots({availability:[v]},d,now).length,0);
 console.log('PASS flexible 24h calendar, explicit enable/withdraw, no raw time input required, strict IPC contract.');

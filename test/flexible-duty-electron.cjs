@@ -14,11 +14,23 @@ app.whenReady().then(async()=>{
  const a=await win.webContents.executeJavaScript(`(async()=>{const q=s=>document.querySelector(s),wait=async(fn)=>{for(let i=0;i<200;i++){if(fn())return;await new Promise(r=>setTimeout(r,25));}throw Error('flex calendar timeout '+document.getElementById('rosterStatus').textContent+' '+JSON.stringify(S.flexStatus));};
   afv.fixtureServiceReset();afv.fixtureRotationFull();q('.lat-primary-nav [data-lat-open="service"]').click();await wait(()=>document.getElementById('tab-planning').classList.contains('on')&&!!q('[data-lat-open="calendar"]'));
   q('[data-lat-open="calendar"]').click();await wait(()=>!!q('[data-roster-day]')&&document.getElementById('rosterFlexState').textContent.includes('jour(s) disponible(s)')&&!document.getElementById('rosterLoad').disabled);
-  const d=new Date().toISOString().slice(0,10);q('[data-roster-day][value="'+d+'"]').checked=true;
-  window.confirm=()=>true;q('[data-roster="flex-on"]').click();await wait(()=>document.getElementById('rosterCalendar').textContent.includes('Disponible 24 h')&&afv.fixtureAssignmentCalls().some(x=>x.action==='flex-calendar'));
+  const d=new Date().toISOString().slice(0,10),tomorrow=new Date(Date.now()+86400000).toISOString().slice(0,10),cell=x=>q('[data-roster-day][value="'+x+'"]');
+  window.confirm=()=>true;cell(d).click();await wait(()=>document.getElementById('rosterCalendar').textContent.includes('Disponible 24 h')&&afv.fixtureAssignmentCalls().some(x=>x.action==='flex-calendar'&&x.payload.active));
   await wait(()=>!S.rotationBusy&&serviceModel()?.current?.number==='LAT9861');
   if(afv.fixtureAssignmentCalls().some(x=>x.action==='calendar')||afv.fixtureServiceStatus().calls.includes('fleetTake'))throw Error('Manual window or implicit reservation');
-  q('[data-lat-open="calendar"]').click();await wait(()=>document.getElementById('crewRoster').open&&!document.getElementById('rosterLoad').disabled);
+  q('[data-lat-open="calendar"]').click();await wait(()=>document.getElementById('crewRoster').open&&!document.getElementById('rosterLoad').disabled&&cell(d).checked);
+  document.getElementById('rosterLoad').click();await wait(()=>!document.getElementById('rosterLoad').disabled&&cell(d).checked);
+  // Add a second flexible day, then a previously saved manual slot on that
+  // day. Unchecking must remove both via server RPC, not just change the UI.
+  cell(tomorrow).click();
+  await wait(()=>document.getElementById('rosterCalendarStatus').textContent.includes('Disponibilités enregistrées')&&cell(tomorrow).checked&&afv.fixtureAssignmentCalls().some(x=>x.action==='flex-calendar'&&x.payload.active&&x.payload.days.includes(tomorrow)));
+  afv.fixtureWithdrawalSetup([{id:88,departure:'LFPG',starts_at:tomorrow+'T08:00:00Z',ends_at:tomorrow+'T20:00:00Z',active:true}],{});
+  document.getElementById('rosterLoad').click();await wait(()=>!document.getElementById('rosterLoad').disabled&&cell(tomorrow).checked&&document.getElementById('rosterRegistered').textContent.includes('08:00Z'));
+  cell(tomorrow).click();
+  await wait(()=>!cell(tomorrow).checked&&afv.fixtureAssignmentCalls().some(x=>x.action==='withdraw'&&x.payload.id===88)&&document.getElementById('rosterCalendarStatus').textContent.includes('Disponibilités enregistrées'));
+  if(!afv.fixtureAssignmentCalls().some(x=>x.action==='flex-calendar'&&!x.payload.active&&x.payload.days.includes(tomorrow))||afv.fixtureWithdrawalRows().some(x=>x.id===88&&x.active))throw Error('Withdrawal not persisted in both modes');
+  document.getElementById('rosterLoad').click();await wait(()=>!document.getElementById('rosterLoad').disabled&&cell(d).checked&&!cell(tomorrow).checked);
+  if(!cell(d).checked||cell(tomorrow).checked)throw Error('Checkbox persistence after refresh');
   document.getElementById('rosterCalendar').scrollIntoView({block:'start'});return true;
  })()`);assert.ok(a);await frames();await new Promise(r=>setTimeout(r,250));fs.writeFileSync(path.join(out,'disponibilite-24h.png'),(await win.webContents.capturePage()).toPNG());
  }
