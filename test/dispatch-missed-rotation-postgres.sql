@@ -113,7 +113,7 @@ insert into public.lat_assignments(flight_number,departure_date,departure,arriva
  from public.lat_auto_occurrences o join public.lat_assign_availability v on v.pilot_id='00000000-0000-0000-0000-000000000097' and v.departure='ZKDD' where o.flight_number='LAT9968Q';
 alter table public.lat_assignments enable trigger lat_auto_assignment_guard;
 set role authenticated;
-do $declare d date:=(now() at time zone 'UTC')::date; p jsonb; k text; base text; id text;
+do $$declare d date:=(now() at time zone 'UTC')::date; p jsonb; k text; base text; id text;
 begin
  for k,base in select * from (values('93','ZKDA'),('94','ZKDB'),('96','ZKDD'),('98','ZYDG')) x loop
   id:='00000000-0000-0000-0000-0000000000'||k;
@@ -126,12 +126,12 @@ begin
  perform public.lat_flex_calendar(array[d],'ZKDC',true,true);
  p:=public.lat_flex_prepare_today();
  if p->>'status'<>'ready' or p->>'dispatch_reexamined'<>'2' or public.lat_service_rotation_today()->'candidate'->>'flight'<>'LAT9967Q' then raise exception 'Independent future departure not preserved % %',p,public.lat_service_rotation_today();end if;
-end $;
+end $$;
 reset role;
-do $begin
+do $$begin
  if (select count(*) from public.lat_auto_occurrences where flight_number in ('LAT9961Q','LAT9963Q','LAT9967Q','LAT9968Q','LAT9955Q'))<>5 then raise exception 'Protected or future flight removed';end if;
  if exists(select 1 from public.lat_auto_occurrences where flight_number in ('LAT9965Q','LAT9966Q')) or (select count(*) from public.lat_programme_cancellations where flight_number in ('LAT9965Q','LAT9966Q'))<>2 then raise exception 'Future-independent prefix not reexamined';end if;
-end $;
+end $$;
 \echo PASS flight log, matched airborne, other pilot reservation/assignment protected and future independent departure remains official.
 
 \else
