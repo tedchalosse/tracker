@@ -57,6 +57,7 @@
   btnPlanRefresh:E('Relance la recherche de vols du mode manuel, lorsqu’il est disponible.'),
   rosterLoad:E('Relit le calendrier et les services prévisionnels publiés depuis le serveur.','network'),
   assignmentLoad:E('Relit tes disponibilités, qualifications et affectations enregistrées.','network'),
+  pilotSupportDirectionLoad:E('Direction : lit les diagnostics volontairement envoyés par les pilotes. Aucun fichier ni position.','network'),
   assignmentDirectionLoad:E('Direction : consulte les disponibilités et affectations de tous les pilotes autorisés.','network'),
   autoProgrammeLoad:E('Direction : consulte le mode du programme, les règles réseau et les limites de planification.','network'),
   hgRefresh:E('Actualise les positions, états et réservations du hangar virtuel.','network'),
@@ -171,6 +172,9 @@
   'assign-day':E('Direction : action groupée explicite pour enregistrer des affectations admissibles. Aucun avion réservé automatiquement.','booking')
  };
  const data={
+  'support-send':E('Envoie à la Direction le code choisi, la date et le secteur confirmé, sans dossier ni position. Rien ne part automatiquement.','server'),
+  'support-own':E('Consulte uniquement tes propres signalements et leur résolution.','network'),
+  'support-resolve':E('Direction : marque ce signalement comme résolu, sans modifier le vol.','server'),
   'service-duty':E('Affiche la feuille PDF de la journée entière, avec secteurs affectés et prévisionnels. Ne réserve aucun vol.'),
   'service-ofp':E('Ouvre le dossier de vol du secteur réservé à partir du dossier SimBrief exact. Consultation ou PDF, sans nouvelle réservation.'),
   'service-rotation-refresh':E('Recalcule la rotation retenue selon ta disponibilité, tes qualifications et la flotte. Pas d’affectation.'),
