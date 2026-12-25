@@ -1,4 +1,5 @@
 'use strict';
+require('./fixture-clock.cjs').set();
 const {app,BrowserWindow,session,nativeImage}=require('electron'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 app.on('window-all-closed',()=>{});const timer=setTimeout(()=>app.exit(1),100000);
 const dir=path.join(__dirname,'../ui-validation/pilot-tutorial');fs.mkdirSync(dir,{recursive:true});

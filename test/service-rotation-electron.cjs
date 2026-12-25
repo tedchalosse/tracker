@@ -1,4 +1,5 @@
 'use strict';
+require('./fixture-clock.cjs').set();
 const {app,BrowserWindow,session}=require('electron'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 const out=path.join(__dirname,'../ui-validation/service-rotation');fs.mkdirSync(out,{recursive:true});
 app.on('window-all-closed',()=>{});const timer=setTimeout(()=>app.exit(1),130000);
