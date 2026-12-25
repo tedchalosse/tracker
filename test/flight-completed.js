@@ -60,7 +60,7 @@ const call = name => () => steps.push(name);
 const ui = vm.createContext({
   S:{flight:{mode:'sim'},phase:8,paused:false,reports:[],maxPrompt:null},
   curAudio:null, queue:[], $:id=>{if(!el.has(id))el.set(id,{});return el.get(id);},
-  pushVol(){}, renderPlanning(){}, loadInfosNext(){}, renderPlan(){}, renderAircraftSelect(){},
+  closeCancellation:call('dialog fermé'),pushVol(){}, renderPlanning(){}, loadInfosNext(){}, renderPlan(){}, renderAircraftSelect(){},
   afv:{on:(n,f)=>events.set(n,f),maxClose:call('max fermé')},
   setTimeout(){}, maxStop(){}, sideRefresh:call('badge rafraîchi'),trayPush:call('icône rafraîchie'),
   flightOver:call('annonce finale'),playPhaseAnnouncements:phase=>steps.push('phase '+phase),
@@ -76,5 +76,5 @@ assert.equal(el.get('live').hidden,true);
 assert.equal(el.get('prep').hidden,false);
 assert.match(el.get('flightSub').textContent,/rapport enregistré dans Mes vols/);
 assert.equal(ui.S.reports[0].callsign,'LAT1063');
-assert.deepEqual(steps,['badge rafraîchi','icône rafraîchie','annonce finale','phase 8','rapport affiché']);
+assert.deepEqual(steps,['dialog fermé','badge rafraîchi','icône rafraîchie','annonce finale','phase 8','rapport affiché']);
 console.log('LAT1063 : rapport enregistré une fois, suivi fermé, badge et icône rafraîchis.');

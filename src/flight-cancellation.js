@@ -61,7 +61,7 @@ class Outbox {
 // validated cancellation record and existing stop path. Completed reports win.
 function stopExplicit({getFlight,owner,file,request,finish,stop,flush,write=atomic,now=Date.now()}){
  const f=getFlight(),who=owner();
- if(!f||request?.flightId!==f.id||request.confirmed!==true||f.pilotMatricule!==who)return {ok:false,error:'Le vol ou le compte a changé. Aucune annulation effectuée.'};
+ if(!f||request?.flightId!==f.id||request?.confirmed!==true||f.pilotMatricule!==who)return {ok:false,error:'Le vol ou le compte a changé. Aucune annulation effectuée.'};
  if(f.pendingReport||f.engine.phase===8){finish();if(getFlight())return {ok:false,error:'Rapport terminé en attente de sauvegarde. Libère de l’espace disque pour le conserver.'};return {ok:true,completed:true};}
  let saved;
  try{saved=record(file,f,who,request,now,write);}catch(_){return {ok:false,error:'Motif non sauvegardé sur ce PC. Le suivi continue ; vérifie l’espace disque et réessaie.'};}

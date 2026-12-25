@@ -1035,7 +1035,7 @@ function refreshCancellation(){
  const need=cancellationNeedsReason()||cancelContext.required;
  cancelContext.required=need;
  $('cancelReasonFields').hidden=!need;
- $('cancelPhase').textContent=need?'Vol déjà engagé — annulation définitive du suivi.':'Suivi avant décollage — annulation de la préparation.';
+ $('cancelPhase').textContent=S.flight?.mode==='demo'?'Démonstration — aucun motif transmis.':need?'Vol déjà engagé — annulation définitive du suivi.':'Suivi avant décollage — annulation de la préparation.';
  const code=$('cancelCode').value,detail=$('cancelNote').value;
  $('cancelNoteLabel').textContent=code==='AUTRE'?'Précision (obligatoire)':'Précision (facultative)';
  $('cancelNote').required=need&&code==='AUTRE';
@@ -1078,7 +1078,7 @@ $('btnCancelConfirm').addEventListener('click',async e=>{
   let planningOK=true;
   try { await cancelPlanned(); } catch (_) { planningOK=false; }
   addAlert('Vol annulé','Le suivi est arrêté. Aucun rapport de vol terminé n’est enregistré. Une affectation officielle reste au planning tant qu’elle n’est pas retirée explicitement.','red');
-  $('flightSub').textContent=stopped.recorded?'Vol annulé · motif enregistré sur ce PC ; transmission Direction en attente de confirmation.':'Suivi annulé avant décollage.';
+  $('flightSub').textContent=stopped.recorded?'Vol annulé · motif enregistré sur ce PC ; transmission Direction en attente de confirmation.':current.mode==='demo'?'Démonstration arrêtée.':'Suivi annulé avant décollage.';
   if(!planningOK)$('flightSub').textContent+=' Vérifie ta sélection et ta réservation dans Ma journée.';
  }catch(_){if(cancelContext?.flight===current)$('cancelError').textContent='Annulation non confirmée. Vérifie le suivi avant de réessayer.';}
  finally{S.cancelFinalizing=false;cancelBusy=false;if(cancelContext?.flight===current)refreshCancellation();}

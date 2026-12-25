@@ -39,6 +39,14 @@ const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');const r
   // Crash after local report write but before queue commit: restart and finalize same identity.
   ctx.flight=null;failStore=false;assert.equal(ctx.restoreFlightState(),true);assert.equal(ctx.flight,null);assert.equal(store.flightLogQueue.length,1);assert.equal(store.hangarCompletions.length,1);assert.equal(fs.readdirSync(reports).length,1);assert.equal(sent.filter(x=>x[0]==='flight:report').length,1);
   ctx.finishFlight();assert.equal(fs.readdirSync(reports).length,1);
+  // A crash/unlink failure after a durable explicit abandonment must never
+  // resurrect that same flight or create a completed report.
+  const interrupted={...flight,id:recovery.id(),engine:new FlightEngine({plan}),pendingReport:null};
+  interrupted.engine.phase=4;interrupted.engine.stats.takeoff=time-1200;interrupted.engine.last=baseline;
+  recovery.atomic(file,recovery.snapshot(interrupted,Date.now(),'TEST',{}));
+  const cancellation=require('../src/flight-cancellation');
+  cancellation.record(path.join(dir,'annulations-vol.json'),interrupted,'LAT123',{flightId:interrupted.id,confirmed:true,code:'METEO',detail:'Brouillard'});
+  assert.equal(ctx.restoreFlightState(),false);assert.equal(ctx.flight,null);assert.equal(fs.existsSync(file),false);assert.equal(fs.readdirSync(reports).length,1);assert.equal(store.flightLogQueue.length,1);
   const newPlan={...plan,generatedAt:plan.generatedAt+1000};assert.notEqual(recovery.ofpIdentity(newPlan),pending.ofpIdentity);assert.equal(recovery.ofpIdentity(plan),pending.ofpIdentity);
   // Simulated server accepted an insert but response was lost. Retry exact own row, no duplicate.
   let rows=[],inserts=0,failRead=false;
