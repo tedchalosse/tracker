@@ -15,7 +15,7 @@ begin
 end $guard$;
 create or replace function public.lat_discord_board_body(p_now timestamptz) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
-declare d date:=(p_now at time zone 'UTC')::date; r record; descr text:=''; line text; shown int:=0; total int:=0; stats text; omitted int; title text; header text; previous_night boolean:=false;
+declare d date:=(p_now at time zone 'UTC')::date; r record; descr text:=''; line text; shown int:=0; total int:=0; stats text; omitted int; title text; header text; previous_night boolean:=false; current_type text; group_header text;
   planned int:=0; assigned int:=0; airborne int:=0; arrived int:=0; cancelled_n int:=0; review_n int:=0; invalid_n int:=0;
 begin
  header:=format('%-6s %-7s %-8s %-9s %-4s %-10s %s','DÉP','ARR','VOL','TRAJET','TYPE','IMMAT.','ÉTAT')||E'\n'||repeat('─',57)||E'\n';
@@ -35,7 +35,7 @@ begin
  select c.departure_date,c.flight_number,c.occurrence->>'departure',c.occurrence->>'arrival',(c.occurrence->>'dep_at')::timestamptz,(c.occurrence->>'arr_at')::timestamptz,c.reg,c.occurrence->>'aircraft_type','ANNULÉ'
  from public.lat_programme_cancellations c where c.departure_date=d and c.reprogrammed_at is null and not exists(select 1 from public.lat_auto_occurrences a where a.departure_date=c.departure_date and a.flight_number=c.flight_number)
  )
- select * from (select * from curr union all select * from cancelled) q order by dep_at,flight_number
+ select * from (select * from curr union all select * from cancelled) q order by case aircraft_type when 'A319' then 1 when 'A320' then 2 when 'A321' then 3 when 'A359' then 4 when 'B738' then 5 when 'B38M' then 6 when 'B77W' then 7 else 8 end,dep_at,flight_number
 
  loop
   if not coalesce(r.flight_number ~ '^LAT[0-9]{2,4}[A-Z]?$' and r.departure ~ '^[A-Z0-9]{4}$' and r.arrival ~ '^[A-Z0-9]{4}$' and r.departure<>r.arrival and r.reg ~ '^[A-Z0-9-]{3,10}$' and r.aircraft_type in ('A319','A320','A321','A359','B738','B38M','B77W') and r.dep_at is not null and r.arr_at is not null and r.arr_at>r.dep_at,false) then invalid_n:=invalid_n+1;continue;end if;
@@ -43,8 +43,12 @@ begin
   case r.status when 'PRÉVU' then planned:=planned+1;when 'AFFECTÉ' then assigned:=assigned+1;when 'EN VOL' then airborne:=airborne+1;when 'ARRIVÉ' then arrived:=arrived+1;when 'ANNULÉ' then cancelled_n:=cancelled_n+1;else review_n:=review_n+1;end case;
   if r.departure_date<d then previous_night:=true;end if;
   line:=format('%-6s %-7s %-8s %-9s %-4s %-10s %s',to_char(r.dep_at at time zone 'UTC','HH24:MI')||case when r.departure_date<d then '*' else '' end,to_char(r.arr_at at time zone 'UTC','HH24:MI')||case when (r.arr_at at time zone 'UTC')::date>r.departure_date then '+'||((r.arr_at at time zone 'UTC')::date-r.departure_date)::text else '' end,r.flight_number,r.departure||'→'||r.arrival,r.aircraft_type,r.reg,r.status)||E'\n';
+  group_header:='';
+  if current_type is distinct from r.aircraft_type then
+   group_header:=E'\n'||case r.aircraft_type when 'A319' then 'AIRBUS A319' when 'A320' then 'AIRBUS A320' when 'A321' then 'AIRBUS A321' when 'A359' then 'AIRBUS A350-900' when 'B738' then 'BOEING 737-800' when 'B38M' then 'BOEING 737 MAX 8' when 'B77W' then 'BOEING 777-300ER' end||E'\n';
+  end if;
   -- Keep 600 characters free for headings, counts, notes, and closing code fence.
-  if char_length(header)+char_length(descr)+char_length(line)<=3300 then descr:=descr||line;shown:=shown+1;end if;
+  if char_length(header)+char_length(descr)+char_length(group_header)+char_length(line)<=3300 then descr:=descr||group_header||line;current_type:=r.aircraft_type;shown:=shown+1;end if;
  end loop;
  omitted:=total-shown;
  title:='✈️ LES AILES TRICOLORES | DÉPARTS · '||to_char(d,'DD/MM/YYYY')||' UTC';
