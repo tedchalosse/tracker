@@ -1,0 +1,39 @@
+name: Établir les empreintes de structure Stable 2.0.0 (PostgreSQL isolé)
+on:
+  push:
+    branches: ['preview-tracker-stable-200-schema-readiness']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_discord
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      PGPASSWORD: postgres
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: mock_discord
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Baseline exacte
+        run: |
+          test "$(git rev-parse HEAD^)" = "ef3689bd1ad51115ceba9996830156527bd77b5b"
+          test "$(git rev-parse HEAD^1^{tree})" = "8c5b2db3ed19c52d5a914830a9d463d1cd95a29b"
+          psql -v ON_ERROR_STOP=1 -f test/flight-cancellation-postgres.sql
+      - name: Empreintes structurelles (aucune ligne pilote, aucun code source imprimé)
+        shell: bash
+        run: |
+          psql -v ON_ERROR_STOP=1 -At -f test/stable-schema-metadata.sql > fingerprints.json
+          python -c "import json; d=json.load(open('fingerprints.json')); print('SCHEMA_EXPECTED '+json.dumps(d,ensure_ascii=False,separators=(',',':'))); assert all(x['empreinte'] is not None and x['structure'] is not None for x in d),[(x['objet']) for x in d if x['empreinte'] is None]"
