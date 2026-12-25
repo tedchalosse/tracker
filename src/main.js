@@ -1112,7 +1112,7 @@ app.whenReady().then(() => {
   }
   handlePilot('assign:request', async (_e, action, payload) => {
     const who=pilotAccess.state.matricule;chatProfile();
-    if(['rotation-claim','flex-prepare'].includes(action)&&(flight||flightStarting||assignmentCancelBusy||recoveryBlocked))return {ok:false,error:'Vol actif ou sauvegardé : affectation reportée.'};
+    if(['rotation-claim','rotation-claim-option','rotation-reconsider','flex-prepare'].includes(action)&&(flight||flightStarting||assignmentCancelBusy||recoveryBlocked))return {ok:false,error:'Vol actif ou sauvegardé : affectation reportée.'};
     if(action==='release-own'){
       if(!assignmentPortal.args(action,payload)||flight||flightStarting||assignmentCancelBusy||recoveryBlocked)return {ok:false,error:'Vol actif, sauvegarde ou annulation déjà en cours.'};
       if(payload.bookingUntil!=null&&(store.genPilotMatricule!==who||!exactLocalAssignment(store.genFlight,payload)))return {ok:false,error:'Réservation locale non confirmée. Aucune réservation modifiée.'};
@@ -1130,7 +1130,7 @@ app.whenReady().then(() => {
     }
     const result=await opWithin(()=>assignmentPortal.request(chat,action,payload),{ok:false,error:'Confirmation non obtenue. Consulte le portail avant de réessayer.'});
     if(!opStill(who))return {ok:false,error:'Accès pilote non confirmé.'};
-    if(!['portal','roster','roster-preview','roster-all','late-preview','late-service-preview','rotation-today','flex-read'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;} // no stale personal assignment/PDF after a mutation
+    if(!['portal','roster','roster-preview','roster-all','late-preview','late-service-preview','rotation-today','rotation-reconsider-preview','rotation-options','flex-read'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;} // no stale personal assignment/PDF after a mutation
     if(action==='portal')return {...result,service:serviceAssignments.read(result,Date.now())};
     return result;
   });

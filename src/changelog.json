@@ -1,4 +1,5 @@
 [
+  {"version":"1.2.2-test.40","date":"2026-12-25","added":["Ma journée : reproposer explicitement un départ personnel précédemment refusé s’il reste officiellement programmé et compatible. Aperçu exact, confirmation unique, refus conservé dans l’historique ; aucune réservation.","Ma journée : jusqu’à trois rotations officielles réellement compatibles, choix explicite de la rotation différente si le service automatique est désactivé."],"fixed":["Un refus personnel ne condamne plus définitivement une rotation du jour lorsque le pilote change d’avis. Le planning maximise la fin du service dans les limites de disponibilité, avec une extension prévisionnelle des secteurs de catalogue compatibles après la rotation officielle. Les réservations et les contraintes restent protégées."],"removed":[]},
   {
     "version": "1.2.2-test.35",
     "date": "2026-12-24",

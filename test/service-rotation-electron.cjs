@@ -21,6 +21,30 @@ app.whenReady().then(async()=>{
   document.querySelector('.service-rotation').scrollIntoView({block:'start'});return true;
  })()`);assert.ok(x);fs.writeFileSync(path.join(out,'rotation-complete.png'),(await win.webContents.capturePage()).toPNG());
  }else console.log('Late UTC fixture: unit tests cover same-day projections; free-flight UI still tested.');
+ if(beforeMidnight){
+ const review=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('reconsider timeout '+JSON.stringify(S.rotationToday)+' '+S.serviceMessage);};
+  setAutoRotation('LAT999',false);afv.fixtureServiceReset();afv.fixtureRotationFull();afv.fixtureReconsiderBlock();await showTab('planning');
+  await wait(()=>!!document.querySelector('[data-service-reconsider]')&&!S.rotationBusy);
+  if(!document.querySelector('.service-rotation').textContent.includes('LAT9861'))throw Error('No precise refused flight');
+  window.confirm=()=>false;document.querySelector('[data-service-reconsider]').click();await new Promise(r=>setTimeout(r,70));
+  if(afv.fixtureAssignmentCalls().some(x=>x.action==='rotation-reconsider'))throw Error('No consent');
+  window.confirm=()=>true;document.querySelector('[data-service-reconsider]').click();await wait(()=>S.rotationToday?.status==='ready'&&!S.rotationBusy);
+  if(afv.fixtureAssignmentCalls().filter(x=>x.action==='rotation-reconsider').length!==1||afv.fixtureAssignmentCalls().some(x=>x.action==='late-confirm'||x.action==='rotation-claim')||afv.fixtureServiceStatus().calls.includes('fleetTake'))throw Error('Unexpected implicit claim/booking');
+  return true;
+ })()`);assert.ok(review);
+ }
+ if(beforeMidnight){
+ const opt=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('option timeout '+JSON.stringify(S.rotationToday)+' '+S.serviceMessage);};
+  setAutoRotation('LAT999',false);afv.fixtureServiceReset();afv.fixtureRotationFull();afv.fixtureOptionMode();await showTab('planning');
+  await wait(()=>document.querySelector('[data-service-rotation-option="1"]')&&!S.rotationBusy);
+  const button=document.querySelector('[data-service-rotation-option="1"]');button.closest('details').open=true;
+  window.confirm=()=>false;button.click();await new Promise(r=>setTimeout(r,70));
+  if(afv.fixtureAssignmentCalls().some(x=>x.action==='rotation-claim-option'))throw Error('No consent');
+  window.confirm=()=>true;document.querySelector('[data-service-rotation-option="1"]').click();await wait(()=>serviceModel().current?.number==='LAT9864'&&!S.rotationBusy);
+  if(afv.fixtureAssignmentCalls().filter(x=>x.action==='rotation-claim-option').length!==1||afv.fixtureServiceStatus().calls.includes('fleetTake'))throw Error('Unexpected implicit booking');
+  return true;
+ })()`);assert.ok(opt);
+ }
  const y=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('free flight timeout '+document.getElementById('sbMsg').textContent);};
   setAutoRotation('LAT999',false);afv.fixtureServiceReset();afv.fixtureAssignmentMode('ready');S.plan=null;S.gen.flight=null;S.gen.sheetOwn=false;await showTab('vol');
   document.getElementById('btnFreeFlight').click();await wait(()=>!!S.freeFlight&&!S.freeBusy);

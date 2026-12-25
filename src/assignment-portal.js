@@ -14,6 +14,16 @@ function args(action,p={}){
   return ['lat_flex_calendar',{p_days:p.days,p_base:p.base,p_active:p.active,p_replace:p.replace}];
  }
  case 'rotation-today':return ['lat_service_rotation_today',{}];
+ case 'rotation-reconsider-preview':return ['lat_service_reconsider_preview',{}];
+ case 'rotation-options':return ['lat_service_rotation_options',{}];
+ case 'rotation-claim-option':{
+  if(!p.expected||typeof p.expected!=='object'||Array.isArray(p.expected))return null;
+  try{const serial=JSON.stringify(p.expected);return Buffer.byteLength(serial)<=10000?['lat_service_claim_option',{p_expected:JSON.parse(serial)}]:null;}catch(_){return null;}
+ }
+ case 'rotation-reconsider':{
+  if(!p.expected||typeof p.expected!=='object'||Array.isArray(p.expected))return null;
+  try{const serial=JSON.stringify(p.expected);return Buffer.byteLength(serial)<=10000?['lat_service_reconsider',{p_expected:JSON.parse(serial)}]:null;}catch(_){return null;}
+ }
  case 'rotation-claim':{
   if(!p.expected||typeof p.expected!=='object'||Array.isArray(p.expected))return null;
   try{const serial=JSON.stringify(p.expected);return Buffer.byteLength(serial)<=10000?['lat_service_claim_official',{p_expected:JSON.parse(serial)}]:null;}catch(_){return null;}

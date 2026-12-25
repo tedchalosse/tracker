@@ -10,7 +10,7 @@ function parse(data,now){
  for(const x of data.rows){
   const dep=stamp(x?.dep_at),arr=stamp(x?.arr_at),until=stamp(x?.occupied_until);
   if(!x||x.status!=='forecast'||!/^LAT[0-9]{2,4}[A-Z]?$/.test(x.flight)||seen.has(x.flight.replace(/^LAT0+/,'LAT'))||!validCode(x.departure)||!validCode(x.arrival)||x.departure===x.arrival||!types.has(x.type)||!/^[A-Z0-9-]{3,10}$/.test(x.reg)||dep===null||date(dep)!==data.date||arr===null||arr<=dep||arr-dep>720*60000||until===null||until<arr||dep<now||prior&&(prior.reg!==x.reg||prior.type!==x.type||prior.to!==x.departure||dep<prior.until+45*60000))return null;
-  const row={number:x.flight,from:x.departure,to:x.arrival,reg:x.reg,type:x.type,depEst:dep,arrEst:arr,until,blockMin:(arr-dep)/60000,status:'forecast'};rows.push(row);seen.add(x.flight.replace(/^LAT0+/,'LAT'));prior=row;
+  const row={number:x.flight,from:x.departure,to:x.arrival,reg:x.reg,type:x.type,depEst:dep,arrEst:arr,until,blockMin:(arr-dep)/60000,status:'forecast',supplementary:x.supplementary===true};rows.push(row);seen.add(x.flight.replace(/^LAT0+/,'LAT'));prior=row;
  }
  const slotEnd=stamp(data.slot_end);
  if(rows.length&&(!slotEnd||rows.at(-1).until>slotEnd))return null;
@@ -21,6 +21,24 @@ function parse(data,now){
   candidate={operation:data.operation==='claim'?'claim':'late-confirm',departure:data.departure,after:new Date(after).toISOString().replace(/\.000Z$/,'Z'),expected:c};
  }
  return {date:data.date,status:data.status,reason:typeof data.reason==='string'?data.reason:'',rows,slotEnd,candidate};
+}
+function parseReconsider(c,now){
+ if(!c||typeof c!=='object'||Array.isArray(c)||c.date!==date(now)||!/^LAT[0-9]{2,4}[A-Z]?$/.test(c.flight||'')||!validCode(c.departure)||!validCode(c.arrival)||c.departure===c.arrival||!types.has(c.type)||!/^[A-Z0-9-]{3,10}$/.test(c.reg||''))return null;
+ const prep=stamp(c.occupied_from),dep=stamp(c.dep_at),arr=stamp(c.arr_at),until=stamp(c.occupied_until),slotEnd=stamp(c.slot_end);
+ if(prep===null||dep===null||arr===null||until===null||slotEnd===null||prep<now||dep<prep||arr<=dep||until<arr||slotEnd<until||date(dep)!==c.date)return null;
+ return {expected:c,number:c.flight,from:c.departure,to:c.arrival,reg:c.reg,type:c.type,depEst:dep,arrEst:arr};
+}
+function parseOptions(data,now){
+ if(!Array.isArray(data)||data.length>3)return [];
+ const after=new Date(now+47*60000).toISOString(),seen=new Set(),out=[];
+ for(const x of data){
+  const c=x?.candidate;
+  if(!c||seen.has(c.flight+'|'+c.reg))continue;
+  const r=parse({date:date(now),status:'ready',operation:'claim',candidate:c,departure:c.departure,after,rows:x.rows,slot_end:x.slot_end},now);
+  if(!r)continue;
+  seen.add(c.flight+'|'+c.reg);out.push(r);
+ }
+ return out;
 }
 function activeRows(model,now){
  return (model?.assignments||[]).filter(f=>f.depEst&&date(f.depEst)===date(now)).sort((a,b)=>a.depEst-b.depEst);
@@ -47,5 +65,5 @@ function freeAllowed(assignment,plan,now){
  if((assignment.rows||[]).some(a=>a.state==='planned'&&Date.parse(a.arr_at)>now&&Date.parse(a.dep_at)<end+45*60000))return {ok:false,why:'Une affectation se chevauche avec ce vol libre. Annule-la dans Ma journée avant de démarrer.'};
  return {ok:true};
 }
-return {parse,combine,preferenceKey,mayConfirm,freeAllowed};
+return {parse,parseReconsider,parseOptions,combine,preferenceKey,mayConfirm,freeAllowed};
 });

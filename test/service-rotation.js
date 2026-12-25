@@ -23,3 +23,15 @@ assert.equal(R.freeAllowed({status:'confirmed',rows:[{state:'planned',dep_at:t(8
 assert.equal(R.freeAllowed({status:'confirmed',rows:[{state:'planned',dep_at:t(300),arr_at:t(400)}]},plan,now).ok,true);
 assert.equal(R.freeAllowed({status:'confirmed',rows:[]},{...plan,latDispatch:true},now).ok,false);
 console.log('PASS automatic service opt-in, complete forecast continuity, all models, no premature assignment, free flight overlap');
+
+const reconsider={...a,date:day,occupied_from:t(15),slot_end:t(200)};
+assert.equal(R.parseReconsider(reconsider,now).number,'LAT3118');
+for(const bad of [{...reconsider,date:'2026-12-26'},{...reconsider,reg:'<img>'},{...reconsider,occupied_from:t(-1)},{...reconsider,slot_end:t(100)}])assert.equal(R.parseReconsider(bad,now),null);
+assert.deepEqual(portal.args('rotation-reconsider-preview',{}),['lat_service_reconsider_preview',{}]);
+assert.deepEqual(portal.args('rotation-reconsider',{expected:reconsider}),['lat_service_reconsider',{p_expected:reconsider}]);
+assert.equal(portal.args('rotation-reconsider',{expected:[]}),null);
+console.log('PASS reconsideration quote and exact IPC allow-list');
+
+const optData=[{candidate:a,rows:[a,b,c],slot_end:t(600)},{candidate:wide,rows:[wide],slot_end:t(700)}];assert.equal(R.parseOptions(optData,now).length,2);
+assert.equal(R.parseOptions([...optData,optData[0]],now).length,2);
+assert.deepEqual(portal.args('rotation-options',{}),['lat_service_rotation_options',{}]);assert.deepEqual(portal.args('rotation-claim-option',{expected:a}),['lat_service_claim_option',{p_expected:a}]);
