@@ -50,7 +50,7 @@ const store={settings:{scenesAuto:true},genFlight:null,genPilotMatricule:null,sc
 const pilotAccess={allowed:true,state:{matricule:who}};
 const ctx=vm.createContext({require:x=>x==='./scenes'?real:x==='./service-scenes'?serviceScenes:require(x),store,pilotAccess,Date:TestDate,path,flight:null,flightStarting:false,recoveryBlocked:false,
  sim:{connected:false},saveStore(){},send:(ch,d)=>events.push([ch,d]),setTimeout:f=>{timers.push(f)},handlePilot:(name,cb)=>handlers[name]=cb,discordDayPush(){},
- serviceAssignments:assignmentRead,serviceProgramView:()=>view,get serviceBook(){return {who,data:book}},allReports:()=>reports,
+ cancellation:require('../src/flight-cancellation'),serviceAssignments:assignmentRead,serviceProgramView:()=>view,get serviceBook(){return {who,data:book}},allReports:()=>reports,
  assignmentPortal:{request:async(c,action,args)=>{calls.push([action,args]);if(hook)await hook();return {ok:true,data:response};}},chat:{},chatProfile(){},opWithin:async f=>f(),opStill:w=>pilotAccess.allowed&&pilotAccess.state.matricule===w});
 vm.runInContext(range("const scenes = require('./scenes');","// Vol en pause")+range("  // This helper runs only for our exact selected official sector.","  // date locale du PC")+range("  handlePilot('gen:pick',","  let servicePdfBusy=false;"),ctx);
 const flush=()=>{while(timers.length)timers.shift()()};
@@ -59,6 +59,7 @@ const linked=name=>scene.isLink(path.join(community,'scenery-'+name));
  try{
   const result=await handlers['gen:pick']({},a);flush();
   assert.equal(result.number,'LAT3146');
+  assert.equal(result.officialAssignment?.number,'LAT3146');assert.equal(result.officialAssignment?.owner,who);
   assert.deepEqual(calls.map(x=>x[0]),['rotation-today'],'only read rotation RPC');
   assert.equal(store.genDay,null,'forecast not an automatically booked legacy day');
   assert.deepEqual(Array.from(store.sceneDuty.airports),['LFPG','ENGM','EKCH']);
