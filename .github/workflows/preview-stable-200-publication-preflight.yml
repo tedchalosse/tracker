@@ -1,0 +1,85 @@
+name: Précontrôle publication Stable 2.0.0 (lecture seule)
+on:
+  push:
+    branches: ['preview-tracker-stable-200-publication-preflight']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tracker-stable-preflight
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-tracker-stable-200-publication-preflight'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: tedchalosse/tracker
+      TARGET: 3cf2db616480cc450335d47f734993a4a9af60f6
+      TARGET_TREE: 51efa794b634db149dd88bdb78e22f7049e6f29e
+      CI_SHA: a5a10ecf3d3728baf4de01d6c332e212c1842399
+      V: 2.0.0
+      RUN: '51826480010'
+      ARTIFACT: '17865165967'
+      ZIP_SHA: cca2699296846b807f98df8624d2a1f88845afcbb9d69d00ffc2bb5ef306859b
+      EXE_SHA: 6cfda744a50762d45ab7659924200f12b9e37d04fd6a6a4940f35b4247f1a59f
+      EXE_SHA512: xy2LYWRLGNxAPycodIPBRVK7flMvPNozBr3zRQs/UdVkZlh51EBFfwr+jB+G18s95xUSCZ04avOywbXvB1vnyA==
+      EXE_SIZE: '125204665'
+      MANIFEST_SHA: ed858cfbeb93f4ca27d2f8e174df7264b8b0bded795a9d815ed9adde68573706
+    steps:
+      - name: Vérifier candidat source, arbre, CI et artefact exact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/git/commits/$TARGET" | jq -e --arg sha "$TARGET" --arg tree "$TARGET_TREE" '.sha==$sha and .tree.sha==$tree'
+          gh api "repos/$REPO/git/commits/$CI_SHA" | jq -e --arg sha "$CI_SHA" --arg target "$TARGET" '.sha==$sha and (.parents|length)==1 and .parents[0].sha==$target'
+          gh api "repos/$REPO/actions/runs/$RUN" > run.json
+          jq -e --arg sha "$CI_SHA" '.status=="completed" and .conclusion=="success" and .head_sha==$sha and .head_branch=="preview-tracker-stable-2.0.0-secure-verified-r6"' run.json
+          gh api "repos/$REPO/actions/artifacts/$ARTIFACT" > artifact.json
+          jq -e --arg sha "$CI_SHA" --arg zip "sha256:$ZIP_SHA" '.name=="Tracker-Stable-2.0.0-securise-candidat" and .workflow_run.head_sha==$sha and .workflow_run.id==51826480010 and .expired==false and .digest==$zip' artifact.json
+          gh api "repos/$REPO/actions/artifacts/$ARTIFACT/zip" > verified.zip
+          echo "$ZIP_SHA  verified.zip" | sha256sum -c -
+          mkdir dist
+          python - <<'PY'
+          import pathlib,hashlib,base64,json,re,os,zipfile
+          d=pathlib.Path('dist')
+          v=os.environ['V']
+          file='LesAilesTricolores-Tracker-Setup-'+v+'.exe'
+          with zipfile.ZipFile('verified.zip') as z:
+              for name in [file,'latest.yml','beta.yml','build-evidence.json']:
+                  key='dist/'+name
+                  assert z.namelist().count(key)==1, 'Expected exactly one artifact member: '+key
+                  if name=='build-evidence.json':
+                      ev=json.loads(z.read(key))
+                  else:
+                      (d/name).write_bytes(z.read(key))
+          exe=(d/file).read_bytes()
+          assert exe[:2]==b'MZ' and len(exe)==int(os.environ['EXE_SIZE'])
+          assert hashlib.sha256(exe).hexdigest()==os.environ['EXE_SHA']
+          digest=base64.b64encode(hashlib.sha512(exe).digest()).decode()
+          assert digest==os.environ['EXE_SHA512']
+          manifest=(d/'latest.yml').read_bytes()
+          assert manifest==(d/'beta.yml').read_bytes()
+          assert hashlib.sha256(manifest).hexdigest()==os.environ['MANIFEST_SHA']
+          text=manifest.decode()
+          for expected in [r'^version:\s*'+re.escape(v)+r'\s*$',r'^path:\s*'+re.escape(file)+r'\s*$',r'^sha512:\s*'+re.escape(digest)+r'\s*$',r'^\s+size:\s*'+str(len(exe))+r'\s*$',r'^\s*- url:\s*'+re.escape(file)+r'\s*$']:
+              assert re.search(expected,text,re.M), expected
+          assert len(re.findall(re.escape(digest),text))>=2
+          assert ev['version']==v and ev['file']==file and ev['size']==len(exe) and ev['sha256']==os.environ['EXE_SHA'] and ev['sha512']==digest and ev['manifestSha256']==os.environ['MANIFEST_SHA']
+          for alias in ['LesAilesTricolores-Tracker-Setup.exe','AirFranceVirtuel-Tracker-Setup.exe']:
+              (d/alias).write_bytes(exe)
+          assert sorted(p.name for p in d.iterdir())==sorted([file,'latest.yml','beta.yml','LesAilesTricolores-Tracker-Setup.exe','AirFranceVirtuel-Tracker-Setup.exe'])
+          print('Artefact exact Windows validé, cinq actifs issus du même binaire. Aucune recompilation ni fixture publiée.')
+          PY
+          sha256sum dist/*
+      - name: Préconditions de publication en lecture seule
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = v1.2.2
+          gh api "repos/$REPO/releases/tags/v1.2.2" | jq -e 'any(.assets[]; .name=="LesAilesTricolores-Tracker-Setup-1.2.2.exe" and .digest=="sha256:90fa8492bcd41f7bc1879b57d1bd4a95c45566a1c6b77bb60b6a8741f363d6b2" and .size==106620058)'
+          if gh api "repos/$REPO/git/ref/tags/v$V" >/dev/null 2>&1 || gh release view "v$V" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Tag ou release déjà présent." >&2; exit 1
+          fi
+          echo "PASS: exact verified artifact and all five release assets ready, prior Stable unchanged, v2.0.0 absent. No release created."
