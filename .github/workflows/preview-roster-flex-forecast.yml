@@ -1,0 +1,26 @@
+name: Vérifier le planning prévisionnel 24 h
+on:
+  push:
+    branches: ['preview-roster-flex-forecast']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_rotation
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester migration et calcul sur PostgreSQL 16 isolé
+        env:
+          PGPASSWORD: postgres
+          PGHOST: localhost
+          PGUSER: postgres
+          PGDATABASE: mock_rotation
+        run: psql -v ON_ERROR_STOP=1 -f test/roster-flex-forecast-postgres.sql
