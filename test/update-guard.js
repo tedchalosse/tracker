@@ -18,11 +18,11 @@ try{
  assert.deepEqual(g.failed(g.deferred({version:'2.0.0',at:now},''),'1.2.2'),{version:'2.0.0'});
  assert.equal(g.failed({version:'2.0.0'},'2.0.0'),null);
  // Extract the exact production IPC + before-quit wiring so testing can't diverge from main.
- const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');
+ const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8').replace(/\r/g,'');
  const sync=main.slice(main.indexOf('function syncUpdateProtection()'),main.indexOf('let checkUpdateNow'));
  const ipc=main.slice(main.indexOf("ipcMain.handle('update:get'"),main.indexOf("handlePilot('update:failedSeen'"));
  const quit=main.slice(main.indexOf("  app.on('before-quit', () => {\n    saveFlightState(true);"),main.indexOf("  handlePilot('app:init'",main.indexOf("  app.on('before-quit', () => {\n    saveFlightState(true);")));
- assert.ok(sync.includes('updateGuard.reason'));assert.ok(ipc.includes('quitAndInstall'));assert.ok(!ipc.includes('stopFlight('));
+ assert.ok(quit.includes('updateGuard.deferred'));assert.ok(sync.includes('updateGuard.reason'));assert.ok(ipc.includes('quitAndInstall'));assert.ok(!ipc.includes('stopFlight('));
  const factory=new Function('updateGuard','recovery','resumeFile','sync','ipc','quit',`
  let flight=null,flightStarting=false,recoveryBlocked=false,updInstalling=false;
  let installed=0,opened=0,quitCallback,saveCalls=0,queued=[];
