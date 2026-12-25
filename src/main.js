@@ -405,7 +405,7 @@ function restoreFlightState() {
   flightPaused=true; flight.recoveryReason='reprise à vérifier dans MSFS';
   try { airportsPrefetch(st.plan); } catch (e) { /* rien */ }
   flight.log.push({ time: new Date().toISOString(), type: 'resume', text: 'Tracker relancé : sauvegarde retrouvée, reprise à confirmer par la télémétrie' });
-  return true;
+  updSend();return true;
 }
 
 function onLanding(e) {
@@ -526,28 +526,37 @@ function stopFlight(keep) {
   if (keep) saveFlightState(true); else clearFlightState();
   if (live) live.update(null);
   if(typeof boardSend==='function')boardSend(null);flight = null;
+  updSend();
 }
 
 // ---------- mises à jour automatiques (GitHub : air-france-virtuel/tracker) ----------
-const upd = { state: 'idle', version: null, percent: 0, notes: '', error: '', failed: null, direct: 'https://github.com/air-france-virtuel/tracker/releases/latest/download/LesAilesTricolores-Tracker-Setup.exe' };
+const upd = { state: 'idle', version: null, percent: 0, notes: '', error: '', failed: null, direct: 'https://github.com/tedchalosse/tracker/releases/latest/download/LesAilesTricolores-Tracker-Setup.exe' };
 let updInstalling = false;
 const channels = require('./channels');
+const updateGuard = require('./update-guard');
+function syncUpdateProtection() {
+  const reason=updateGuard.reason({flight,flightStarting,recoveryBlocked,readCheckpoint:()=>recovery.read(resumeFile(),Date.now())});
+  upd.installBlocked=reason;
+  // Re-evaluate both explicit installation and normal quit; never stop a flight.
+  autoUpdater.autoInstallOnAppQuit=!reason;
+  return reason;
+}
 let checkUpdateNow = () => {};
 // Au démarrage : une mise à jour téléchargée lors de la session précédente aurait dû s'installer à la fermeture.
 // Si la version n'a pas changé, l'installation a échoué (souvent bloquée par Windows Smart App Control).
 function checkPendingUpdate() {
   const p = store.pendingUpdate;
   if (!p || !p.version) return;
-  if (p.version !== VERSION) upd.failed = { version: p.version };
+  const failed=updateGuard.failed(p,VERSION); if(failed)upd.failed=failed;
   delete store.pendingUpdate; saveStore();
 }
-function updSend() { send('update:status', upd); }
+function updSend() { syncUpdateProtection(); send('update:status', upd); }
 function setupUpdater() {
   if (!app.isPackaged) { upd.state = 'dev'; return; }
   upd.direct = channels.configure(autoUpdater);
 
   autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
+  syncUpdateProtection();
   const notesOf = (info) => {
     const n = info && info.releaseNotes;
     if (!n) return '';
@@ -1882,22 +1891,35 @@ app.whenReady().then(() => {
   handlePilot('batc:status', () => ({ on: store.settings.batcSync !== false, found: batc.exists(), last: batc.last }));
 
   app.on('will-quit', () => { localVoice.close();voiceProc.stop(); });
-  app.on('before-quit', () => saveFlightState(true));
+  app.on('before-quit', () => {
+    saveFlightState(true);
+    const blocked=syncUpdateProtection();
+    if(store.pendingUpdate){
+      store.pendingUpdate=updateGuard.deferred(store.pendingUpdate,blocked);
+      saveStore();
+    }
+  });
 
   handlePilot('app:init', () => {
     refreshFleet();
     return { version: VERSION, showNews: !!store.lastSeenVersion && store.lastSeenVersion !== VERSION, firstRun: !store.lastSeenVersion, store, reports: listReports(), sim: { connected: sim.connected }, flight: flight ? { id:flight.id, phase: flight.engine.phase, plan: flight.plan, mode: flight.mode, aircraft: flight.aircraft, missionId: flight.missionId, resumed: !!flight.resumed, paused: flightPaused, recoveryReason: flight.recoveryReason || '' } : null };
   });
-  ipcMain.handle('update:get', () => upd);
-  ipcMain.handle('update:check', () => { checkUpdateNow(); return upd; });
+  ipcMain.handle('update:get', () => { syncUpdateProtection(); return upd; });
+  ipcMain.handle('update:check', () => { syncUpdateProtection(); checkUpdateNow(); return upd; });
   ipcMain.handle('update:install', () => {
-    if (upd.state === 'ready') {
-      stopFlight(true); updInstalling = true;
-      setImmediate(() => { try { autoUpdater.quitAndInstall(true, true); } catch (e) { updInstalling = false; upd.state = 'blocked'; upd.failed = { version: upd.version }; upd.error = String((e && e.message) || e).slice(0, 300); updSend(); } });
-    }
-    return true;
+    const blocked=syncUpdateProtection();
+    if(blocked){updSend();return {ok:false,error:blocked};}
+    if(upd.state!=='ready'||updInstalling)return {ok:false,error:'La mise à jour n’est pas encore prête.'};
+    updInstalling=true;
+    setImmediate(() => {
+      const nowBlocked=syncUpdateProtection();
+      if(nowBlocked){updInstalling=false;updSend();return;}
+      try { autoUpdater.quitAndInstall(true, true); }
+      catch(e) { updInstalling=false;upd.state='blocked';upd.failed={version:upd.version};upd.error=String((e&&e.message)||e).slice(0,300);updSend(); }
+    });
+    return {ok:true};
   });
-  ipcMain.handle('update:manual', () => { shell.openExternal(upd.direct); return true; });
+  ipcMain.handle('update:manual', () => {const blocked=syncUpdateProtection();if(blocked){updSend();return {ok:false,error:blocked};}shell.openExternal(upd.direct);return {ok:true};});
   handlePilot('update:failedSeen', () => { upd.failed = null; return true; });
   handlePilot('changelog:get', () => CHANGELOG);
   handlePilot('changelog:seen', () => { store.lastSeenVersion = VERSION; saveStore(); return true; });
@@ -1938,6 +1960,7 @@ app.whenReady().then(() => {
   handlePilot('demo:plan', async () => ((await adminNow()) ? demoPlan() : null));
 
   handlePilot('flight:start', async (_e, o) => {
+    if(updInstalling)return {ok:false,error:'Mise à jour en cours. Relance le Tracker avant de commencer un vol.'};
     if (o && o.mode === 'demo' && !(await adminNow())) return { ok: false, error: 'Le vol de démonstration est réservé à la direction.' };
     if (recoveryBlocked) return {ok:false,error:'Une sauvegarde d’un autre pilote est conservée. Impossible de la remplacer.'};
     if (flight||flightStarting||assignmentCancelBusy) return {ok:false,error:'Un vol est déjà actif ou sauvegardé. Termine-le ou annule-le explicitement avant un nouveau départ.'};
@@ -1968,7 +1991,7 @@ app.whenReady().then(() => {
         if(hangarCompletion.proofOK(p,reg,plan?.origin?.icao,Date.now())){proof=p;expected=true;}
         else if(p?.ok && p.kind==='vol')expected=true;
       }
-      if(!pilotAccess.allowed||pilotAccess.state.matricule!==matricule||flight)return {ok:false,error:'Compte ou vol modifié pendant la préparation.'};
+      if(!pilotAccess.allowed||pilotAccess.state.matricule!==matricule||flight||updInstalling)return {ok:false,error:'Compte, vol ou mise à jour modifié pendant la préparation.'};
     } finally { flightStarting=false; }
     stopFlight();
     flight = {
@@ -1991,7 +2014,7 @@ app.whenReady().then(() => {
         if (demo.done && flight) { clearInterval(flight.timer); flight.timer = null; }
       }, 100);
     }
-    return { ok: true, flightId:flight.id };
+    updSend();return { ok: true, flightId:flight.id };
   });
   handlePilot('flight:stop', (_e,request) => cancellation.stopExplicit({getFlight:()=>flight,owner:()=>pilotAccess.state.matricule,
     file:cancelFile(),request,finish:finishFlight,stop:stopFlight,flush:()=>cancelOutbox.flush()}));

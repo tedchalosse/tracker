@@ -966,6 +966,7 @@ async function startFlight(mode) {
 async function resumeFlight(fl) {
   S.plan = fl.plan || S.plan;
   S.flight = { mode: fl.mode, aircraft: fl.aircraft, id:fl.id || null };
+  if(typeof UPD!=='undefined'&&UPD){renderUpdate();updPopup();}
   try { renderPlanning(); loadInfosNext(); } catch (e) { /* planning pas encore prêt */ }
   S.phase = fl.phase; S.paused=!!fl.paused; S.trail = []; queue.length = 0;
   resetCockpitData();
@@ -1089,6 +1090,7 @@ function resetFlightUi({ completed = false } = {}) {
   maxStop();
   queue.length = 0;
   S.flight = null; S.phase = null; S.paused = false;
+  if(typeof UPD!=='undefined'&&UPD){renderUpdate();updPopup();}
   pushVol(true);
   if (S.maxPrompt && /Simulateur fermé/.test(S.maxPrompt.text)) setPrompt(null);
   try { renderPlanning(); loadInfosNext(); } catch (e) { /* planning pas encore prêt */ }
@@ -1762,9 +1764,19 @@ function changeList(v) {
   return '<ul>' + li('add', 'Ajouté', v.added) + li('rem', 'Retiré', v.removed) + li('fix', 'Corrigé', v.fixed) + '</ul>';
 }
 function stripHtml(h) { const d = document.createElement('div'); d.innerHTML = String(h || '').replace(/<\/(p|li|h\d)>/gi, '\n').replace(/<br\s*\/?>/gi, '\n').replace(/<li>/gi, '• '); return d.textContent.replace(/\n{3,}/g, '\n\n').trim(); }
+function updateBlockedReason(u=UPD){
+  return u?.installBlocked||(S.flight?'Un vol est en cours de suivi. Installe la mise à jour après ton vol.':'');
+}
+async function requestUpdateInstall(manual=false){
+  const blocked=updateBlockedReason();
+  if(blocked){renderUpdate();updPopup();return;}
+  const r=await (manual?afv.manualUpdate():afv.installUpdate());
+  if(r?.ok===false){UPD=await afv.getUpdate();if(!UPD.installBlocked&&r.error)UPD={...UPD,installBlocked:r.error};renderUpdate();updPopup();}
+}
 function renderUpdate() {
   $('btnCheckUpd').disabled = ['checking','downloading','ready','blocked','dev'].includes(UPD.state);
   const u = UPD;
+  const protectedReason=updateBlockedReason(u);
   const cur = $('ver').textContent;
   let h = '<div class="row between"><div><div class="muted small">Version installée</div><b style="font-size:18px;color:#0A1E4A">' + esc(cur) + '</b></div>';
   const st = {
@@ -1773,31 +1785,32 @@ function renderUpdate() {
     checking: 'Recherche d\u2019une mise à jour…',
     uptodate: 'Tu as la dernière version.',
     downloading: 'Téléchargement de la version ' + esc(u.version) + '… ' + (u.percent || 0) + ' %',
-    ready: 'La version ' + esc(u.version) + ' est prête. Elle s\u2019installera au prochain redémarrage du tracker.',
+    ready: 'La version '+esc(u.version)+' est prête. '+(protectedReason?esc(protectedReason):'Elle s’installera au prochain redémarrage du tracker. '),
     error: 'Vérification impossible pour le moment. Réessaie plus tard.',
     blocked: 'Windows a bloqué l’installation de la version ' + esc(u.version) + '.'
   }[u.state] || '';
-  h += '<div style="text-align:right">' + (u.state === 'ready' ? '<button class="btn red" id="btnInstallNow">Redémarrer et installer</button>' : '') + '</div></div>';
+  h += '<div style="text-align:right">' + (u.state === 'ready'&&!protectedReason ? '<button class="btn red" id="btnInstallNow">Redémarrer et installer</button>' : '') + '</div></div>';
   h += '<p class="muted">' + st + '</p>';
+  if(protectedReason&&u.state!=='ready')h+='<p class="muted small">'+esc(protectedReason)+'</p>';
   if (u.state === 'error' && u.error) h += '<p class="muted small">Détail : ' + esc(u.error) + '</p>';
   if (u.failed || u.state === 'blocked') h += '<div class="updfail">' + updFailHtml(u) + '</div>';
-  else if (u.state !== 'dev') h += '<p class="muted small">La mise à jour ne s’installe pas ? <button class="linkbtn" data-manualupd>Télécharger l’installateur à la main</button></p>';
+  else if (u.state !== 'dev') h += '<p class="muted small">La mise à jour ne s’installe pas ? <button class="linkbtn" data-manualupd'+(protectedReason?' disabled':'')+'>Télécharger l’installateur à la main</button></p>';
   if (u.state === 'downloading') h += '<div class="progress"><i style="width:' + (u.percent || 0) + '%"></i></div>';
   if ((u.state === 'ready' || u.state === 'downloading') && u.notes) h += '<div class="muted small">Ce qui change dans la version ' + esc(u.version) + ' :</div><div class="notes">' + esc(stripHtml(u.notes)) + '</div>';
   $('updCard').innerHTML = h;
-  const b = $('btnInstallNow'); if (b) b.addEventListener('click', () => afv.installUpdate());
+  const b = $('btnInstallNow'); if (b) b.addEventListener('click', () => requestUpdateInstall());
   $('updDot').hidden = u.state !== 'ready';
   $('updBanner').hidden = u.state !== 'ready';
-  $('updBannerText').textContent = 'La version ' + (u.version || '') + ' du tracker est prête.' + (S.flight ? ' Installe-la après ton vol.' : '');
+  $('updBannerText').textContent = 'La version '+(u.version||'')+' du tracker est prête.'+(protectedReason?' '+protectedReason:'');
+  $('btnBannerInstall').disabled=!!protectedReason;
 }
 afv.on('update:status', (u) => { const was = UPD && UPD.state; UPD = u; renderUpdate(); if (u.state === 'blocked' && was !== 'blocked') updFailPopup(); else updPopup(); });
 // Mise à jour bloquée (Windows Smart App Control, antivirus…) : explication et téléchargement à la main.
 function updFailHtml(u) {
   const v = (u.failed && u.failed.version) || u.version || '';
-  return '<p><b>La version ' + esc(v) + ' n’a pas pu s’installer.</b> Windows a sûrement bloqué l’installateur, car il n’est pas encore signé numériquement (protection « Smart App Control » ou antivirus). Ce n’est pas un virus.</p>' +
-    '<ol class="small"><li>Clique sur <b>Télécharger l’installateur</b> : il s’ouvre dans ton navigateur.</li><li>Ferme le tracker, puis lance le fichier téléchargé <b>LesAilesTricolores-Tracker-Setup.exe</b>.</li>' +
-    '<li>Si Windows le bloque encore : <b>Paramètres › Confidentialité et sécurité › Sécurité Windows › Contrôle des applications et du navigateur › Paramètres de Smart App Control</b>. Attention, selon ta version de Windows, le désactiver peut être définitif : c’est ton choix.</li></ol>' +
-    '<div class="row"><button class="btn red" data-manualupd>Télécharger l’installateur</button></div>' + (u.error ? '<p class="muted small">Détail : ' + esc(u.error) + '</p>' : '');
+  return '<p><b>La version '+esc(v)+' n’a pas pu s’installer.</b> Windows peut bloquer un installateur non signé. Ne désactive pas les protections de Windows pour cette mise à jour.</p>'+
+    '<ol class="small"><li>Termine ton vol et ferme le Tracker.</li><li>Utilise uniquement l’installateur publié sur le dépôt officiel, vérifie son empreinte et respecte la politique de sécurité de ton PC.</li></ol>'+
+    '<div class="row"><button class="btn red" data-manualupd'+(updateBlockedReason(u)?' disabled':'')+'>Télécharger l’installateur officiel</button></div>'+(u.error?'<p class="muted small">Détail : '+esc(u.error)+'</p>':'');
 }
 function updFailPopup() {
   $('updModalTitle').textContent = 'La mise à jour n’a pas pu s’installer';
@@ -1806,7 +1819,7 @@ function updFailPopup() {
   $('btnUpdModalLater').textContent = 'Fermer';
   $('updModal').hidden = false;
 }
-document.addEventListener('click', (e) => { if (e.target.closest('[data-manualupd]')) afv.manualUpdate(); });
+document.addEventListener('click', (e) => { if (e.target.closest('[data-manualupd]')) void requestUpdateInstall(true); });
 
 // Pop-up dès qu'une nouvelle version est trouvée (une fois par version).
 S.updSeen = {};
@@ -1814,26 +1827,23 @@ function updPopup() {
   const u = UPD;
   if (u && u.failed) return; // l'explication du blocage reste affichée
   if (!u || !u.version || (u.state !== 'downloading' && u.state !== 'ready')) return;
+  const protectedReason=updateBlockedReason(u);
   const key = u.version + ':' + u.state; // réapparaît quand le téléchargement est terminé
   if (!S.updSeen[key]) { S.updSeen[key] = true; $('updModal').hidden = false; }
   if ($('updModal').hidden) return;
   $('updModalTitle').textContent = 'La version ' + u.version + ' est disponible !';
   let h = u.state === 'ready'
-    ? '<p class="muted">Elle est téléchargée et prête à être installée' + (S.flight ? '. Tu es en vol : installe-la après ton atterrissage, ou elle s’installera quand tu fermeras le tracker.' : '. Clique sur « Redémarrer et installer » : le tracker redémarre tout seul en quelques secondes.') + '</p>'
+    ? '<p class="muted">Elle est téléchargée et prête à être installée' + (protectedReason ? '. '+esc(protectedReason) : '. Clique sur « Redémarrer et installer » : le tracker redémarre tout seul en quelques secondes.') + '</p>'
     : '<p class="muted">Téléchargement en cours… ' + (u.percent || 0) + ' %</p><div class="progress"><i style="width:' + (u.percent || 0) + '%"></i></div>';
   if (u.notes) h += '<div class="muted small" style="margin-top:10px">Ce qui change :</div><div class="notes">' + esc(stripHtml(u.notes)) + '</div>';
   $('updModalBody').innerHTML = h;
-  $('btnUpdModalInstall').hidden = u.state !== 'ready' || !!S.flight;
-  $('btnUpdModalLater').textContent = S.flight ? 'Après mon vol' : 'Plus tard';
+  $('btnUpdModalInstall').hidden = u.state !== 'ready' || !!protectedReason;
+  $('btnUpdModalLater').textContent = protectedReason ? 'Après mon vol' : 'Plus tard';
 }
 $('btnUpdModalLater').addEventListener('click', () => { $('updModal').hidden = true; if (UPD && UPD.failed) afv.updateFailedSeen(); });
-$('btnUpdModalInstall').addEventListener('click', () => afv.installUpdate());
+$('btnUpdModalInstall').addEventListener('click', () => requestUpdateInstall());
 $('btnCheckUpd').addEventListener('click', async () => { UPD = await afv.checkUpdate(); renderUpdate(); });
-$('btnBannerInstall').addEventListener('click', () => {
-  if (S.flight && !confirmInstall()) return;
-  afv.installUpdate();
-});
-function confirmInstall() { return window.confirm('Un vol est en cours. Installer maintenant arrête le suivi. Continuer ?'); }
+$('btnBannerInstall').addEventListener('click', () => requestUpdateInstall());
 async function renderChangelog() {
   const cl = await afv.getChangelog();
   $('changelog').innerHTML = cl.map((v) => '<div class="chg"><h4>Version ' + esc(v.version) + ' <span class="muted small">· ' + esc(new Date(v.date).toLocaleDateString('fr-FR')) + '</span></h4>' + changeList(v) + '</div>').join('');
