@@ -1,0 +1,21 @@
+name: Capture réelle du planning Test.41
+on:
+  push:
+    branches: ['preview-tracker41-captures']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx --no-install electron test/service-rotation-capture41.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Test41-Planning-1278
+          path: ui-validation/service-rotation/*1278.png
+          if-no-files-found: error
