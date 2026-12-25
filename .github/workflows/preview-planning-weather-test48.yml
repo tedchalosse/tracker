@@ -1,0 +1,41 @@
+name: Private planning weather validation
+on:
+  push:
+    branches:
+      - preview-planning-weather-test48
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Verify exact candidate inputs
+        shell: pwsh
+        run: |
+          $expected = '679431bd6de2bcf7e64576e8381c551450ee7da6'
+          $actual = git rev-parse HEAD^
+          if ($actual -ne $expected) { throw "unexpected parent $actual" }
+          git diff --name-only HEAD^ HEAD
+          node --check renderer/app.js
+          node --check src/main.js
+          node --check src/preload.js
+          node test/planning-weather.js
+          node test/pilot-service-ui.js
+      - name: Locked install and regression tests
+        run: npm ci
+      - name: Full regression suite
+        run: npm test
+      - name: Real Electron weather and rotation consent tests (isolated fixtures)
+        run: npx electron test/service-rotation-electron.cjs
+      - name: Screenshot hashes only; no upload or release
+        shell: pwsh
+        run: |
+          Get-ChildItem ui-validation/service-rotation/*.png | Get-FileHash -Algorithm SHA256
