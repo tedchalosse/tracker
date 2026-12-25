@@ -28,7 +28,7 @@ try {
     flightPaused:false, taxiGuide:null, lastTelemetry:0, lastSent:0, PHASES:Array(9),
     live:{update:x=>liveUpdates.push(x)}, sim:{fenix:()=>null,gsx:()=>null}, taxiGuideTick(){},
     dispatchFor:()=>null, clearFlightState(){cleared++;}, clearInterval:i=>stoppedTimers.push(i),
-    send:(event, value)=>sent.push([event,value]), VERSION:'1.2.1', store:{settings:{pilot:'TEST'}},
+    send:(event, value)=>sent.push([event,value]), updSend(){}, VERSION:'1.2.1', store:{settings:{pilot:'TEST'}},
     gsxWatch:{stats:{},next(){}}, ponct:{check:()=>null}, companyProgram:[],
     reportsDir:()=>files, fs,path,recovery,rotation:require('../src/rotation'),debrief:require('../src/debrief'),saveStore(){},saveFlightState:()=>true,jlog:(k,v)=>{throw Error(v);},onRotationReport(){},onFlightDone(){queued++;}, achievements:{compute:()=>[]},personalAchievements:()=>[],pilotAccess:{state:{matricule:'LAT123'}},onAchievementChanged(){},
     allReports:()=>[], careerState:()=>({}), console

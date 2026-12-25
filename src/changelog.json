@@ -10,6 +10,7 @@
       "Assistance pilote volontaire et postes de stationnement réellement observés, selon activation du serveur."
     ],
     "fixed": [
+      "Moteur Electron maintenu et dépendance de mise à jour corrigée ; compatibilité Windows et modules natifs vérifiée avant diffusion.",
       "Reprise du vol et mises à jour : aucune installation automatique avec un suivi actif ou une sauvegarde de vol à reprendre ; les versions téléchargées attendent la fin du vol.",
       "Aucune affectation automatique implicite, modification ou suppression de l’avion, du programme, des réservations ou des rapports par une lecture de planning. Les modules serveur indisponibles restent signalés.",
       "Menu supérieur compact conservé dans le nouveau design ; données pilotes, journal et rapports locaux préservés."
