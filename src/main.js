@@ -1163,6 +1163,13 @@ app.whenReady().then(() => {
     if(!['portal','preview','replan-read','restore-quote'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;autoProgrammeEvidence=null;}
     return result;
   });
+  // Read only: weather forecast for the official proposal stage, airport / ETA only.
+  const planningWeather=new (require('./planning-weather').Provider)();
+  handlePilot('planning:arrival-weather',async (_e,rows,preset)=>{
+    const who=pilotAccess.state.matricule;
+    const result=await planningWeather.batch(rows,preset);
+    return opStill(who)?result:[];
+  });
   handlePilot('planning:get', (_e, refresh, openDirection) => companyDay(!!refresh,openDirection===true));
   handlePilot('home:assignment', () => homeAssignmentRead());
   handlePilot('planning:toggle', async (_e, key) => { myDay.toggle(String(key || ''), Date.now()); return companyDay(false); });

@@ -91,6 +91,7 @@ contextBridge.exposeInMainWorld('afv', {
   setActiveMission: (id) => ipcRenderer.invoke('career:active', id),
   getInfos: () => ipcRenderer.invoke('infos:get'),
   getMetar: (ids) => ipcRenderer.invoke('metar:get', ids),
+  planningArrivalWeather: (rows,preset) => ipcRenderer.invoke('planning:arrival-weather',rows,preset),
   compactOpen: () => ipcRenderer.invoke('compact:open'),
   compactClose: () => ipcRenderer.invoke('compact:close'),
   compactPin: (on) => ipcRenderer.invoke('compact:pin', !!on),

@@ -2426,7 +2426,7 @@ S.gen = { cat: null, from: null, seed: 0, res: null, flight: null, msg: '', busy
 const GEN_CAT = { court: ['Court-courrier', 'moins de 1 500 km'], moyen: ['Moyen-courrier', '1 500 à 4 000 km'], long: ['Long-courrier', 'plus de 4 000 km'] };
 const GEN_CATS = { A319: ['court', 'moyen'], A320: ['court', 'moyen'], A321: ['court', 'moyen'], B738: ['court', 'moyen'], B38M: ['court', 'moyen'], B77W: ['moyen', 'long'], A359: ['long', 'moyen'] };
 async function loadPlanning(refresh,openDirection=false) {
-  closeServicePreview();clearSupportDirection();S.supportIssue=null;S.supportUi=null;S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;S.rotationToday=null;S.flexStatus=null;renderPilotService();
+  closeServicePreview();clearSupportDirection();S.supportIssue=null;S.supportUi=null;S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;S.rotationToday=null;S.rotationWeather=null;S.rotationReconsider=null;S.manualWeather=null;S.flexStatus=null;renderPilotService();
   try { S.serviceAccess=await afv.pilotAccess(); } catch (_) { /* accès non confirmé */ }
   const serviceWho=S.serviceAccess?.status==='active'?S.serviceAccess.matricule:null;
   try { const g=await afv.genGet(); S.gen.flight=g.flight;S.gen.day=g.day;S.gen.sheetOwn=g.ownConfirmed===true;S.gen.known=true;S.gen.airports=g.airports;S.gen.hub=g.hub;S.gen.hubName=g.hubName; } catch (_) { S.gen.sheetOwn=false; }
@@ -2435,6 +2435,7 @@ async function loadPlanning(refresh,openDirection=false) {
   if (!S.hg.fleet || !S.hg.fleet.length || Date.now()-(S.hg.homeReadAt||0)>120000 || S.hg.error) await loadHangar(true);
   await loadBookings(!!refresh);
   try {const access=await afv.pilotAccess();if(!serviceWho||access?.status!=='active'||access.matricule!==serviceWho){S.serviceAccess=null;S.gen.sheetOwn=false;S.plan2.data=null;}else S.serviceAccess=access;}catch(_){S.serviceAccess=null;S.gen.sheetOwn=false;S.plan2.data=null;}
+  if(window.PilotService?.manualMode(serviceModel()?.mode))await refreshManualWeather(serviceModel());
   renderPlanning();
   const direction=$('serviceDirection'),admin=S.serviceAccess?.status==='active'&&S.serviceAccess.admin===true&&S.plan2.data?.admin===true;setSupportDirection(admin);window.AssignmentsUI?.setDirectionAccess(admin);window.AutoProgrammeUI?.setDirectionAccess(admin);window.CrewRosterUI?.setAccess(S.serviceAccess?.status==='active'&&S.plan2.data?.service?.source?.autoEnabled===true,admin,S.serviceAccess?.matricule);if(direction){direction.hidden=!admin;if(!direction.hidden&&direction.open)renderFlightAdmin();}
   if($('serviceLegacy')?.open){if(refresh)S.gen.seed++;if(!S.gen.res&&!S.gen.dayRes||refresh)await genLoad();}
@@ -2498,10 +2499,68 @@ function restMessage(r){
  if(r?.status==='ready'||r?.status==='existing')return 'Disponible 24 h · planning prévisionnel calculé.';
  return 'Disponible 24 h · service en cours de vérification.';
 }
+// Read-only weather assessment before the forecast rotation becomes a proposal.
+// The program, pilot qualification, position and booking remain server-authoritative.
+// A poor/unknown TAF does not cancel or alter any confirmed assignment.
+function serviceWeatherPreset(who=S.serviceAccess?.matricule){
+ try{const p=who&&localStorage.getItem('lat.weatherComfort.'+who);if(Object.hasOwn(window.ServiceWeather.presets,p))return p;}catch(_){}return 'standard';
+}
+async function assessServiceWeather(flights,preset){
+ const req=window.ServiceWeather.requests(flights);
+ let data=[];try{if(req.length)data=await afv.planningArrivalWeather(req,preset);}catch(_){}
+ return window.ServiceWeather.index(data,req,preset,Date.now());
+}
+function weatherFit(f,state,now=Date.now()){
+ return window.ServiceWeather.fit(f,state?.results,now,serviceWeatherPreset());
+}
+function weatherLabel(w){
+ return w.status==='good'?'Favorable (prévision)':w.status==='difficult'?'Conditions difficiles':'Météo non vérifiée';
+}
+function weatherReason(w){
+ const reasons=(Array.isArray(w?.reasons)?w.reasons:[]).filter(x=>typeof x==='string').slice(0,6);
+ return reasons.join(' · ')||'Vérification indisponible.';
+}
+function serviceWeatherInfo(f,state){
+ const w=weatherFit(f,state),label=weatherLabel(w);
+ const obs=w.observed?.status==='difficult'?' · METAR actuel difficile (distinct de la prévision d’arrivée)': '';
+ const figures=w.status==='good'&&Number.isFinite(w.visibilityM)&&Number.isFinite(w.ceilingFt)?' · visibilité '+(w.visibilityM>=10000?'≥ 10 km':(w.visibilityM/1000).toFixed(1)+' km')+' · '+(w.ceilingFt>=100000?'pas de plafond bas prévu':'plafond '+w.ceilingFt+' ft'):'';
+ return label+(w.status==='good'?figures+obs:' · '+weatherReason(w))+ ' · arrivée '+serviceTime(f.arrEst);
+}
+function serviceWeatherControls(m){
+ if(!m.authorized||m.current&&m.current.kind==='manual'||!window.ServiceWeather)return '';
+ const val=serviceWeatherPreset(m.matricule);
+ return '<div class="row wrap service-weather-control"><label class="field">Météo de confort simulée à l’arrivée<select id="serviceWeatherPreset" aria-label="Seuil de confort simulé"'+(S.rotationBusy||S.serviceBusy?' disabled':'')+'>'+Object.entries(window.ServiceWeather.presets).map(([v,label])=>'<option value="'+esc(v)+'"'+(v===val?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label><small class="muted">NOAA AWC · TAF à l’heure estimée d’arrivée ±30 min et METAR récent. Prévision indicative, pas une garantie d’atterrissage ni des minima IFR. À recontrôler au départ. Les vols confirmés ne sont jamais annulés par la météo.</small></div>';
+}
+async function refreshManualWeather(m){
+ if(!m?.authorized||!window.PilotService?.manualMode(m.mode)||!m.selected)return;
+ const who=m.matricule,preset=serviceWeatherPreset(who),reg=m.selected.reg;
+ const scope=JSON.stringify([who,reg,preset,m.available.map(window.ServiceWeather.id)]);
+ if(S.manualWeather?.scope===scope&&Date.now()-S.manualWeather.checkedAt<60000)return;
+ const flights=m.available.slice(0,20);
+ S.manualWeather={scope,pending:true,who,reg,preset,checkedAt:Date.now(),results:{}};
+ const results=await assessServiceWeather(flights,preset);
+ const current=serviceModel();
+ if(S.manualWeather?.scope===scope&&current?.matricule===who&&current?.selected?.reg===reg&&serviceWeatherPreset(who)===preset)
+   S.manualWeather={scope,who,reg,preset,checkedAt:Date.now(),results};
+}
+async function requireCurrentWeather(f,who,preset){
+ if(!f||serviceWeatherPreset(who)!==preset)return false;
+ const results=await assessServiceWeather([f],preset);
+ const w=window.ServiceWeather.fit(f,results,Date.now(),preset);
+ if(S.serviceAccess?.matricule!==who||serviceWeatherPreset(who)!==preset||S.flight||S.freeFlight)return false;
+ if(w.status==='good')return true;
+ const k=window.ServiceWeather.key(f);
+ if(S.rotationWeather?.who===who){S.rotationWeather.results={...S.rotationWeather.results,[k]:w};S.rotationWeather.excluded=[{f,w}];}
+ if(S.rotationToday?.who===who&&window.ServiceWeather.id(S.rotationToday.rows?.[0])===window.ServiceWeather.id(f))S.rotationToday={...S.rotationToday,status:'weather_blocked',rows:[],candidate:null};
+ if(S.rotationReconsider?.who===who&&window.ServiceWeather.id(S.rotationReconsider)===window.ServiceWeather.id(f))S.rotationReconsider=null;
+ if(S.manualWeather?.who===who)S.manualWeather.results={...S.manualWeather.results,[k]:w};
+ S.serviceMessage='Météo à l’arrivée recontrôlée : '+weatherLabel(w)+' · '+weatherReason(w)+'. Aucun nouveau vol confirmé.';
+ return false;
+}
 async function refreshServiceRotation(){
  const who=S.serviceAccess?.matricule,m=serviceModel();
  if(!who||!m?.authorized||m.mode!=='auto_official'||S.rotationBusy||S.flight||S.serviceBusy||S.freeFlight||S.freeBusy)return;
- S.rotationBusy=true;let result=null;S.rotationReconsider=null;S.rotationOptions=null;
+ S.rotationBusy=true;let result=null;S.rotationReconsider=null;S.rotationOptions=null;S.rotationWeather=null;S.rotationToday=null;renderPilotService();
  try{
   const a=await afv.pilotAccess();if(a?.status!=='active'||a.matricule!==who)return;
   const flexRead=await afv.assignmentRequest('flex-read',{}),f=flexRead?.ok?flexToday(flexRead.data):null;
@@ -2517,12 +2576,37 @@ async function refreshServiceRotation(){
   const r=await afv.assignmentRequest('rotation-today',{}),b=await afv.pilotAccess();
   if(b?.status!=='active'||b.matricule!==who||S.serviceAccess?.matricule!==who||S.freeFlight||S.flight)return;
   result=r?.ok?window.ServiceRotation.parse(r.data,Date.now()):null;
+  const preset=serviceWeatherPreset(who);
+  if(result?.status==='ready'&&result.candidate&&!m.assignments?.some(f=>!f.reportAt&&f.arrEst>Date.now())&&!(S.gen.flight&&!S.gen.flight.doneAt)){
+   // Read only the existing compatible official option RPC. Never synthesize a replacement.
+   let optionsRead=null;try{optionsRead=await afv.assignmentRequest('rotation-options',{});}catch(_){}const accessAgain=await afv.pilotAccess();
+   if(accessAgain?.status!=='active'||accessAgain.matricule!==who||S.serviceAccess?.matricule!==who||S.flight||S.freeFlight||serviceWeatherPreset(who)!==preset)return;
+   const alternatives=optionsRead?.ok?window.ServiceRotation.parseOptions(optionsRead.data,Date.now()):[];
+   const candidates=window.ServiceWeather.options(result,alternatives);
+   const results=await assessServiceWeather(candidates.flatMap(c=>c.rows),preset);
+   const accessFinal=await afv.pilotAccess();
+   if(accessFinal?.status!=='active'||accessFinal.matricule!==who||S.serviceAccess?.matricule!==who||S.flight||S.freeFlight||serviceWeatherPreset(who)!==preset)return;
+   // The highest-ranked eligible favourable departure wins; later sectors remain forecasts.
+   const selected=window.ServiceWeather.choose(candidates,results,Date.now(),preset);
+   S.rotationWeather={who,preset,results,excluded:selected.excluded,optionUnavailable:!optionsRead?.ok,checkedAt:Date.now()};
+   result=selected.chosen||{...result,status:'weather_blocked',rows:[],candidate:null};
+  }else if(result?.rows?.length){
+   // Already-confirmed assignments are displayed unchanged; future rows are indicative only.
+   const results=await assessServiceWeather(result.rows,preset);
+   if(S.serviceAccess?.matricule!==who||S.flight||S.freeFlight||serviceWeatherPreset(who)!==preset)return;
+   S.rotationWeather={who,preset,results,excluded:[],checkedAt:Date.now()};
+  }
   S.rotationToday=result?{...result,who}:null;
   if(result?.status==='empty'&&!m.assignments?.length){
    const review=await afv.assignmentRequest('rotation-reconsider-preview',{}),accessAgain=await afv.pilotAccess();
    if(accessAgain?.status!=='active'||accessAgain.matricule!==who||S.serviceAccess?.matricule!==who||S.flight||S.freeFlight)return;
    const offer=review?.ok?window.ServiceRotation.parseReconsider(review.data,Date.now()):null;
-   S.rotationReconsider=offer?{...offer,who}:null;
+   if(offer){const results=await assessServiceWeather([offer],preset);
+     if(S.serviceAccess?.matricule!==who||S.flight||S.freeFlight||serviceWeatherPreset(who)!==preset)return;
+     S.rotationWeather={who,preset,results,excluded:[],checkedAt:Date.now()};
+     if(weatherFit(offer,S.rotationWeather).status==='good')S.rotationReconsider={...offer,who};
+     else {S.rotationWeather.excluded=[{f:offer,w:weatherFit(offer,S.rotationWeather)}];S.rotationToday={...result,who,status:'weather_blocked',rows:[],candidate:null};}
+   }
   }
   // No claim, booking or selection occurs when planning is refreshed.
 
@@ -2532,21 +2616,24 @@ async function refreshServiceRotation(){
 function rotationPanel(m){
  if(m.mode!=='auto_official'||!window.ServiceRotation)return '';
  const r=S.rotationToday?.who===m.matricule?S.rotationToday:null;
- const all=window.ServiceRotation.combine(m,r,Date.now()),e=esc;
+ const all=window.ServiceRotation.combine(m,r,Date.now()),e=esc,weather=S.rotationWeather?.who===m.matricule?S.rotationWeather:null;
  const count=all.length,block=all.reduce((a,f)=>a+(Number(f.blockMin)||0),0);
  let html='<section class="service-rotation"><div class="row between wrap"><div><h3>Ma rotation complète</h3><span class="muted small">'+(count?count+' secteur(s) · bloc prévu '+e(serviceMins(block)):'Aucun secteur compatible confirmé')+'</span></div>';
  html+='<div class="row wrap">'+(count?'<button type="button" class="btn ghost small" data-service-duty'+(S.serviceBusy?' disabled':'')+'>Feuille de service PDF</button>':'')+'<button type="button" class="btn ghost small" data-service-rotation-refresh'+(S.rotationBusy||S.serviceBusy||S.flight||S.freeFlight?' disabled':'')+' >Recalculer mon planning</button></div></div>';
  const flex=S.flexStatus?.who===m.matricule?S.flexStatus:null;
  if(flex)html+='<p class="crew-calendar-status"><b>'+e(restMessage(flex))+'</b> · disponibilité 24 h ≠ service continu.</p>';
  if(r?.slotEnd)html+='<p class="muted small">Fin du créneau : '+e(serviceTime(r.slotEnd))+'</p>';
- if(all.length){html+='<div class="service-rotation-rows">'+all.map((f,i)=>'<div class="service-rotation-row"><b>'+String(i+1).padStart(2,'0')+'</b><div><strong>'+e(f.number+' · '+f.from+' → '+f.to)+'</strong><small>'+e(f.reg+' · '+f.type+(f.supplementary?' · supplément possible':''))+'</small></div><div><strong>'+e(serviceTime(f.depEst)+' – '+serviceTime(f.arrEst))+'</strong><small>'+e(serviceMins(f.blockMin))+'</small></div><span class="service-rotation-status '+e(f.status)+'">'+(f.status==='completed'?'Effectué':f.status==='assigned'?'Affecté':'Prévisionnel')+'</span></div>').join('')+'</div>';}
+ if(S.rotationBusy)html+='<p class="muted small" role="status">Calcul du service et contrôle météo d’arrivée avant proposition…</p>';
+ else if(r?.status==='weather_blocked')html+='<p class="crew-calendar-status"><b>Aucun départ compatible avec météo d’arrivée favorable vérifiée.</b> Recalcule plus tard ; aucune destination inventée ni aucune réservation.</p>';
+ if(weather?.excluded?.length)html+='<div class="service-empty"><h4>Départs écartés par la météo</h4>'+weather.excluded.map(({f,w})=>'<div class="crew-leg"><strong>'+e(f.number+' · '+f.from+' → '+f.to)+'</strong><span>'+e(weatherLabel(w)+' · '+weatherReason(w))+'</span><small>'+e('Arrivée prévue '+serviceTime(f.arrEst))+'</small></div>').join('')+(weather.optionUnavailable?'<p class="muted small">Le serveur ne fournit pas d’autre option compatible vérifiée.</p>':'')+'</div>';
+ if(all.length){html+='<div class="service-rotation-rows">'+all.map((f,i)=>'<div class="service-rotation-row"><b>'+String(i+1).padStart(2,'0')+'</b><div><strong>'+e(f.number+' · '+f.from+' → '+f.to)+'</strong><small>'+e(f.reg+' · '+f.type+(f.supplementary?' · supplément possible':''))+'</small></div><div><strong>'+e(serviceTime(f.depEst)+' – '+serviceTime(f.arrEst))+'</strong><small>'+e(serviceMins(f.blockMin))+(f.status==='forecast'?' · '+e(serviceWeatherInfo(f,weather)):'')+'</small></div><span class="service-rotation-status '+e(f.status)+'">'+(f.status==='completed'?'Effectué':f.status==='assigned'?'Affecté':'Prévisionnel')+'</span></div>').join('')+'</div>';}
  if(!r&&!flex)html+='<p class="muted small">Projection complète indisponible : actualise ou installe le module serveur. Les affectations existantes restent visibles.</p>';
  else if(r?.status==='review')html+='<p class="muted small">Position, arrivée ou conditions à vérifier avant de poursuivre.</p>';
  else if(!all.length&&!flex)html+='<p class="muted small">Aucun vol supplémentaire compatible avec ton créneau et la flotte.</p>';
  const reconsider=S.rotationReconsider?.who===m.matricule&&r?.status==='empty'&&S.rotationReconsider.expected?.date===new Date().toISOString().slice(0,10)?S.rotationReconsider:null;
  if(!all.length&&reconsider)html+='<div class="crew-leg"><strong>Vol précédemment refusé · '+e(reconsider.number+' · '+reconsider.from+' → '+reconsider.to)+'</strong><span>'+e(reconsider.reg+' · '+reconsider.type+' · '+serviceTime(reconsider.depEst))+'</span><small>Ce départ peut être reproposé. Ton refus précédent reste dans l’historique ; aucun avion ne sera réservé.</small><button type="button" class="btn red small" data-service-reconsider'+(S.rotationBusy||S.serviceBusy||S.flight||S.freeFlight?' disabled':'')+'>Reproposer ce vol</button></div>';
- if(window.ServiceRotation.mayConfirm({explicit:true,rotation:r,flight:S.flight,localPending:S.gen.flight&&!S.gen.flight.doneAt,model:m,now:Date.now()}))html+='<div class="row wrap"><button type="button" class="btn red" data-service-rotation-select'+(S.rotationBusy||S.serviceBusy||S.freeFlight?' disabled':'')+'>Préparer mon prochain vol · '+e(r.rows[0].number)+'</button><small class="muted">Le Tracker a retenu ce vol. Préparation et réservation après confirmation seulement.</small></div>';
- html+='<p class="muted small">La compagnie calcule toute ta rotation. Aucun secteur n’est affecté ni réservé tant que tu ne prépares pas ton prochain vol. Les suivants sont recalculés après chaque arrivée réelle. Vol libre toujours possible.</p></section>';
+ if(window.ServiceRotation.mayConfirm({explicit:true,rotation:r,flight:S.flight,localPending:S.gen.flight&&!S.gen.flight.doneAt,model:m,now:Date.now()})&&weatherFit(r.rows[0],weather).status==='good')html+='<div class="row wrap"><button type="button" class="btn red" data-service-rotation-select'+(S.rotationBusy||S.serviceBusy||S.freeFlight?' disabled':'')+'>Préparer mon prochain vol · '+e(r.rows[0].number)+'</button><small class="muted">Le Tracker a retenu ce vol après contrôle météo d’arrivée favorable. Préparation et réservation après confirmation seulement.</small></div>';
+ html+='<p class="muted small">La compagnie calcule toute ta rotation. Aucun secteur n’est affecté ni réservé tant que tu ne prépares pas ton prochain vol. La météo des suivants est indicative ; ils sont recalculés et recontrôlés après chaque arrivée réelle. Vol libre toujours possible.</p></section>';
  return html;
 }
 if(typeof afv.on==='function'){
@@ -2666,7 +2753,8 @@ function renderPilotService(){
   let html='<div class="service-head"><div><div class="service-kicker">LES AILES TRICOLORES · FEUILLE DE SERVICE</div><h2 id="pilotServiceTitle">Ma journée</h2><div class="muted small">'+e(new Date().toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}))+(m.pilot?' · '+e(m.pilot):'')+(m.matricule?' · '+e(m.matricule):'')+'</div></div><span class="service-tag">'+(m.authorized?'Simulation':'Accès à vérifier')+'</span></div>';
   if(!m.authorized){box.innerHTML=html+'<p class="muted">Identité pilote en cours de vérification. La feuille ne montre pas de données personnelles non confirmées.</p><button type="button" class="btn ghost small" data-service-refresh>Actualiser</button>';return;}
   const status=m.mode==='auto_official'?(m.assignmentKnown?'Programme officiel du jour · affectations personnelles vérifiées':'Programme officiel · affectations à vérifier'):m.mode==='auto_not_generated'?'Programme automatique du jour non généré':m.mode==='inconnu'?'État du programme automatique indisponible · aucune suggestion':m.mode==='non_installé'?'Mode manuel · module automatique non installé':'Mode manuel · programme serveur si confirmé';
-  html+='<div class="row service-refresh between wrap"><button type="button" class="btn ghost small" data-service-refresh'+(S.serviceBusy?' disabled':'')+'>Actualiser ma journée</button><span class="muted small">'+e(status)+'</span></div>';
+  html+=serviceWeatherControls(m);
+   html+='<div class="row service-refresh between wrap"><button type="button" class="btn ghost small" data-service-refresh'+(S.serviceBusy?' disabled':'')+'>Actualiser ma journée</button><span class="muted small">'+e(status)+'</span></div>';
   if(m.current){
     const c=m.current,assigned=c.kind==='assignment',local=c.kind==='selection'||assigned&&c.localPrepared,planOk=local&&S.plan&&!S.plan.demo&&samePlan(S.plan,S.gen.flight);
     html+='<div class="service-route"><div><span class="service-kicker">'+e(c.source)+'</span><h3>'+e(c.number?((c.official?'Vol ':c.kind==='manual'?'Dossier ':'Référence locale ')+c.number):'Vol sans numéro renseigné')+'</h3><div class="service-airports"><span><b>'+e(c.from)+'</b><small>'+e(c.fromName)+'</small></span><i aria-hidden="true">→</i><span><b>'+e(c.to)+'</b><small>'+e(c.toName)+'</small></span></div></div><div class="service-plane"><b>'+e(c.type||'Avion non renseigné')+'</b><span>'+e(c.reg||'Immatriculation non renseignée')+'</span><small>'+e(c.booking==='confirmed'?'Réservation avion confirmée':assigned?'Affectation planifiée · réservation non confirmée':local?'Réservation à vérifier':'Aucune réservation déclarée')+'</small></div></div>';
@@ -2685,7 +2773,7 @@ function renderPilotService(){
   }else if(m.localUnavailable){
     html+='<div class="service-empty"><h3>Sélection locale à vérifier</h3><p class="muted small">Aucun vol personnel confirmé. La feuille ne reprend pas une sélection d’un autre compte.</p><button class="btn ghost" data-service-import>Consulter mon dossier SimBrief</button></div>';
   }else{
-    html+='<div class="service-empty"><h3>'+e(manual?'Aucun vol sélectionné':'Aucun vol affecté confirmé')+'</h3><p class="muted small">'+e(manual?'Choisis un vol du programme de la compagnie ou importe ton dossier SimBrief. Rien n’est réservé automatiquement.':'Le Tracker calcule automatiquement ta rotation ci-dessous. Tu n’as pas de vol à choisir. Prépare le prochain départ quand tu es prêt à voler.')+'</p><button class="btn ghost" data-service-import>Importer mon dossier SimBrief</button></div>';
+    html+='<div class="service-empty"><h3>'+e(manual?'Aucun vol sélectionné':'Aucun vol affecté confirmé')+'</h3><p class="muted small">'+e(manual?'Choisis un vol du programme de la compagnie ou importe ton dossier SimBrief. Rien n’est réservé automatiquement.':'Le Tracker calcule automatiquement ta rotation et vérifie la météo à l’heure d’arrivée avant de te proposer un départ.')+'</p><button class="btn ghost" data-service-import>Importer mon dossier SimBrief</button></div>';
   }
   if(m.reviewedAssignments?.length){
     html+='<div class="service-empty"><h3>Affectations à revoir</h3><p class="muted small">Ces affectations sont encore enregistrées, mais ne permettent pas de préparer un vol. Elles peuvent bloquer le calcul d’un autre service. Retire seulement celle que tu ne souhaites plus effectuer.</p>'+m.reviewedAssignments.map((f,i)=>'<div class="service-offer"><div><b>'+e(f.number+' · '+f.from+' → '+f.to)+'</b><small>'+e(f.reg+' · '+f.type+' · '+serviceTime(f.depEst)+' – '+serviceTime(f.arrEst))+' · À revoir</small></div><button type="button" class="btn ghost small" data-service-review-cancel="'+i+'"'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Annuler ce vol</button></div>').join('')+'</div>';
@@ -2697,10 +2785,16 @@ function renderPilotService(){
     else if(!m.programKnown)html+='<p class="muted small">Programme de la compagnie non actualisé ou indisponible. Aucune destination n’est inventée.</p>';
     else if(!m.available.length)html+='<p class="muted small">Aucun départ compatible confirmé pour '+e(selected.type)+' à '+e(selected.location)+'. Tu peux consulter un dossier SimBrief manuel.</p>';
     else {
-      const row=f=>'<div class="service-offer"><div><b>'+e(f.number+' · '+f.from+' → '+f.to)+'</b><small>'+e(serviceTime(f.depEst)+' – '+serviceTime(f.arrEst))+' · '+e(serviceMins(f.blockMin))+'</small></div><button type="button" class="btn red small" data-service-reserve="'+e(f.key)+'" data-reg="'+e(selected.reg)+'"'+(S.serviceBusy?' disabled':'')+'>Réserver et préparer</button></div>';
-      html+=m.available.slice(0,3).map(row).join('');
-      if(m.available.length>3)html+='<details id="serviceAll"'+(wasOpen?' open':'')+'><summary>Voir tous les vols compatibles ('+m.available.length+')</summary>'+m.available.slice(3).map(row).join('')+'</details>';
-      html+='<p class="muted small">Programme serveur · aucune réservation avant ton clic.</p>';
+      const w=S.manualWeather?.who===m.matricule&&S.manualWeather?.reg===selected.reg?S.manualWeather:null;
+       const good=m.available.filter(f=>weatherFit(f,w).status==='good');
+       const other=m.available.filter(f=>weatherFit(f,w).status!=='good');
+       const row=f=>'<div class="service-offer"><div><b>'+e(f.number+' · '+f.from+' → '+f.to)+'</b><small>'+e(serviceTime(f.depEst)+' – '+serviceTime(f.arrEst))+' · '+e(serviceMins(f.blockMin))+' · '+e(serviceWeatherInfo(f,w))+'</small></div><button type="button" class="btn red small" data-service-reserve="'+e(f.key)+'" data-reg="'+e(selected.reg)+'"'+(S.serviceBusy?' disabled':'')+'>Réserver et préparer</button></div>';
+       if(w?.pending)html+='<p class="muted small">Vérification des prévisions d’arrivée…</p>';
+       else if(!good.length)html+='<p class="muted small">Aucun vol compatible avec météo favorable vérifiée.</p>';
+       html+=good.slice(0,3).map(row).join('');
+       if(good.length>3)html+='<details id="serviceAll"'+(wasOpen?' open':'')+'><summary>Voir tous les vols compatibles météo ('+good.length+')</summary>'+good.slice(3).map(row).join('')+'</details>';
+       if(other.length&&!w?.pending)html+='<details><summary>Vols écartés ou non vérifiés ('+other.length+')</summary>'+other.map(f=>'<div class="crew-leg"><strong>'+e(f.number+' · '+f.from+' → '+f.to)+'</strong><small>'+e(serviceWeatherInfo(f,w))+'</small></div>').join('')+'</details>';
+       html+='<p class="muted small">Programme serveur · aucune réservation avant ton clic.</p>';
     }
     html+='</div>';
   }
@@ -2838,7 +2932,16 @@ $('serviceLegacy')?.addEventListener('toggle',()=>{if($('serviceLegacy').open&&!
 $('serviceDirection')?.addEventListener('toggle',()=>{if($('serviceDirection').open&&!$('serviceDirection').hidden)void renderFlightAdmin();});
 $('pilotService')?.addEventListener('change',ev=>{
   if(ev.target.id==='supportCode'&&ev.isTrusted===true){const s=supportContext();if(s&&s.codes.includes(ev.target.value)){S.supportUi={...S.supportUi,key:s.scope.key,selected:ev.target.value};renderPilotService();}return;}
-  if(ev.target.id==='serviceAircraft'){S.serviceReg=ev.target.value;renderPilotService();}
+  if(ev.target.id==='serviceWeatherPreset'){
+    const who=S.serviceAccess?.matricule,val=ev.target.value;
+    if(!who||!Object.hasOwn(window.ServiceWeather.presets,val)||S.rotationBusy||S.serviceBusy)return;
+    try{localStorage.setItem('lat.weatherComfort.'+who,val);}catch(_){}
+    S.rotationWeather=null;S.rotationToday=null;S.manualWeather=null;S.rotationReconsider=null;renderPilotService();
+    if(window.PilotService.manualMode(serviceModel()?.mode))void refreshManualWeather(serviceModel()).then(renderPilotService);
+    else void refreshServiceRotation();
+    return;
+  }
+  if(ev.target.id==='serviceAircraft'){S.serviceReg=ev.target.value;S.manualWeather=null;renderPilotService();void refreshManualWeather(serviceModel()).then(renderPilotService);}
   if(ev.target.id==='servicePresentation'){S.servicePresentation=Number(ev.target.value);renderPilotService();}
 });
 async function openLatDispatch(){
@@ -2941,8 +3044,9 @@ $('pilotService')?.addEventListener('click',async ev=>{
    const m=serviceModel(),offer=S.rotationReconsider,who=m?.matricule;
    if(!m?.authorized||m.mode!=='auto_official'||offer?.who!==who||S.rotationToday?.status!=='empty'||S.rotationBusy||S.serviceBusy||S.flight||S.freeFlight||!window.ServiceRotation.parseReconsider(offer.expected,Date.now()))return;
    if(!window.confirm('Reproposer '+offer.number+' · '+offer.from+' → '+offer.to+' ? Ton refus précédent sera conservé dans l’historique. Aucun avion réservé.'))return;
-   S.rotationBusy=true;renderPilotService();let success=false;
-   try{const a=await afv.pilotAccess();if(a?.status!=='active'||a.matricule!==who||S.serviceAccess?.matricule!==who||S.flight||S.freeFlight)return;
+   if(weatherFit(offer,S.rotationWeather).status!=='good')return;
+   const preset=serviceWeatherPreset(who);S.rotationBusy=true;renderPilotService();let success=false;
+   try{if(!await requireCurrentWeather(offer,who,preset))return;const a=await afv.pilotAccess();if(a?.status!=='active'||a.matricule!==who||S.serviceAccess?.matricule!==who||S.flight||S.freeFlight)return;
     const r=await afv.assignmentRequest('rotation-reconsider',{expected:offer.expected});
     if(S.serviceAccess?.matricule!==who)return;
     success=!!(r?.ok&&r.data?.status==='reconsidered'&&r.data?.flight===offer.number&&r.data?.reg===offer.reg);
@@ -2956,11 +3060,11 @@ $('pilotService')?.addEventListener('click',async ev=>{
   if(ev.target.closest('[data-service-rotation-refresh]')){await refreshServiceRotation();return;}
   if(ev.target.closest('[data-service-rotation-select]')){
    const m=serviceModel(),who=m?.matricule,r=S.rotationToday,c=r?.candidate;
-   if(r?.who!==who||S.rotationBusy||S.serviceBusy||S.freeFlight||!window.ServiceRotation.mayConfirm({explicit:true,rotation:r,flight:S.flight,localPending:S.gen.flight&&!S.gen.flight.doneAt,model:m,now:Date.now()}))return;
+   if(r?.who!==who||S.rotationBusy||S.serviceBusy||S.freeFlight||!window.ServiceRotation.mayConfirm({explicit:true,rotation:r,flight:S.flight,localPending:S.gen.flight&&!S.gen.flight.doneAt,model:m,now:Date.now()})||weatherFit(r?.rows?.[0],S.rotationWeather).status!=='good')return;
    if(!window.confirm('Préparer le prochain vol prévu par la compagnie : '+r.rows[0].number+' '+r.rows[0].from+' → '+r.rows[0].to+' avec '+r.rows[0].reg+' ? Cette confirmation autorise l’affectation de ce secteur et la réservation de cet avion, si toujours disponible. Les autres vols restent prévisionnels.'))return;
-   S.rotationBusy=true;renderPilotService();let expected=null;
-   try{const before=await afv.pilotAccess();if(before?.status!=='active'||before.matricule!==who||S.serviceAccess?.matricule!==who||S.flight||S.freeFlight||S.freeBusy)return;
-    const accepted=await afv.assignmentRequest(c.operation==='claim'?'rotation-claim':'late-confirm',c.operation==='claim'?{expected:c.expected}:c);
+   const preset=serviceWeatherPreset(who);S.rotationBusy=true;renderPilotService();let expected=null;
+   try{if(!await requireCurrentWeather(r.rows[0],who,preset))return;const before=await afv.pilotAccess();if(before?.status!=='active'||before.matricule!==who||S.serviceAccess?.matricule!==who||S.flight||S.freeFlight||S.freeBusy)return;
+    const accepted=await afv.assignmentRequest(c.operation==='option'?'rotation-claim-option':c.operation==='claim'?'rotation-claim':'late-confirm',c.operation==='claim'||c.operation==='option'?{expected:c.expected}:c);
     if(S.serviceAccess?.matricule!==who)return;
     if(accepted?.ok&&accepted.data?.status==='official'&&accepted.data.flight===c.expected.flight&&accepted.data.reg===c.expected.reg){await loadPlanning(true,false);const f=serviceModel()?.current,x=r.rows[0];if(S.serviceAccess?.matricule===who&&f?.kind==='assignment'&&sameServiceExpected(f,x)){expected={...serviceExpected(f),matricule:who};S.serviceMessage='Prochain vol confirmé · préparation en cours.';}else S.serviceMessage='Affectation confirmée ; vérifie Ma journée avant de réserver.';}
     else S.serviceMessage=accepted?.error||'Disponibilité modifiée. Recalcule ton planning.';
@@ -2984,12 +3088,13 @@ $('pilotService')?.addEventListener('click',async ev=>{
   }
   const b=ev.target.closest('[data-service-reserve]');if(!b||S.serviceBusy||S.gen.busy)return;
   const key=b.dataset.serviceReserve,reg=b.dataset.reg,prior=serviceModel(),displayed=prior?.selected?.reg===reg&&prior.available.find(x=>x.key===key);
-  if(!displayed)return;
+  if(!displayed||weatherFit(displayed,S.manualWeather).status!=='good')return;
   let attempted=false;
   // Explicit click only: re-read exact server programme and booking/hangar state before using existing reservation.
   S.serviceBusy=true;S.serviceMessage='Vérification du vol et de l’avion…';renderPilotService();
   try{
     const before=await afv.pilotAccess();if(before?.status!=='active')throw Error('Accès non confirmé');
+    if(!await requireCurrentWeather(displayed,before.matricule,serviceWeatherPreset(before.matricule)))return;
     S.plan2.data=await afv.getPlanning(true);await loadHangar(true);await loadBookings(true);
     const g=await afv.genGet();S.gen.flight=g.flight;S.gen.day=g.day;S.gen.sheetOwn=g.ownConfirmed===true;
     const after=await afv.pilotAccess();if(after?.status!=='active'||after.matricule!==before.matricule)throw Error('Compte modifié');S.serviceAccess=after;
