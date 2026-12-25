@@ -1,0 +1,91 @@
+name: Vérifier mise à niveau privée Tracker Test48 vers Test49 combiné
+on:
+  push:
+    branches: ['preview-tracker-test49-combined-final-upgrade']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  upgrade:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-tracker-test49-combined-final-upgrade'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Vérifier source exacte et télécharger installateur Test49 déjà testé
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "02054c449c8377f4dfe94063c1a9ad6842ee5f1e"
+          test "$(git rev-parse HEAD^1^{tree})" = "e2fb620f93d70e2ba5011329707c9e4e6e88f786"
+      - uses: actions/download-artifact@v4
+        with:
+          name: Tracker-final-combine-1.2.2-test.49
+          path: combined-test49
+          github-token: ${{ github.token }}
+          repository: tedchalosse/tracker
+          run-id: 51819588274
+      - name: Vérifier SHA256 de Test49 et SHA256/SHA512/tailles du Test48 publié
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $new = @(Get-ChildItem combined-test49 -Recurse -Filter 'LesAilesTricolores-Tracker-Setup-1.2.2-test.49.exe')
+          if ($new.Count -ne 1 -or $new[0].Length -ne 107803458 -or (Get-FileHash $new[0].FullName).Hash.ToLowerInvariant() -ne '282621702b7ae6c321a7bd5ab6c1b909ed837bbbab43bd4902539b7c27cd68fc') { throw 'Test49 incorrect' }
+          $release = Invoke-RestMethod 'https://api.github.com/repos/tedchalosse/tracker-test/releases/tags/v1.2.2-test.48' -Headers @{'User-Agent'='LAT-Tracker-Upgrade-Validation';'Accept'='application/vnd.github+json'}
+          if ($release.tag_name -ne 'v1.2.2-test.48' -or $release.draft) { throw 'Ancien test incorrect' }
+          $oldAsset = @($release.assets | Where-Object name -eq 'LesAilesTricolores-Tracker-Setup-1.2.2-test.48.exe')
+          $oldManifest = @($release.assets | Where-Object name -eq 'test.yml')
+          if ($oldAsset.Count -ne 1 -or $oldManifest.Count -ne 1 -or $oldAsset[0].digest -notmatch '^sha256:[0-9a-f]{64}$' -or $oldManifest[0].digest -notmatch '^sha256:[0-9a-f]{64}$') { throw 'Empreintes publiques absentes' }
+          $origin = 'https://github.com/tedchalosse/tracker-test/releases/download/v1.2.2-test.48/'
+          if ($oldAsset[0].browser_download_url -ne ($origin + $oldAsset[0].name) -or $oldManifest[0].browser_download_url -ne ($origin + 'test.yml')) { throw 'URL non conforme' }
+          $old = Join-Path $env:RUNNER_TEMP $oldAsset[0].name
+          $manifest = Join-Path $env:RUNNER_TEMP 'test48.yml'
+          Invoke-WebRequest $oldAsset[0].browser_download_url -OutFile $old
+          Invoke-WebRequest $oldManifest[0].browser_download_url -OutFile $manifest
+          if ((Get-FileHash $old).Hash.ToLowerInvariant() -ne $oldAsset[0].digest.Substring(7) -or (Get-FileHash $manifest).Hash.ToLowerInvariant() -ne $oldManifest[0].digest.Substring(7) -or (Get-Item $old).Length -ne $oldAsset[0].size) { throw 'Publication précédente non conforme' }
+          $hash = [Convert]::ToBase64String([Convert]::FromHexString((Get-FileHash $old -Algorithm SHA512).Hash))
+          $lines = @(Get-Content $manifest | ForEach-Object {$_.Trim()})
+          foreach ($line in @('version: 1.2.2-test.48',('path: ' + $oldAsset[0].name),('sha512: ' + $hash),('size: ' + $oldAsset[0].size))) { if ($line -notin $lines) { throw "Manifeste Test48 incorrect: $line" } }
+          Write-Host "PASS Test48 exact SHA256=$($oldAsset[0].digest) SHA512=$hash size=$($oldAsset[0].size)"
+          "TEST48_EXE=$old" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "TEST49_EXE=$($new[0].FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Installer Test48, créer données pilote fictives, mettre à niveau Test49
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $install = Join-Path $env:RUNNER_TEMP 'lat-tracker-upgrade'
+          $registry = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\fr.airfrancevirtuel.tracker'
+          $p = Start-Process -FilePath $env:TEST48_EXE -ArgumentList @('/S',"/D=$install") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Installation Test48 refusée' }
+          $r = Get-ItemProperty $registry
+          if ($r.DisplayVersion -ne '1.2.2-test.48' -or $r.InstallLocation -ne $install) { throw 'Test48 registre non conforme' }
+          $asar = Join-Path $install 'resources\app.asar'
+          $oldHash = (Get-FileHash $asar).Hash
+          $profile = Join-Path $env:APPDATA 'Air France Virtuel Tracker'
+          New-Item -ItemType Directory -Force $profile | Out-Null
+          $files = @{
+            'donnees.json' = '{"settings":{"pilot":"TEST UPGRADE","simbrief":"","announcements":false,"volume":0.42},"career":{"active":null},"marker":"isolated synthetic fixture"}'
+            'vol-en-cours.json' = '{"pilot":"TEST UPGRADE","pilotMatricule":"LAT999","plan":{"origin":"LFPG","destination":"ENGM","callsign":"LAT999"},"marker":"flight-in-progress fixture"}'
+            'journal-upgrade-fixture.json' = '{"flights":[{"id":"fixture","status":"complete"}]}'
+            'fixture-profile.txt' = 'Données locales fictives intactes après mise à niveau'
+          }
+          $before = @{}
+          foreach ($name in $files.Keys) {
+            $file = Join-Path $profile $name
+            Set-Content -Path $file -Value $files[$name] -Encoding UTF8
+            $before[$name] = (Get-FileHash $file).Hash
+          }
+          $p = Start-Process -FilePath $env:TEST49_EXE -ArgumentList @('/S',"/D=$install") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Mise à niveau refusée' }
+          $r = Get-ItemProperty $registry
+          if ($r.DisplayVersion -ne '1.2.2-test.49' -or $r.InstallLocation -ne $install) { throw 'Test49 registre non conforme' }
+          if (-not (Test-Path $asar) -or (Get-FileHash $asar).Hash -eq $oldHash) { throw 'ASAR identique ou manquant' }
+          foreach ($name in $files.Keys) {
+            $file = Join-Path $profile $name
+            if (-not (Test-Path $file) -or (Get-FileHash $file).Hash -ne $before[$name]) { throw "Données modifiées: $name" }
+          }
+          if (Test-Path (Join-Path $profile 'annulations-vol.json')) { throw 'Annulation créée pendant la mise à niveau' }
+          Write-Host 'PASS upgrade Test48 to exact combined Test49; registry and app.asar replaced; synthetic settings, in-flight resume file, journal and profile preserved byte-for-byte; no cancellation or application launch'
