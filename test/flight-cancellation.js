@@ -23,7 +23,7 @@ const flight=(phase=4,owner=who)=>({id:recovery.id(),mode:'sim',pilotMatricule:o
  assert.equal(stops,1);assert.equal(flushes,1);assert.equal(run(req).ok,false);
  const row=c.own(file,who)[0];assert.equal(row.code,'METEO');assert.equal(row.detail,'Brouillard');assert.equal(row.sync,'pending');
  assert.equal(c.own(file,other).length,0);assert.equal(c.has(file,req.flightId,who),true);assert.equal(c.has(file,req.flightId,other),false);
- assert.deepEqual(Object.keys(c.payload(c.read(file)[0])).sort(),['p_at','p_code','p_detail','p_event_id','p_flight','p_from','p_reg','p_to']);
+ assert.deepEqual(Object.keys(c.payload(c.read(file)[0])).sort(),['p_at','p_code','p_detail','p_event_id','p_expected_matricule','p_flight','p_from','p_reg','p_to']);
  assert.doesNotMatch(fs.readFileSync(file,'utf8'),/never transmitted|not shared|coordinates|simbrief/i);
  // Pre-departure and demo are not cancelled flight declarations.
  f=flight(1);assert.deepEqual(run({confirmed:true,flightId:f.id}),{ok:true,cancelled:true,recorded:false});assert.equal(c.read(file).length,1);
@@ -42,7 +42,7 @@ const flight=(phase=4,owner=who)=>({id:recovery.id(),mode:'sim',pilotMatricule:o
  enabled=false;await out.flush(now+60001);assert.equal(calls.length,1);
  enabled=true;accept=true;swap=true;await out.flush(now+60001);assert.equal(c.own(file,who)[0].sync,'pending','account switched during response');
  active=who;swap=false;await out.flush(now+120002);assert.equal(c.own(file,who)[0].sync,'sent');
- assert.equal(c.own(file,other)[0].sync,'pending');assert.ok(calls.every(x=>x.expected===who&&x.p.p_event_id===req.flightId));
+ assert.equal(c.own(file,other)[0].sync,'pending');assert.ok(calls.every(x=>x.expected===who&&x.p.p_expected_matricule===who&&x.p.p_event_id===req.flightId));
  // Real local write failure must not stop tracking even if journal is corrupt.
  fs.writeFileSync(file,'invalid json');f=flight();assert.equal(run({...req,flightId:f.id}).ok,false);assert.ok(f);
  console.log('PASS cancellation validation, weather reason, identity, atomic durable history, disk failure, demo/ground, pending completion, retry and isolation');

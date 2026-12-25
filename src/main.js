@@ -1108,7 +1108,7 @@ app.whenReady().then(() => {
   setInterval(()=>void cancelOutbox.flush(),60000);
   handlePilot('flight-cancel:own',()=>{try{void cancelOutbox.flush();return {ok:true,rows:cancellation.own(cancelFile(),pilotAccess.state.matricule)};}catch(_){return {ok:false,rows:[]};}});
   handlePilot('flight-cancel:direction',async()=>{const who=pilotAccess.state.matricule;if(pilotAccess.state.admin!==true)return {ok:false};chatProfile();
-    const r=await opWithin(async()=>{await chat.session();if(!opStill(who)||pilotAccess.state.admin!==true)return null;return chat.sb.rpc('lat_cancelled_flight_direction');},null);
+    const r=await opWithin(async()=>{await chat.session();if(!opStill(who)||pilotAccess.state.admin!==true)return null;return chat.sb.rpc('lat_cancelled_flight_direction',{p_expected_matricule:who});},null);
     return opStill(who)&&pilotAccess.state.admin===true&&!r?.error&&Array.isArray(r?.data?.rows)?{ok:true,rows:r.data.rows}:{ok:false};});
   let opBusy=null;
   handlePilot('operations:get', async ()=>{

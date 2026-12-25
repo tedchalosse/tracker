@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const {atomic}=require('./recovery');
 const {reason}=require('../renderer/flight-cancel');
 const idOK=id=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
-const ownerOK=who=>typeof who==='string'&&/^LAT[0-9]{3,8}$/.test(who);
+const ownerOK=who=>typeof who==='string'&&/^LAT[0-9]{3,19}$/.test(who);
 const code=(x,re)=>typeof x==='string'&&re.test(x)?x:null;
 const icao=x=>code(x,/^[A-Z0-9]{4}$/);
 const flightNo=x=>code(x,/^[A-Z0-9]{2,12}$/);
@@ -36,7 +36,7 @@ function record(file,f,who,request,now=Date.now(),write=atomic){
  write(file,[row,...rows]);return {ok:true,record:true,row};
 }
 function own(file,who){if(!ownerOK(who))return [];return read(file).filter(x=>x.owner===who).slice(0,100).map(x=>({id:x.id,date:x.date,flight:x.flight,from:x.from,to:x.to,reg:x.reg,code:x.code,detail:x.detail,sync:x.sync}));}
-function payload(row){return {p_event_id:row.id,p_at:row.date,p_flight:row.flight,p_from:row.from,p_to:row.to,p_reg:row.reg,p_code:row.code,p_detail:row.detail};}
+function payload(row){return {p_expected_matricule:row.owner,p_event_id:row.id,p_at:row.date,p_flight:row.flight,p_from:row.from,p_to:row.to,p_reg:row.reg,p_code:row.code,p_detail:row.detail};}
 class Outbox {
  constructor({file,owner,enabled,request,write=atomic}){Object.assign(this,{file,owner,enabled,request,write});this.busy=false;this.next=0;}
  async flush(now=Date.now()){

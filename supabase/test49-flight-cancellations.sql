@@ -21,15 +21,25 @@ create table if not exists public.lat_cancelled_flights(
 );
 alter table public.lat_cancelled_flights enable row level security;
 revoke all on public.lat_cancelled_flights from public,anon,authenticated;
+-- Defensive: if a prior private preview overload exists, it must not remain callable.
+do $legacy$
+begin
+ if to_regprocedure('public.lat_cancelled_flight_record(uuid,timestamptz,text,text,text,text,text,text)') is not null then
+  execute 'revoke all on function public.lat_cancelled_flight_record(uuid,timestamptz,text,text,text,text,text,text) from public,anon,authenticated';
+ end if;
+ if to_regprocedure('public.lat_cancelled_flight_direction()') is not null then
+  execute 'revoke all on function public.lat_cancelled_flight_direction() from public,anon,authenticated';
+ end if;
+end $legacy$;
 -- The server records only a declaration by the authenticated pilot. It does
 -- not attest simulator telemetry or alter an assignment/booking. There is no
 -- renderer-supplied pilot ID, no private OFP, no coordinates and no log.
 create or replace function public.lat_cancelled_flight_record(
- p_event_id uuid,p_at timestamptz,p_flight text,p_from text,p_to text,p_reg text,p_code text,p_detail text
+ p_expected_matricule text,p_event_id uuid,p_at timestamptz,p_flight text,p_from text,p_to text,p_reg text,p_code text,p_detail text
 ) returns jsonb language plpgsql security definer set search_path='' as $$
 declare me uuid:=auth.uid(); existing public.lat_cancelled_flights; note text:=btrim(p_detail);
 begin
- if not public.lat_assign_actor(me) then raise exception 'PILOTE_NON_AUTORISE' using errcode='42501';end if;
+ if not public.lat_assign_actor(me) or p_expected_matricule is null or p_expected_matricule!~'^LAT[0-9]{3,19}$' or public.lat_assign_matricule(me) is distinct from p_expected_matricule then raise exception 'PILOTE_NON_AUTORISE' using errcode='42501';end if;
  if p_event_id is null or p_at is null or not isfinite(p_at) or p_at<now()-interval '30 days' or p_at>now()+interval '5 minutes'
   or (p_flight is not null and p_flight!~'^[A-Z0-9]{2,12}$') or (p_from is not null and p_from!~'^[A-Z0-9]{4}$')
   or (p_to is not null and p_to!~'^[A-Z0-9]{4}$') or (p_reg is not null and p_reg!~'^[A-Z0-9-]{3,10}$')
@@ -53,25 +63,25 @@ begin
  values(me,p_event_id,p_at,p_flight,p_from,p_to,p_reg,p_code,note);
  return jsonb_build_object('id',p_event_id);
 end $$;
-create or replace function public.lat_cancelled_flight_direction() returns jsonb
+create or replace function public.lat_cancelled_flight_direction(p_expected_matricule text) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 declare rows jsonb;
 begin
- if not public.lat_assign_direction() then raise exception 'DIRECTION_SEULEMENT' using errcode='42501';end if;
+ if not public.lat_assign_direction() or p_expected_matricule is null or public.lat_assign_matricule(auth.uid()) is distinct from p_expected_matricule then raise exception 'DIRECTION_SEULEMENT' using errcode='42501';end if;
  select coalesce(jsonb_agg(jsonb_build_object('id',x.event_id,'pilot',public.lat_assign_matricule(x.pilot_id),
  'date',x.declared_at,'flight',x.flight_number,'from',x.departure,'to',x.arrival,'reg',x.reg,'code',x.code,'detail',x.detail)
  order by x.declared_at desc,x.event_id),'[]'::jsonb) into rows
  from (select * from public.lat_cancelled_flights where declared_at>=now()-interval '30 days' order by declared_at desc,event_id limit 100)x;
  return jsonb_build_object('rows',rows);
 end $$;
-revoke all on function public.lat_cancelled_flight_record(uuid,timestamptz,text,text,text,text,text,text),
- public.lat_cancelled_flight_direction() from public,anon,authenticated;
-grant execute on function public.lat_cancelled_flight_record(uuid,timestamptz,text,text,text,text,text,text),public.lat_cancelled_flight_direction() to authenticated;
+revoke all on function public.lat_cancelled_flight_record(text,uuid,timestamptz,text,text,text,text,text,text),
+ public.lat_cancelled_flight_direction(text) from public,anon,authenticated;
+grant execute on function public.lat_cancelled_flight_record(text,uuid,timestamptz,text,text,text,text,text,text),public.lat_cancelled_flight_direction(text) to authenticated;
 do $verify$
 begin
  if has_table_privilege('authenticated','public.lat_cancelled_flights','SELECT') or has_table_privilege('authenticated','public.lat_cancelled_flights','INSERT')
- or has_function_privilege('anon','public.lat_cancelled_flight_record(uuid,timestamptz,text,text,text,text,text,text)','execute')
- or has_function_privilege('anon','public.lat_cancelled_flight_direction()','execute') then raise exception 'LAT_PRIVILEGES_INCORRECTS'; end if;
+ or has_function_privilege('anon','public.lat_cancelled_flight_record(text,uuid,timestamptz,text,text,text,text,text,text)','execute')
+ or has_function_privilege('anon','public.lat_cancelled_flight_direction(text)','execute') then raise exception 'LAT_PRIVILEGES_INCORRECTS'; end if;
 end $verify$;
 commit;
 select 'LAT_TEST49_ANNULATIONS_INSTALLEES' resultat;
