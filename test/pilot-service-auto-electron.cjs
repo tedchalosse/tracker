@@ -56,8 +56,8 @@ app.whenReady().then(async()=>{
   })()`);assert.ok(c.scroll);await shot(win,'service-auto-'+w+'-direction');
   const d=await win.webContents.executeJavaScript(`(async()=>{
    const q=s=>document.querySelector(s),id=x=>document.getElementById(x),wait=async(fn)=>{for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,25));}throw Error('Programme daté non atteint');};
-   afv.fixtureAutoNextDay();q('[data-tab="infos"]').click();q('[data-tab="planning"]').click();await wait(()=>afv.fixtureAutoStatus().generated===1&&afv.fixtureAutoStatus().assigned===1);
-   await loadPlanning(true);let x=afv.fixtureAutoStatus();if(x.generated!==1||x.assigned!==1)throw Error('Actualisation réécrit le plan');
+   afv.fixtureAutoNextDay();q('[data-tab="infos"]').click();q('[data-tab="planning"]').click();await wait(()=>afv.fixtureAutoStatus().generated===1&&afv.fixtureAutoStatus().assigned===0);
+   await loadPlanning(true);let x=afv.fixtureAutoStatus();if(x.generated!==1||x.assigned!==0)throw Error('Actualisation réécrit le plan');
    afv.fixtureServiceAdmin(false);await loadPlanning(true);if(!id('serviceDirection').hidden)throw Error('Direction non masquée');
    return true;
   })()`);assert.ok(d);console.log(w+'x'+h+' affectation, absence, conflit, PDF et consentements Direction PASS');

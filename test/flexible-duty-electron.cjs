@@ -16,7 +16,8 @@ app.whenReady().then(async()=>{
   q('[data-lat-open="calendar"]').click();await wait(()=>!!q('[data-roster-day]')&&document.getElementById('rosterFlexState').textContent.includes('jour(s) disponible(s)')&&!document.getElementById('rosterLoad').disabled);
   const d=new Date().toISOString().slice(0,10),tomorrow=new Date(Date.now()+86400000).toISOString().slice(0,10),cell=x=>q('[data-roster-day][value="'+x+'"]');
   window.confirm=()=>true;cell(d).click();await wait(()=>document.getElementById('rosterCalendar').textContent.includes('Disponible 24 h')&&afv.fixtureAssignmentCalls().some(x=>x.action==='flex-calendar'&&x.payload.active));
-  await wait(()=>!S.rotationBusy&&serviceModel()?.current?.number==='LAT9861');
+  await wait(()=>!S.rotationBusy&&S.rotationToday?.rows?.[0]?.number==='LAT9861');
+  if(serviceModel()?.current?.kind==='assignment'||afv.fixtureAssignmentCalls().some(x=>['late-confirm','rotation-claim','rotation-claim-option'].includes(x.action)))throw Error('24 h availability assigned a flight');
   if(afv.fixtureAssignmentCalls().some(x=>x.action==='calendar')||afv.fixtureServiceStatus().calls.includes('fleetTake'))throw Error('Manual window or implicit reservation');
   q('[data-lat-open="calendar"]').click();await wait(()=>document.getElementById('crewRoster').open&&!document.getElementById('rosterLoad').disabled&&cell(d).checked);
   document.getElementById('rosterLoad').click();await wait(()=>!document.getElementById('rosterLoad').disabled&&cell(d).checked);
@@ -35,7 +36,7 @@ app.whenReady().then(async()=>{
  })()`);assert.ok(a);await frames();await new Promise(r=>setTimeout(r,250));fs.writeFileSync(path.join(out,'disponibilite-24h.png'),(await win.webContents.capturePage()).toPNG());
  }
  const b=await win.webContents.executeJavaScript(`(async()=>{const q=s=>document.querySelector(s),wait=async(fn)=>{for(let i=0;i<150;i++){if(fn())return;await new Promise(r=>setTimeout(r,25));}throw Error('rest timeout '+JSON.stringify(S.flexStatus));};
-  afv.fixtureServiceReset();afv.fixtureRotationFull();afv.fixtureFlexRest();setAutoRotation('LAT999',true);S.gen.flight=null;S.gen.sheetOwn=false;
+  afv.fixtureServiceReset();afv.fixtureRotationFull();afv.fixtureFlexRest();localStorage.setItem('lat.rotationAuto.LAT999.'+new Date().toISOString().slice(0,10),'1');S.gen.flight=null;S.gen.sheetOwn=false;
   await showTab('planning');await wait(()=>!S.rotationBusy&&S.flexStatus?.status==='rest');
   if(afv.fixtureAssignmentCalls().some(x=>x.action==='late-confirm')||!q('.service-rotation').textContent.includes('Repos obligatoire'))throw Error('Rest was ignored');
   q('.service-rotation').scrollIntoView({block:'start'});return true;

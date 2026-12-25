@@ -12,18 +12,30 @@ app.whenReady().then(async()=>{
  const beforeMidnight=new Date().getUTCHours()<16;
  if(beforeMidnight){
  const x=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('rotation timeout: '+S.serviceMessage+' '+JSON.stringify(S.rotationToday));};
-  afv.fixtureServiceReset();afv.fixtureRotationFull();await showTab('planning');await wait(()=>S.rotationToday?.rows.length===3&&!S.rotationBusy);
+  afv.fixtureServiceReset();afv.fixtureRotationFull();localStorage.setItem('lat.rotationAuto.LAT999.'+new Date().toISOString().slice(0,10),'1');await showTab('planning');await wait(()=>S.rotationToday?.rows.length===3&&!S.rotationBusy);
   const panel=()=>document.querySelector('.service-rotation').textContent;
   if(!panel().includes('LAT9863')||!panel().includes('Prévisionnel')||afv.fixtureAssignmentCalls().some(x=>x.action==='late-confirm'))throw Error('Missing whole service or implicit assignment');
-  window.confirm=()=>false;document.querySelector('[data-service-rotation="on"]').click();await new Promise(r=>setTimeout(r,80));if(autoRotation('LAT999'))throw Error('No consent');
-  window.confirm=()=>true;document.querySelector('[data-service-rotation="on"]').click();await wait(()=>!S.rotationBusy&&serviceModel().current?.number==='LAT9861'&&S.rotationToday?.rows.length===2);
+  await refreshServiceRotation();if(serviceModel()?.current?.kind==='assignment'||afv.fixtureAssignmentCalls().some(x=>['late-confirm','rotation-claim','rotation-claim-option'].includes(x.action)))throw Error('Refresh or legacy opt-in caused assignment');
+  document.querySelector('.service-rotation').scrollIntoView({block:'start'});return true;
+ })()`);assert.ok(x);fs.writeFileSync(path.join(out,'rotation-previsionnelle.png'),(await win.webContents.capturePage()).toPNG());
+ const explicit=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('explicit choice timeout '+S.serviceMessage);};const panel=()=>document.querySelector('.service-rotation').textContent;
+  window.confirm=()=>false;document.querySelector('[data-service-rotation-select]').click();await new Promise(r=>setTimeout(r,80));if(afv.fixtureAssignmentCalls().some(x=>['late-confirm','rotation-claim','rotation-claim-option'].includes(x.action)))throw Error('No consent');
+  window.confirm=()=>true;document.querySelector('[data-service-rotation-select]').click();await wait(()=>!S.rotationBusy&&serviceModel().current?.number==='LAT9861'&&S.rotationToday?.rows.length===2);
   if(!panel().includes('LAT9863')||!panel().includes('Affecté')||!panel().includes('Prévisionnel')||afv.fixtureAssignmentCalls().filter(x=>x.action==='late-confirm').length!==1||afv.fixtureServiceStatus().calls.includes('fleetTake'))throw Error('Unexpected assignments/bookings');
   document.querySelector('.service-rotation').scrollIntoView({block:'start'});return true;
- })()`);assert.ok(x);fs.writeFileSync(path.join(out,'rotation-complete.png'),(await win.webContents.capturePage()).toPNG());
+ })()`);assert.ok(explicit);fs.writeFileSync(path.join(out,'rotation-complete.png'),(await win.webContents.capturePage()).toPNG());
  }else console.log('Late UTC fixture: unit tests cover same-day projections; free-flight UI still tested.');
  if(beforeMidnight){
+ const unassign=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('return to forecast timeout '+S.serviceMessage);};
+  if(!document.querySelector('[data-service-return-preview]'))throw Error('No unbooked return to forecast');
+  window.confirm=()=>false;document.querySelector('[data-service-return-preview]').click();await new Promise(r=>setTimeout(r,80));if(afv.fixtureAssignmentCalls().some(x=>x.action==='return-preview'))throw Error('No release consent');
+  window.confirm=()=>true;document.querySelector('[data-service-return-preview]').click();await wait(()=>!S.serviceBusy&&!S.rotationBusy&&S.rotationToday?.status==='ready');
+  if(serviceModel()?.current?.kind==='assignment'||!document.querySelector('[data-service-rotation-select]')||afv.fixtureAssignmentCalls().filter(x=>x.action==='return-preview').length!==1||afv.fixtureAssignmentCalls().filter(x=>x.action==='late-confirm').length!==1)throw Error('Return to preview caused another assignment');return true;
+ })()`);assert.ok(unassign);
+ }
+ if(beforeMidnight){
  const review=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('reconsider timeout '+JSON.stringify(S.rotationToday)+' '+S.serviceMessage);};
-  setAutoRotation('LAT999',false);afv.fixtureServiceReset();afv.fixtureRotationFull();afv.fixtureReconsiderBlock();await showTab('planning');
+  afv.fixtureServiceReset();afv.fixtureRotationFull();afv.fixtureReconsiderBlock();await showTab('planning');
   await wait(()=>!!document.querySelector('[data-service-reconsider]')&&!S.rotationBusy);
   if(!document.querySelector('.service-rotation').textContent.includes('LAT9861'))throw Error('No precise refused flight');
   window.confirm=()=>false;document.querySelector('[data-service-reconsider]').click();await new Promise(r=>setTimeout(r,70));
@@ -35,7 +47,7 @@ app.whenReady().then(async()=>{
  }
  if(beforeMidnight){
  const opt=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('option timeout '+JSON.stringify(S.rotationToday)+' '+S.serviceMessage);};
-  setAutoRotation('LAT999',false);afv.fixtureServiceReset();afv.fixtureRotationFull();afv.fixtureOptionMode();await showTab('planning');
+  afv.fixtureServiceReset();afv.fixtureRotationFull();afv.fixtureOptionMode();await showTab('planning');
   await wait(()=>document.querySelector('[data-service-rotation-option="1"]')&&!S.rotationBusy);
   const button=document.querySelector('[data-service-rotation-option="1"]');button.closest('details').open=true;
   window.confirm=()=>false;button.click();await new Promise(r=>setTimeout(r,70));
@@ -46,7 +58,7 @@ app.whenReady().then(async()=>{
  })()`);assert.ok(opt);
  }
  const y=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('free flight timeout '+document.getElementById('sbMsg').textContent);};
-  setAutoRotation('LAT999',false);afv.fixtureServiceReset();afv.fixtureAssignmentMode('ready');S.plan=null;S.gen.flight=null;S.gen.sheetOwn=false;await showTab('vol');
+  afv.fixtureServiceReset();afv.fixtureAssignmentMode('ready');S.plan=null;S.gen.flight=null;S.gen.sheetOwn=false;await showTab('vol');
   document.getElementById('btnFreeFlight').click();await wait(()=>!!S.freeFlight&&!S.freeBusy);
   document.getElementById('btnSimbrief').click();await wait(()=>!!S.plan);
   if(!S.freeFlight||!S.plan.origin||!document.getElementById('btnFreeFlight').textContent.includes('Quitter')||afv.fixtureServiceStatus().calls.includes('fleetTake')||afv.fixtureServiceStatus().calls.includes('genPick'))throw Error('Free flight still forced to select/reserve');

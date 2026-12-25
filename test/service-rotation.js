@@ -10,8 +10,9 @@ for(const bad of [{...data,date:'2026-12-26'},{...data,rows:[a,{...b,reg:'F-OTHE
 const wide={...a,flight:'LAT3208',type:'A359',reg:'F-ATRI',arrival:'OMDB',arr_at:t(500),occupied_until:t(620)};
 assert.equal(R.parse({...data,candidate:wide,rows:[wide],slot_end:t(700)},now).rows[0].type,'A359');
 const model={authorized:true,assignmentKnown:true,assignments:[],reviewedAssignments:[]};
-assert.equal(R.mayConfirm({active:true,rotation:r,model,now}),true);
-for(const value of [{active:false},{flight:{}},{localPending:true},{model:{...model,reviewedAssignments:[a]}},{model:{...model,assignments:[{arrEst:now+3600000}]}}])assert.equal(R.mayConfirm({active:true,rotation:r,model,now,...value}),false);
+assert.equal(R.mayConfirm({explicit:true,rotation:r,model,now}),true);
+assert.equal(R.mayConfirm({active:true,rotation:r,model,now}),false,'Legacy auto permission no longer authorizes a claim');
+for(const value of [{explicit:false},{flight:{}},{localPending:true},{model:{...model,reviewedAssignments:[a]}},{model:{...model,assignments:[{arrEst:now+3600000}]}}])assert.equal(R.mayConfirm({explicit:true,rotation:r,model,now,...value}),false);
 const own={...r.rows[0],reportAt:now-1000};
 assert.deepEqual(R.combine({...model,assignments:[own]},r,now).map(x=>x.status),['completed','forecast','forecast']);
 assert.equal(R.preferenceKey('LAT001',now),'lat.rotationAuto.LAT001.2026-12-25');

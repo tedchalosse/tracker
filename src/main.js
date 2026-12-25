@@ -1113,8 +1113,9 @@ app.whenReady().then(() => {
   handlePilot('assign:request', async (_e, action, payload) => {
     const who=pilotAccess.state.matricule;chatProfile();
     if(['rotation-claim','rotation-claim-option','rotation-reconsider','flex-prepare'].includes(action)&&(flight||flightStarting||assignmentCancelBusy||recoveryBlocked))return {ok:false,error:'Vol actif ou sauvegardé : affectation reportée.'};
-    if(action==='release-own'){
+    if(action==='release-own'||action==='return-preview'){
       if(!assignmentPortal.args(action,payload)||flight||flightStarting||assignmentCancelBusy||recoveryBlocked)return {ok:false,error:'Vol actif, sauvegarde ou annulation déjà en cours.'};
+      if(action==='return-preview'&&store.genPilotMatricule===who&&exactLocalAssignment(store.genFlight,payload))return {ok:false,error:'Vol localement préparé. Annule explicitement sa préparation si nécessaire.'};
       if(payload.bookingUntil!=null&&(store.genPilotMatricule!==who||!exactLocalAssignment(store.genFlight,payload)))return {ok:false,error:'Réservation locale non confirmée. Aucune réservation modifiée.'};
       if(listReports().some(r=>r.mode==='sim'&&r.pilotMatricule===who&&r.companyReg===payload.reg&&r.from===payload.from&&r.to===payload.to&&r.date&&Date.parse(r.date)>=Date.parse(payload.dep)-45*60000))return {ok:false,error:'Un rapport correspondant est déjà enregistré.'};
       assignmentCancelBusy=true;

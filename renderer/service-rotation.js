@@ -52,8 +52,8 @@ function combine(model,rotation,now){
  return [...own.map(f=>({...f,status:f.reportAt?'completed':'assigned'})),...future].sort((a,b)=>a.depEst-b.depEst);
 }
 function preferenceKey(who,now){return /^LAT\d{3,19}$/.test(who||'')?'lat.rotationAuto.'+who+'.'+date(now):null;}
-function mayConfirm({active,rotation,flight,localPending,model,now}){
- return !!(active&&!flight&&!localPending&&model?.authorized&&model.assignmentKnown&&rotation?.status==='ready'&&rotation.candidate&&rotation.date===date(now)&&!model.reviewedAssignments?.length&&!model.assignments?.some(f=>!f.reportAt&&f.arrEst>now));
+function mayConfirm({explicit,rotation,flight,localPending,model,now}){
+ return !!(explicit===true&&!flight&&!localPending&&model?.authorized&&model.assignmentKnown&&rotation?.status==='ready'&&rotation.candidate&&rotation.date===date(now)&&!model.reviewedAssignments?.length&&!model.assignments?.some(f=>!f.reportAt&&f.arrEst>now));
 }
 // A free flight may not silently take an existing official flight. Unknown
 // schedules fail closed. Use estimated duration only to compare intervals.

@@ -51,9 +51,12 @@ function args(action,p={}){
  case 'withdraw':return Number.isSafeInteger(p.id)&&p.id>0?['lat_assign_withdraw',{p_id:p.id}]:null;
  case 'qualify':return matches(p.pilot,/^LAT[0-9]{3,19}$/)&&TYPES.includes(p.type)&&typeof p.active==='boolean'?['lat_assign_qualify',{p_matricule:p.pilot,p_type:p.type,p_active:p.active}]:null;
  case 'preview':return day(p.day)?['lat_assign_preview',{p_day:p.day}]:null;
+ case 'return-preview':
  case 'release-own':{
    if(!day(p.day)||!matches(p.flight,/^LAT[0-9]{2,4}[A-Z]?$/)||!matches(p.reg,/^[A-Z0-9-]{3,10}$/)||!matches(p.from,/^[A-Z0-9]{4}$/)||!matches(p.to,/^[A-Z0-9]{4}$/)||p.from===p.to||!TYPES.includes(p.type)||!instant(p.dep)||!instant(p.arr)||p.dep.slice(0,10)!==p.day||Date.parse(p.arr)<=Date.parse(p.dep)||!(p.bookingUntil==null||instant(p.bookingUntil)))return null;
-   return ['lat_assign_release_own',{p_flight:p.flight,p_day:p.day,p_reg:p.reg,p_dep:p.dep,p_arr:p.arr,p_from:p.from,p_to:p.to,p_type:p.type,p_booking_until:p.bookingUntil??null}];
+   const exact={p_flight:p.flight,p_day:p.day,p_reg:p.reg,p_dep:p.dep,p_arr:p.arr,p_from:p.from,p_to:p.to,p_type:p.type};
+  if(action==='return-preview')return p.bookingUntil==null?['lat_service_return_to_preview',exact]:null;
+  return ['lat_assign_release_own',{...exact,p_booking_until:p.bookingUntil??null}];
  }
  case 'release':return day(p.day)&&matches(p.flight,/^LAT[0-9]{2,4}[A-Z]?$/)?['lat_assign_release',{p_flight:p.flight,p_day:p.day}]:null;
  case 'commit':{

@@ -52,11 +52,7 @@ async function read(chat,now=Date.now(),opts={}){
      notice='Programme officiel généré · '+current.rows.length+' vol(s) planifié(s).';
    }else notice='Génération non confirmée ; consulte le panneau Direction.';
   }
-  if(opts.openDirection===true&&opts.admin===true&&current.enabled&&current.autoAssign&&current.source==='auto_official'){
-   const result=await rpc('lat_auto_assign_day',{p_day:today});
-   if(result.error)notice+=(notice?' ':'')+'Affectations non confirmées ; consulte le panneau Direction.';
-   else if(Number.isSafeInteger(result.data?.assigned)&&result.data.assigned>=0)notice+=(notice?' ':'')+result.data.assigned+' nouvelle(s) affectation(s) planifiée(s) · aucune réservation automatique.';
-  }
+  // Opening the programme is not consent to assign any pilot. Direction's separate explicit command is unchanged.
   const prev=await rpc('lat_auto_program',{p_day:yesterday});
   const previous=prev?.error?null:normalize(prev?.data,yesterday);
   if(!previous)return {ok:false,error:'Programme de la veille indisponible ; rotations nocturnes non vérifiées.'};

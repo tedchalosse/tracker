@@ -13,7 +13,7 @@ const chat={session:async()=>{},sb:{rpc:async(name,args)=>{calls.push(name);if(n
 (async()=>{
  let r=await api.read(chat,now,{admin:false,openDirection:true});assert.equal(r.mode,'auto_not_generated');assert.equal(r.flights.length,1);assert.deepEqual(calls,['lat_auto_program','lat_auto_program']);
  calls=[];r=await api.read(chat,now,{admin:true,openDirection:false});assert.deepEqual(calls,['lat_auto_program','lat_auto_program']);
- calls=[];r=await api.read(chat,now,{admin:true,openDirection:true});assert.deepEqual(calls,['lat_auto_program','lat_auto_generate','lat_auto_program','lat_auto_assign_day','lat_auto_program']);assert.equal(r.flights.length,2);assert.match(r.notice,/1 nouvelle/);
+ calls=[];r=await api.read(chat,now,{admin:true,openDirection:true});assert.deepEqual(calls,['lat_auto_program','lat_auto_generate','lat_auto_program','lat_auto_program']);assert.equal(r.flights.length,2);assert.match(r.notice,/Programme officiel généré/);assert.ok(!calls.includes('lat_auto_assign_day'));
  const f=r.flights.find(x=>x.key==='LAT101-'+today);assert.equal(f.plannedReg,'F-HLAT');assert.equal(f.status,'Programmé');
  const pick={...f,reg:'F-HLAT'},report={date:today+'T08:35:00Z',from:'LFPG',to:'LFMN',flightNumber:'LAT101',companyReg:'F-HLAT',blockMinutes:90};
  assert.equal(api.punctuality(report,pick,r.evidence).arrDelay,5);assert.equal(api.punctuality({...report,companyReg:'F-OTHER'},pick,r.evidence),null);
@@ -22,5 +22,5 @@ const chat={session:async()=>{},sb:{rpc:async(name,args)=>{calls.push(name);if(n
  chat.sb.rpc=async()=>({data:{...data(today,'manual_catalogue',[]),enabled:false,auto_assign_enabled:false}});assert.equal(await api.discordMode(chat,now),'legacy');
  chat.sb.rpc=async()=>({data:data(today,'auto_official',[row(today)])});assert.equal(await api.discordMode(chat,now),'official');
  chat.sb.rpc=async()=>({error:{code:'42501'}});const bad=await api.read(chat,now);assert.equal(bad.ok,false);assert.equal(bad.legacy,undefined);assert.equal(await api.discordMode(chat,now),'unknown');
- console.log('PASS dated official reader, UTC overnight, no catalogue fallback, authorized one-shot auto generation and assignment, dated punctuality');
+ console.log('PASS dated official reader, UTC overnight, no catalogue fallback, authorized one-shot generation without implicit assignment, dated punctuality');
 })().catch(err=>{console.error(err);process.exitCode=1;});
