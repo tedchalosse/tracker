@@ -1,6 +1,6 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
-const model=require('../renderer/pilot-service');
+const model=require('../renderer/pilot-service'),weather=require('../renderer/service-weather');
 const src=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8'),html=fs.readFileSync(path.join(__dirname,'../renderer/index.html'),'utf8');
 const code=src.slice(src.indexOf('// ---------------- feuille de service personnelle'),src.indexOf('function renderPlanning()'));
 const now=Date.now(),t=now+120*60000,flight={key:'LAT5486-qa',number:'LAT5486',type:'A320',from:'LFQQ',to:'LFPG',depEst:t,arrEst:t+60*60000,scheduled:true,cat:'court'},plane={reg:'F-HLAT',type:'A320',location:'LFQQ',active:true,condition:90,since_check:600,pending_maint:0,pending_hard:false};
@@ -8,10 +8,10 @@ const access={status:'active',matricule:'LAT001'},program={source:{name:'program
 const S={store:{settings:{pilot:'Pilote test'}},serviceAccess:access,gen:{sheetOwn:false,flight:null},plan2:{data:{service:program},myReg:'F-HLAT',book:{confirmedAt:now,list:[]}},hg:{fleet:[plane],homeReadAt:now,bookingsKnown:true,bookings:[]},reports:[]};
 const ids=['pilotService','serviceLegacy','serviceDirection','serviceAll'];const dom=Object.fromEntries(ids.map(id=>[id,{open:false,dataset:{},addEventListener(kind,fn){this[kind]=fn;}}]));
 let reserveCalls=0,importCalls=0,changed=false;
-const afv={pilotAccess:async()=>access,getPlanning:async()=>({service:changed?{...program,flights:[{...flight,to:'LFBO'}]}:program}),genGet:async()=>({flight:null,day:null,ownConfirmed:false}),loadSimbrief:async()=>{importCalls++;return {aircraft:'A359',registration:'F-ATRI',origin:{icao:'LFPG'},destination:{icao:'RJTT'}};}};
-const controller=new Function('S','$','window','esc','afv','samePlan','planSimbrief','loadHangar','loadBookings','companyPlane','genTake','renderPlanning','genLoad','renderFlightAdmin','localStorage',code+'\nreturn {renderPilotService,serviceModel};')(S,id=>dom[id],{PilotService:model},v=>String(v??'').replace(/</g,'&lt;'),afv,()=>false,()=>'',async()=>{},async()=>{},()=>plane,async()=>{reserveCalls++;},()=>{},()=>{},()=>{},{setItem(){}});
+const afv={planningArrivalWeather:async(rows,preset)=>rows.map(r=>({...r,preset,checkedAt:Date.now(),status:'good',reasons:[]})),pilotAccess:async()=>access,getPlanning:async()=>({service:changed?{...program,flights:[{...flight,to:'LFBO'}]}:program}),genGet:async()=>({flight:null,day:null,ownConfirmed:false}),loadSimbrief:async()=>{importCalls++;return {aircraft:'A359',registration:'F-ATRI',origin:{icao:'LFPG'},destination:{icao:'RJTT'}};}};
+const controller=new Function('S','$','window','esc','afv','samePlan','planSimbrief','loadHangar','loadBookings','companyPlane','genTake','renderPlanning','genLoad','renderFlightAdmin','localStorage',code+'\nreturn {renderPilotService,serviceModel,refreshManualWeather};')(S,id=>dom[id],{PilotService:model,ServiceWeather:weather},v=>String(v??'').replace(/</g,'&lt;'),afv,()=>false,()=>'',async()=>{},async()=>{},()=>plane,async()=>{reserveCalls++;},()=>{},()=>{},()=>{},{setItem(){}});
 (async()=>{
- controller.renderPilotService();assert.match(dom.pilotService.innerHTML,/LAT5486/);assert.match(dom.pilotService.innerHTML,/Réserver et préparer/);assert.equal(reserveCalls,0);
+ await controller.refreshManualWeather(controller.serviceModel());controller.renderPilotService();assert.match(dom.pilotService.innerHTML,/LAT5486/);assert.match(dom.pilotService.innerHTML,/Réserver et préparer/);assert.equal(reserveCalls,0);
  changed=true;await dom.pilotService.click({target:{closest:q=>q==='[data-service-reserve]'?{dataset:{serviceReserve:flight.key,reg:plane.reg}}:null}});assert.equal(reserveCalls,0);assert.match(S.serviceMessage,/Aucune nouvelle réservation demandée/);
  await dom.pilotService.click({target:{closest:q=>q==='[data-service-import]'?{}:null}});assert.equal(importCalls,1);assert.match(dom.pilotService.innerHTML,/Dossier SimBrief/);assert.match(dom.pilotService.innerHTML,/Non renseigné/);assert.equal(S.plan,undefined);
  S.serviceAccess={status:'active',matricule:'LAT002'};controller.renderPilotService();assert.doesNotMatch(dom.pilotService.innerHTML,/RJTT/);

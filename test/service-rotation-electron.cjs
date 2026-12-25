@@ -52,10 +52,37 @@ app.whenReady().then(async()=>{
  if(beforeMidnight){
  const opt=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('recommendation timeout '+S.serviceMessage);};
   afv.fixtureServiceReset();afv.fixtureRotationFull();afv.fixtureOptionMode();await showTab('planning');await wait(()=>document.querySelector('[data-service-rotation-select]')&&!S.rotationBusy);
-  if(document.querySelector('[data-service-rotation-option]')||afv.fixtureAssignmentCalls().some(x=>x.action==='rotation-options')||serviceModel()?.current?.kind==='assignment')throw Error('A manual rotation choice is still imposed');
+  if(document.querySelector('[data-service-rotation-option]')||!afv.fixtureAssignmentCalls().some(x=>x.action==='rotation-options')||afv.fixtureAssignmentCalls().some(x=>x.action==='rotation-claim-option')||serviceModel()?.current?.kind==='assignment')throw Error('Weather options must be read only, never manual or implicitly claimed');
   if(!document.querySelector('[data-service-rotation-select]').textContent.includes('Préparer mon prochain vol'))throw Error('Single preparation action missing');
   return true;
  })()`);assert.ok(opt);
+ }
+ if(new Date().getUTCHours()<21){
+ const wx=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('weather timeout: '+S.serviceMessage+' '+JSON.stringify(S.rotationToday));};
+  afv.fixtureServiceReset();afv.fixtureWeatherRotation();S.gen.flight=null;S.gen.sheetOwn=false;await showTab('planning');
+  await wait(()=>!S.rotationBusy&&S.rotationToday?.rows?.[0]?.number==='LAT9864');
+  const panel=()=>document.querySelector('.service-rotation').textContent;
+  if(!panel().includes('LAT9861')||!panel().includes('ENGM')||!panel().includes('Visibilité 200 m')||!panel().includes('LAT9864')||!panel().includes('Favorable')||!document.querySelector('[data-service-rotation-select]')||!afv.fixtureWeatherCalls().some(x=>x.rows.some(r=>r.airport==='ENGM')&&x.rows.some(r=>r.airport==='LFRS')))throw Error('Weather pre-proposal ranking not shown');
+  if(afv.fixtureAssignmentCalls().some(x=>['late-confirm','rotation-claim','rotation-claim-option'].includes(x.action)))throw Error('No automatic assignment');
+  document.querySelector('.service-rotation').scrollIntoView({block:'start'});return true;
+ })()`);assert.ok(wx);fs.writeFileSync(path.join(out,'meteo-alternative.png'),(await win.webContents.capturePage()).toPNG());
+ const blocked=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('blocked weather timeout');};
+  window.confirmOLD=window.confirm;window.confirm=()=>true;afv.fixtureWeatherMode('all-fog');document.querySelector('[data-service-rotation-select]').click();await wait(()=>!S.rotationBusy);
+  if(afv.fixtureAssignmentCalls().some(x=>['late-confirm','rotation-claim','rotation-claim-option'].includes(x.action))||document.querySelector('[data-service-rotation-select]')||!S.serviceMessage.includes('Météo à l’arrivée recontrôlée'))throw Error('Weather changed before commit, must not assign');
+  await refreshServiceRotation();await wait(()=>!S.rotationBusy&&S.rotationToday?.status==='weather_blocked');
+  if(!document.querySelector('.service-rotation').textContent.includes('Aucun départ compatible')||document.querySelector('[data-service-rotation-select]'))throw Error('Blocked weather proposal');
+  afv.fixtureWeatherMode('unknown');await refreshServiceRotation();await wait(()=>S.rotationToday?.status==='weather_blocked'&&!S.rotationBusy);
+  if(!document.querySelector('.service-rotation').textContent.includes('Météo non vérifiée')||document.querySelector('[data-service-rotation-select]'))throw Error('Unknown weather cannot propose flight');
+  afv.fixtureWeatherMode('primary-fog');await refreshServiceRotation();await wait(()=>!S.rotationBusy&&!!document.querySelector('[data-service-rotation-select]'));
+  window.confirm=()=>false;document.querySelector('[data-service-rotation-select]').click();await new Promise(r=>setTimeout(r,100));
+  if(afv.fixtureAssignmentCalls().some(x=>x.action==='rotation-claim-option'))throw Error('No user consent');
+  window.confirm=()=>true;document.querySelector('[data-service-rotation-select]').click();await wait(()=>!S.rotationBusy&&!S.serviceBusy&&serviceModel().current?.number==='LAT9864');
+  const calls=afv.fixtureAssignmentCalls();
+  if(calls.filter(x=>x.action==='rotation-claim-option').length!==1||calls.some(x=>x.action==='rotation-claim'||x.action==='late-confirm'))throw Error('Only exact official alternative claimed');
+  afv.fixtureWeatherMode('all-fog');await refreshServiceRotation();
+  if(serviceModel().current?.number!=='LAT9864'||afv.fixtureAssignmentCalls().some(x=>['release-own','return-preview'].includes(x.action)))throw Error('Confirmed flight must remain intact');
+  window.confirm=window.confirmOLD;return true;
+ })()`);assert.ok(blocked);
  }
  const y=await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<150;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('free flight timeout '+document.getElementById('sbMsg').textContent);};
   afv.fixtureServiceReset();afv.fixtureAssignmentMode('ready');S.plan=null;S.gen.flight=null;S.gen.sheetOwn=false;await showTab('vol');
