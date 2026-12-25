@@ -2254,9 +2254,9 @@ app.whenReady().then(() => {
     running = pilotAccess.allowed;
     if (running) {
       restoreFlightState();
-      void cancelOutbox.flush();
       flushHangar();
       flushAchievements();
+      void cancelOutbox.flush();
       createWindow(!startedOnce && process.argv.includes('--cache') && !accessWindow);
       startedOnce = true;
       accessWindow?.close();
