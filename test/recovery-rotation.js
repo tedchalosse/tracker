@@ -24,14 +24,14 @@ const main=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8');const r
   assert.equal(recovery.parked({phase:7,last:sample({onGround:true,gs:0,engOn:false})},plan),false,'not at destination');
   assert.equal(recovery.parked({phase:7,last:{...destination,onGround:true,gs:0,parkBrake:true}},plan),true);
   // Exercise actual main telemetry entry (mock Electron bridge) along with snapshot and flight engine.
-  const reports=path.join(dir,'rapports');const sent=[];const live=[];const store={settings:{pilot:'Ted',hard1:600,hard2:900},flightLogQueue:[]};let failStore=true;
+  const reports=path.join(dir,'rapports');const sent=[];const live=[];const store={settings:{pilot:'Ted',hard1:600,hard2:900},flightLogQueue:[]};let failStore=true,updatePulses=0;
   const ctx=vm.createContext({flight:null,flightPaused:false,lastTelemetry:0,lastSent:0,PHASES:Array(9),sim:{fenix:()=>null,gsx:()=>null,connected:true},
-    live:{update:x=>live.push(x)},taxiGuide:null,taxiGuideTick(){},send:(n,v)=>sent.push([n,v]),jlog(){},gsxWatch:{stats:{},next(){}},
+    live:{update:x=>live.push(x)},taxiGuide:null,taxiGuideTick(){},send:(n,v)=>sent.push([n,v]),updSend(){updatePulses++;},jlog(){},gsxWatch:{stats:{},next(){}},
     saveStore(){if(failStore)throw Error('disk mock');},store,pilotAccess:{state:{matricule:'LAT123'}},FlightEngine,recovery,cancellation:require('../src/flight-cancellation'),cancelFile:()=>path.join(dir,'annulations-vol.json'),rotation:require('../src/rotation'),debrief:require('../src/debrief'),VERSION:'TEST',fs,path,
     dataDir:()=>dir,reportsDir:()=>reports,airportsPrefetch(){},lastResumeSave:0,advisory:async()=>null,ponct:{check:()=>null},companyProgram:[],
     onRotationReport(){},onFlightDone(rep,completed,g){recovery.queueReport(store,rep);H.stage(store,rep,completed,g,now);if(failStore)throw Error('outbox unavailable');},achievements:{compute:()=>[]},personalAchievements:()=>[],onAchievementChanged(){},allReports:()=>[],careerState:()=>({}),console,setInterval(){},clearInterval(){},setTimeout(){}});
   vm.runInContext(range('function setPaused(p','// ---------- vol en cours gardé')+range('const resumeFile =','function onLanding(e)')+range('function finishFlight() {','// ---------- mises à jour automatiques'),ctx);
-  assert.equal(ctx.restoreFlightState(),true);assert.equal(ctx.flightPaused,true);
+  assert.equal(ctx.restoreFlightState(),true);assert.equal(ctx.flightPaused,true);assert.equal(updatePulses,1,'restore notifies updater protection');
   const h=ctx.flight;ctx.handleTelemetry(sample({title:'Different Aircraft',time:time+300}));assert.equal(h.engine.last.time,time);assert.equal(ctx.flightPaused,true);
   ctx.handleTelemetry(sample({time:time+301}));assert.equal(ctx.flightPaused,true);
   ctx.handleTelemetry(sample({time:time+302}));assert.equal(ctx.flightPaused,false);assert.equal(h.offset,302);assert.equal(h.engine.stats.takeoff,time-3600);assert.deepEqual(h.engine.stats.debrief.gates,{}); assert.equal(h.engine.stats.debrief.previous.at,time); // la nouvelle trame ouvre une nouvelle séquence, aucun repère interpolé dans la coupure
