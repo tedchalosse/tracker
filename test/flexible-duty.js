@@ -1,0 +1,10 @@
+'use strict';
+const assert=require('node:assert/strict'),portal=require('../src/assignment-portal'),roster=require('../renderer/crew-roster');
+assert.deepEqual(portal.args('flex-read',{}),['lat_flex_read',{}]);
+assert.deepEqual(portal.args('flex-prepare',{}),['lat_flex_prepare_today',{}]);
+const d='2026-12-25',payload={days:[d,'2026-12-26'],base:'LFPG',active:true,replace:true};
+assert.deepEqual(portal.args('flex-calendar',payload),['lat_flex_calendar',{p_days:payload.days,p_base:'LFPG',p_active:true,p_replace:true}]);
+for(const p of [{...payload,days:[d,d]},{...payload,base:'bad'},{...payload,active:1},{...payload,replace:null},{...payload,days:['2026-02-31']},{...payload,days:[]}])assert.equal(portal.args('flex-calendar',p),null);
+const ui=roster.calendar(Date.parse(d+'T08:00:00Z'));
+assert.match(ui,/Disponible 24 h/);assert.match(ui,/Retirer disponibilité 24 h/);assert.match(ui,/Enregistrer les jours cochés/);assert.match(ui,/service de jour ou de nuit/);
+console.log('PASS flexible 24h calendar, explicit enable/withdraw, no raw time input required, strict IPC contract.');

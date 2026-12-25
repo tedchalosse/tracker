@@ -7,6 +7,12 @@ const matches=(s,re)=>typeof s==='string'&&re.test(s);
 function args(action,p={}){
  if(!p||typeof p!=='object'||Array.isArray(p))return null;
  switch(action){
+ case 'flex-read':return ['lat_flex_read',{}];
+ case 'flex-prepare':return ['lat_flex_prepare_today',{}];
+ case 'flex-calendar':{
+  if(!Array.isArray(p.days)||p.days.length<1||p.days.length>14||new Set(p.days).size!==p.days.length||!p.days.every(day)||!matches(p.base,/^[A-Z0-9]{4}$/)||typeof p.active!=='boolean'||typeof p.replace!=='boolean')return null;
+  return ['lat_flex_calendar',{p_days:p.days,p_base:p.base,p_active:p.active,p_replace:p.replace}];
+ }
  case 'rotation-today':return ['lat_service_rotation_today',{}];
  case 'rotation-claim':{
   if(!p.expected||typeof p.expected!=='object'||Array.isArray(p.expected))return null;

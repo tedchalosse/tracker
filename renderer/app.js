@@ -897,7 +897,7 @@ $('btnFreeFlight')?.addEventListener('click',async()=>{
    const g=await afv.genGet();if(g.flight&&!g.flight.doneAt)throw Error('Annule d’abord ta sélection active dans Ma journée.');
    const q=await afv.assignmentRequest('portal',{}),b=await afv.pilotAccess();
    if(b?.status!=='active'||b.matricule!==a.matricule||!['confirmed','non_installé'].includes(q?.service?.status))throw Error('Affectations non vérifiées. Actualise Ma journée.');
-   setAutoRotation(a.matricule,false);
+   await stopFlexToday(a.matricule);
    S.freeFlight={who:a.matricule,assignment:q.service};S.plan=null;S.rotationBlocked=false;clearInterval(S.nextPoll);S.sbWatch=null;freeButton();
    renderPlan();renderMissionHint();renderDayNext(false);$('sbMsg').textContent='Vol libre actif · charge ton dossier SimBrief. Aucun vol du planning ni réservation automatique.';
  }catch(e){$('sbMsg').textContent=e.message;}finally{S.freeBusy=false;}
@@ -2420,7 +2420,7 @@ S.gen = { cat: null, from: null, seed: 0, res: null, flight: null, msg: '', busy
 const GEN_CAT = { court: ['Court-courrier', 'moins de 1 500 km'], moyen: ['Moyen-courrier', '1 500 à 4 000 km'], long: ['Long-courrier', 'plus de 4 000 km'] };
 const GEN_CATS = { A319: ['court', 'moyen'], A320: ['court', 'moyen'], A321: ['court', 'moyen'], B738: ['court', 'moyen'], B38M: ['court', 'moyen'], B77W: ['moyen', 'long'], A359: ['long', 'moyen'] };
 async function loadPlanning(refresh,openDirection=false) {
-  closeServicePreview();S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;S.rotationToday=null;renderPilotService();
+  closeServicePreview();S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;S.rotationToday=null;S.flexStatus=null;renderPilotService();
   try { S.serviceAccess=await afv.pilotAccess(); } catch (_) { /* accès non confirmé */ }
   const serviceWho=S.serviceAccess?.status==='active'?S.serviceAccess.matricule:null;
   try { const g=await afv.genGet(); S.gen.flight=g.flight;S.gen.day=g.day;S.gen.sheetOwn=g.ownConfirmed===true;S.gen.known=true;S.gen.airports=g.airports;S.gen.hub=g.hub;S.gen.hubName=g.hubName; } catch (_) { S.gen.sheetOwn=false; }
@@ -2485,18 +2485,47 @@ function serviceModel() {
 // official sectors use exactly the existing server confirmation; forecasts
 // never reserve or move the aircraft.
 function autoRotation(who){const k=window.ServiceRotation?.preferenceKey(who,Date.now());try{return !!k&&localStorage.getItem(k)==='1';}catch(_){return false;}}
-function setAutoRotation(who,on){const k=window.ServiceRotation?.preferenceKey(who,Date.now());if(!k)return;try{if(on)localStorage.setItem(k,'1');else localStorage.removeItem(k);}catch(_){}}
+function flexPauseKey(who){const k=window.ServiceRotation?.preferenceKey(who,Date.now());return k?k.replace('rotationAuto','flexPause'):null;}
+function flexPaused(who){const k=flexPauseKey(who);try{return !!k&&localStorage.getItem(k)==='1';}catch(_){return false;}}
+function setFlexPause(who,on){const k=flexPauseKey(who);if(!k)return;try{if(on)localStorage.setItem(k,'1');else localStorage.removeItem(k);}catch(_){}}
+function setAutoRotation(who,on){const k=window.ServiceRotation?.preferenceKey(who,Date.now());if(!k)return;try{if(on){localStorage.setItem(k,'1');setFlexPause(who,false);}else{localStorage.removeItem(k);setFlexPause(who,true);}}catch(_){}}
+function flexToday(data,now=Date.now()){const d=new Date(now).toISOString().slice(0,10);return data?.day===d&&data.active===true&&Array.isArray(data.days)?data.days.find(x=>x.day===d&&x.active===true&&/^[A-Z0-9]{4}$/.test(x.base||''))||null:null;}
+function restMessage(r){
+ if(r?.status==='review')return 'Arrivée précédente non confirmée. Aucun nouveau service avant vérification.';
+ if(r?.status==='rest'&&r.rest?.ready_at)return 'Repos obligatoire (simulation) jusqu’au '+serviceTime(Date.parse(r.rest.ready_at))+'.';
+ if(r?.status==='empty')return 'Disponible 24 h · aucun service compatible pour le moment. Nouveau calcul automatique.';
+ if(r?.status==='busy')return 'Disponible 24 h · réservation en cours, aucun nouveau service.';
+ if(r?.status==='not-generated')return 'Disponible 24 h · programme officiel du jour pas encore généré.';
+ if(r?.status==='ready'||r?.status==='existing')return 'Disponible 24 h · service calculé automatiquement.';
+ return 'Disponible 24 h · service en cours de vérification.';
+}
+async function stopFlexToday(who){
+ setAutoRotation(who,false);
+ let f=S.flexStatus?.who===who?S.flexStatus:null;
+ try{if(!f?.base){const read=await afv.assignmentRequest('flex-read',{});const verified=await afv.pilotAccess();if(verified?.status!=='active'||verified.matricule!==who)return;f=read?.ok?flexToday(read.data):null;}if(!f?.base)return;const r=await afv.assignmentRequest('flex-calendar',{days:[new Date().toISOString().slice(0,10)],base:f.base,active:false,replace:false});
+ if(r?.ok&&S.serviceAccess?.matricule===who)S.flexStatus=null;}catch(_){}
+}
 async function refreshServiceRotation(){
  const who=S.serviceAccess?.matricule,m=serviceModel();
  if(!who||!m?.authorized||m.mode!=='auto_official'||S.rotationBusy||S.flight||S.serviceBusy||S.freeFlight)return;
  S.rotationBusy=true;let result=null;
  try{
   const a=await afv.pilotAccess();if(a?.status!=='active'||a.matricule!==who)return;
+  const flexRead=await afv.assignmentRequest('flex-read',{}),f=flexRead?.ok?flexToday(flexRead.data):null;
+  if(S.serviceAccess?.matricule!==who||S.freeFlight||S.flight)return;
+  S.flexStatus=f?{who,base:f.base,status:'checking',rest:flexRead.data.rest}:null;
+  if(f&&!flexPaused(who)&&!(S.gen.flight&&!S.gen.flight.doneAt)){
+   const prep=await afv.assignmentRequest('flex-prepare',{}),verified=await afv.pilotAccess();
+   if(verified?.status!=='active'||verified.matricule!==who||S.serviceAccess?.matricule!==who||S.freeFlight||S.flight)return;
+   S.flexStatus={who,base:f.base,...(prep?.ok?prep.data:{status:'checking',rest:flexRead.data.rest})};
+   if(prep?.ok&&['ready','existing'].includes(prep.data?.status)){setAutoRotation(who,true);if(prep.data.status==='ready')S.plan2.data=await afv.getPlanning(true,false);}
+   else {S.rotationToday=null;return;}
+  }
   const r=await afv.assignmentRequest('rotation-today',{}),b=await afv.pilotAccess();
   if(b?.status!=='active'||b.matricule!==who||S.serviceAccess?.matricule!==who||S.freeFlight||S.flight)return;
   result=r?.ok?window.ServiceRotation.parse(r.data,Date.now()):null;
   S.rotationToday=result?{...result,who}:null;
-  const current=serviceModel(),active=autoRotation(who);
+  const current=serviceModel(),active=autoRotation(who)&&(!f||!flexPaused(who)&&['ready','existing'].includes(S.flexStatus?.status));
   if(window.ServiceRotation.mayConfirm({active,rotation:result,flight:S.flight,localPending:S.gen.flight&&!S.gen.flight.doneAt,model:current,now:Date.now()})){
    const c=result.candidate;
    const accepted=await afv.assignmentRequest(c.operation==='claim'?'rotation-claim':'late-confirm',c.operation==='claim'?{expected:c.expected}:c);
@@ -2517,16 +2546,22 @@ function rotationPanel(m){
  const count=all.length,block=all.reduce((a,f)=>a+(Number(f.blockMin)||0),0);
  let html='<section class="service-rotation"><div class="row between wrap"><div><h3>Ma rotation complète</h3><span class="muted small">'+(count?count+' secteur(s) · bloc prévu '+e(serviceMins(block)):'Aucun secteur compatible confirmé')+'</span></div>';
  html+='<button type="button" class="btn '+(enabled?'ghost':'red')+' small" data-service-rotation="'+(enabled?'off':'on')+'"'+(S.rotationBusy||S.serviceBusy||S.flight||S.freeFlight?' disabled':'')+'>'+(enabled?'Arrêter le service automatique':'Planifier automatiquement ma journée')+'</button></div>';
+ const flex=S.flexStatus?.who===m.matricule?S.flexStatus:null;
+ if(flex)html+='<p class="crew-calendar-status"><b>'+e(flexPaused(m.matricule)?'Service automatique en pause.':restMessage(flex))+'</b> · disponibilité 24 h ≠ service continu.</p>';
  if(r?.slotEnd)html+='<p class="muted small">Fin du créneau : '+e(serviceTime(r.slotEnd))+'</p>';
  if(all.length){html+='<div class="service-rotation-rows">'+all.map((f,i)=>'<div class="service-rotation-row"><b>'+String(i+1).padStart(2,'0')+'</b><div><strong>'+e(f.number+' · '+f.from+' → '+f.to)+'</strong><small>'+e(f.reg+' · '+f.type)+'</small></div><div><strong>'+e(serviceTime(f.depEst)+' – '+serviceTime(f.arrEst))+'</strong><small>'+e(serviceMins(f.blockMin))+'</small></div><span class="service-rotation-status '+e(f.status)+'">'+(f.status==='completed'?'Effectué':f.status==='assigned'?'Affecté':'Prévisionnel')+'</span></div>').join('')+'</div>';}
- if(!r)html+='<p class="muted small">Projection complète indisponible : actualise ou installe le module serveur. Les affectations existantes restent visibles.</p>';
+ if(!r&&!flex)html+='<p class="muted small">Projection complète indisponible : actualise ou installe le module serveur. Les affectations existantes restent visibles.</p>';
  else if(r.status==='review')html+='<p class="muted small">Position, arrivée ou conditions à vérifier avant de poursuivre.</p>';
  else if(!all.length)html+='<p class="muted small">Aucun vol supplémentaire compatible avec ton créneau et la flotte.</p>';
  html+='<p class="muted small">'+(enabled?'Service automatique actif. Le prochain secteur sera affecté seulement après revalidation réelle.':'Un clic active l’affectation des secteurs de ce service, sans réserver les avions.')+' Les secteurs prévisionnels peuvent changer après une arrivée ou un aléa. Vol libre toujours possible.</p></section>';
  return html;
 }
 if(typeof afv.on==='function'){
-setInterval(()=>{if($('tab-planning')?.classList?.contains('on')||autoRotation(S.serviceAccess?.matricule))void refreshServiceRotation();},60000);
+window.addEventListener('lat:flex-changed',ev=>{const who=ev.detail?.matricule,today=new Date().toISOString().slice(0,10);if(!who||who!==S.serviceAccess?.matricule||!ev.detail?.days?.includes(today))return;if(ev.detail.active){setFlexPause(who,false);void loadPlanning(true,false);}else{setAutoRotation(who,false);S.flexStatus=null;renderPilotService();}});
+let flexBackgroundBusy=false;
+async function flexBackground(){if(S.flight||S.freeFlight||S.serviceBusy||S.rotationBusy||flexBackgroundBusy)return;flexBackgroundBusy=true;
+ try{const access=await afv.pilotAccess();if(access?.status!=='active'||flexPaused(access.matricule))return;const r=await afv.assignmentRequest('flex-read',{});if(!r?.ok||!flexToday(r.data))return;if(S.serviceAccess?.matricule!==access.matricule)await loadPlanning(true,false);else await refreshServiceRotation();}catch(_){}finally{flexBackgroundBusy=false;}}
+setInterval(()=>{if($('tab-planning')?.classList?.contains('on')||autoRotation(S.serviceAccess?.matricule))void refreshServiceRotation();else void flexBackground();},60000);
 afv.on('hangar:completion',x=>{if(x?.status==='done'&&autoRotation(S.serviceAccess?.matricule))void refreshServiceRotation();});
 }
 const serviceTime=t=>{if(!Number.isFinite(t)||t<=0||!Number.isFinite(new Date(t).getTime()))return 'Non renseigné';const iso=new Date(t).toISOString();return iso.slice(8,10)+'/'+iso.slice(5,7)+' · '+iso.slice(11,16)+'Z';};
@@ -2758,7 +2793,7 @@ $('pilotService')?.addEventListener('click',async ev=>{
   if(toggle){const m=serviceModel();if(!m?.authorized||m.mode!=='auto_official'||S.rotationBusy||S.serviceBusy||S.flight||S.freeFlight)return;
     const on=toggle.dataset.serviceRotation==='on';
     if(on&&!window.confirm('Activer le service automatique de la journée ? Le premier départ compatible et les suites revalidées après chaque arrivée pourront être affectés automatiquement, sans réservation. Tu peux arrêter à tout moment.'))return;
-    setAutoRotation(m.matricule,on);renderPilotService();if(on)await refreshServiceRotation();return;
+    if(on){setAutoRotation(m.matricule,true);renderPilotService();await refreshServiceRotation();}else{await stopFlexToday(m.matricule);renderPilotService();}return;
   }
   const reviewCancel=ev.target.closest('[data-service-review-cancel]');
   if(reviewCancel){const i=Number(reviewCancel.dataset.serviceReviewCancel);if(Number.isInteger(i)&&i>=0)await cancelOwnAssignment(serviceModel()?.reviewedAssignments?.[i]);return;}
