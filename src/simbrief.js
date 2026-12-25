@@ -104,10 +104,14 @@ function parseOfp(j) {
     // pour le briefing de Max
     alternate: { icao: str((j.alternate || {}).icao_code), name: str((j.alternate || {}).name), rwy: str((j.alternate || {}).plan_rwy), notams: notamsFor(j, str((j.alternate || {}).icao_code).toUpperCase(), 'alternate') },
     pax: num((j.weights || {}).pax_count),
+    paxCountKnown: (j.weights || {}).pax_count != null && str((j.weights || {}).pax_count) !== '' && Number.isFinite(Number((j.weights || {}).pax_count)),
     zfwKg: Math.round(toKg((j.weights || {}).est_zfw)) || null,
     towKg: Math.round(toKg((j.weights || {}).est_tow)) || null,
+    ldwKg: Math.round(toKg((j.weights || {}).est_ldw)) || null,
+    payloadKg: (j.weights || {}).payload != null && str(j.weights.payload)!=='' && Number.isFinite(Number(j.weights.payload)) ? Math.round(toKg(j.weights.payload)) : null,
+    cargoKg: (j.weights || {}).cargo != null && str(j.weights.cargo)!=='' && Number.isFinite(Number(j.weights.cargo)) ? Math.round(toKg(j.weights.cargo)) : null,
     costIndex: str(g.costindex),
-    avgWindComp: num(g.avg_wind_comp),
+    avgWindComp: num(g.avg_wind_comp), windCompKnown: g.avg_wind_comp != null && str(g.avg_wind_comp)!=='' && Number.isFinite(Number(g.avg_wind_comp)),
     schedOut: num((j.times || {}).sched_out) ? num((j.times || {}).sched_out) * 1000 : null,
     schedOff: num((j.times || {}).sched_off) ? num((j.times || {}).sched_off) * 1000 : null,
     schedOn: num((j.times || {}).sched_on) ? num((j.times || {}).sched_on) * 1000 : null,
@@ -115,7 +119,7 @@ function parseOfp(j) {
     taxiOutSec: num((j.times || {}).taxi_out) || null,
     taxiInSec: num((j.times || {}).taxi_in) || null,
     metarAltn: str((j.weather || {}).altn_metar),
-    tafDep: str((j.weather || {}).orig_taf), tafArr: str((j.weather || {}).dest_taf),
+    tafDep: str((j.weather || {}).orig_taf), tafArr: str((j.weather || {}).dest_taf), tafAltn: str((j.weather || {}).altn_taf),
     blockSec: num((j.times || {}).est_block) || null,
     fuel: (() => { const F = j.fuel || {}; const k = (v) => (v != null && v !== '' ? Math.round(toKg(v)) : null);
       return { taxi: k(F.taxi), trip: k(F.enroute_burn), contingency: k(F.contingency), alternate: k(F.alternate_burn), reserve: k(F.reserve), extra: k(F.extra), minTakeoff: k(F.min_takeoff), takeoff: k(F.plan_takeoff), landing: k(F.plan_landing), ramp: k(F.plan_ramp) }; })()

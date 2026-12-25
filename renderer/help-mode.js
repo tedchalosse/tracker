@@ -171,6 +171,8 @@
   'assign-day':E('Direction : action groupée explicite pour enregistrer des affectations admissibles. Aucun avion réservé automatiquement.','booking')
  };
  const data={
+  'service-duty':E('Affiche la feuille PDF de la journée entière, avec secteurs affectés et prévisionnels. Ne réserve aucun vol.'),
+  'service-ofp':E('Ouvre le dossier de vol du secteur réservé à partir du dossier SimBrief exact. Consultation ou PDF, sans nouvelle réservation.'),
   'service-rotation-refresh':E('Recalcule la rotation retenue selon ta disponibilité, tes qualifications et la flotte. Pas d’affectation.'),
   'service-rotation-select':E('Prépare le prochain secteur prévu par la compagnie. Après ton accord, ce départ est affecté et l’avion réservé si disponible, puis le dossier de préparation est ouvert.','booking'),
   'service-assigned':E('Réserve l’avion du vol déjà affecté, puis prépare le dossier SimBrief et la feuille de service.','booking'),

@@ -1337,12 +1337,12 @@ app.whenReady().then(() => {
   });
 
   let servicePdfBusy=false;
-  let servicePreview=null, servicePreviewSequence=0;
+  let servicePreview=null, servicePreviewSequence=0, serviceFlightDossier=null;
   // A preview stays in memory; no PDF file is written until the pilot explicitly saves.
   function previewService(document,who){
     const previewId=String(++servicePreviewSequence);
     servicePreview={id:previewId,who,document,expires:Date.now()+30*60000};
-    return {ok:true,previewId,previewHtml:servicePdf.html(document),previewMatricule:who};
+    return {ok:true,previewId,previewHtml:servicePdf.html(document),previewMatricule:who,previewKind:document.kind==='flight-dossier'?'flight-dossier':'service',previewFlight:document.kind==='flight-dossier'?document.flight.number:null};
   }
   handlePilot('pilot-service:save',async(_e,request)=>{
     const p=servicePreview,who=serviceWho();
@@ -1363,26 +1363,49 @@ app.whenReady().then(() => {
     const who=serviceWho();if(!who)return {ok:false,error:'Identité pilote non confirmée.'};
     const still=()=>serviceWho()===who;
     const pdfInput=()=>{const now=Date.now();return {now,access:{status:'active',matricule:who},pilotName:store.settings.pilot,ownConfirmed:store.genPilotMatricule===who,flight:store.genFlight,day:store.genDay,reports:allReports(),inFlight:!!flight||flightStarting,manualPlan:serviceManual?.who===who&&serviceManual.id===store.settings.simbrief?serviceManual.plan:null,program:serviceProgramView(now),hg:serviceHangar?.who===who?serviceHangar.data:null,book:serviceBook?.who===who?serviceBook.data:null,presentation:request?.presentation};};
-    const input=pdfInput(),document=servicePdf.build(input);if(!document)return {ok:false,error:'Sélectionne un vol ou consulte d’abord ton dossier SimBrief.'};
-    const dispatch=require('./service-dispatch'),before=dispatch.candidate(input);
+    const input=pdfInput(),dispatch=require('./service-dispatch');
+    if(request?.flightDossier===true){
+      // Never use arbitrary renderer-provided OFP values. Read the matching booked flight and the last authenticated SimBrief import.
+      const expected=request.expected,f=dispatch.candidate({...input,inFlight:false});
+      if(!expected||!input.ownConfirmed||!input.flight||input.flight.doneAt||!dispatch.matchesExpected(input.flight,expected))return {ok:false,error:'Le vol préparé ne correspond plus.'};
+      if(serviceFlightDossier?.who===who&&dispatch.matchesExpected(serviceFlightDossier.document.flight,expected)&&flight&&flight.pilotMatricule===who&&flight.plannedKey===serviceFlightDossier.document.flight.key&&flight.companyReg===serviceFlightDossier.document.flight.reg)return previewService(serviceFlightDossier.document,who);
+      if(!f?.booked||!dispatch.matchesExpected(f,expected))return {ok:false,error:'Réservation du secteur non confirmée.'};
+      const id=store.settings.simbrief;if(!id)return {ok:false,error:'Configure ton compte SimBrief.'};
+      servicePdfBusy=true;try{
+        const cached=serviceManual?.who===who&&serviceManual.id===id?serviceManual.full:null;
+        const p=dispatch.reusablePlan(cached,f,Date.now(),allReports())?cached:await dispatch.lookupExisting(f,id,fetchOfp,Date.now(),allReports());
+        const verified=dispatch.candidate({...pdfInput(),inFlight:false});
+        if(!still()||id!==store.settings.simbrief||!dispatch.same(f,verified))return {ok:false,error:'Le vol ou le compte a changé.'};
+        const d=servicePdf.dossierBuild({plan:p,flight:verified,who,pilot:store.settings.pilot,now:Date.now(),reports:allReports()});
+        if(!d)return {ok:false,error:'Génère le dossier SimBrief exact de ce vol (Generate Flight), puis réessaie.'};
+        serviceFlightDossier={who,document:d};return previewService(d,who);
+      }catch(_){return {ok:false,error:'Dossier SimBrief indisponible.'};}finally{servicePdfBusy=false;}
+    }
+    const before=dispatch.candidate(input);
     if(request?.expected&&!dispatch.matchesExpected(before,request.expected))return {ok:false,error:'Le secteur confirmé a changé. Actualise Ma journée avant de préparer le vol.'};
     servicePdfBusy=true;try{
+      let rotationData=null;
+      if((request?.dayOnly===true||request?.includeRotation===true)&&input.program?.source?.autoMode==='auto_official'){chatProfile();const r=await opWithin(()=>assignmentPortal.request(chat,'rotation-today',{}),null);if(!still())return {ok:false,error:'Compte modifié.'};if(r?.ok)rotationData=r.data;}
+      const freshInput=pdfInput();const document=servicePdf.buildDuty(freshInput,rotationData)||servicePdf.build(freshInput);if(!document)return {ok:false,error:'Aucun service confirmé ni prévisionnel disponible.'};
       const enriched=await servicePdf.withGates(document,{lookup:(route,timeout)=>sim.plannedServiceGates(route,timeout),expected:before,stillAuthorized:still});
       if(!still())return {ok:false,error:'Compte modifié : aperçu indisponible.',dispatchOpened:false};
-      const currentDocument=servicePdf.build(pdfInput());
+      const latestInput=pdfInput();const currentDocument=servicePdf.buildDuty(latestInput,rotationData)||servicePdf.build(latestInput);
       if(!currentDocument||JSON.stringify(currentDocument.rows.map(servicePdf.gateKey))!==JSON.stringify(document.rows.map(servicePdf.gateKey)))return {ok:false,error:'Le service a changé. Actualise Ma journée avant de préparer la feuille.'};
       const local=previewService(enriched,who);
       const denied=()=>({ok:false,error:'Compte modifié : aperçu indisponible.',dispatchOpened:false});
       if(!still())return denied();
       // Only the verified SimBrief redirect opens externally. The preview is never written to disk here.
-      if(!before)return {...local,dispatchOpened:false};
+      if(request?.dayOnly===true||!before)return {...local,dispatchOpened:false};
       const after=dispatch.candidate(pdfInput());if(!dispatch.same(before,after))return {...local,dispatchOpened:false};
       // Check the configured pilot's existing OFP before opening a generation form.
       const simbriefId=store.settings.simbrief;
       const existing=simbriefId?await dispatch.lookupExisting(after,simbriefId,fetchOfp,Date.now(),allReports()):null;
       if(!still()||simbriefId!==store.settings.simbrief)return denied();
       const verified=dispatch.candidate(pdfInput());if(!dispatch.same(after,verified))return {...local,dispatchOpened:false};
-      if(existing&&dispatch.reusablePlan(existing,verified,Date.now(),allReports()))return {...local,dispatchOpened:false,dispatchExisting:true,dispatchFlight:verified,...(verified.booked?{dispatchPlan:existing}:{})};
+      if(existing&&dispatch.reusablePlan(existing,verified,Date.now(),allReports())){
+        if(verified.booked){const d=servicePdf.dossierBuild({plan:existing,flight:verified,who,pilot:store.settings.pilot,now:Date.now(),reports:allReports()});if(d){serviceFlightDossier={who,document:d};return {...previewService(d,who),dispatchOpened:false,dispatchExisting:true,dispatchFlight:verified,dispatchPlan:existing};}}
+        return {...local,dispatchOpened:false,dispatchExisting:true,dispatchFlight:verified,...(verified.booked?{dispatchPlan:existing}:{})};
+      }
       const link=dispatch.url(verified);if(!link)return {...local,dispatchOpened:false};
       try{await shell.openExternal(link);return still()?{...local,dispatchOpened:true,dispatchFlight:verified}:denied();}catch(_){return still()?{...local,dispatchOpened:false,dispatchError:true}:denied();}
     }catch(_){return {ok:false,error:'Impossible de générer l’aperçu de la feuille.'};}finally{servicePdfBusy=false;}
@@ -1777,7 +1800,7 @@ app.whenReady().then(() => {
   const servicePdf=require('./pilot-service-pdf');
   let serviceManual=null,serviceHangar=null,serviceBook=null;
   const serviceWho=()=>pilotAccess.allowed?pilotAccess.state.matricule:'';
-  handlePilot('simbrief:load', async () => {const who=serviceWho(),id=store.settings.simbrief;const p=await fetchOfp(id);if(who&&who===serviceWho()&&id===store.settings.simbrief){serviceManual={who,id,plan:servicePdf.pruneOFP(p)};}return p;});
+  handlePilot('simbrief:load', async () => {const who=serviceWho(),id=store.settings.simbrief;const p=await fetchOfp(id);if(who&&who===serviceWho()&&id===store.settings.simbrief){serviceManual={who,id,plan:servicePdf.pruneOFP(p),full:p};}return p;});
   // vol de démonstration : réservé à la direction (admin du tracker), vérifié auprès du serveur
   const adminNow = async () => { try { chatProfile(); await chat.session(); return !!(chat.me && chat.me.admin); } catch (e) { return false; } };
   handlePilot('app:isAdmin', () => adminNow());

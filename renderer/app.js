@@ -1332,6 +1332,7 @@ async function checkSimbrief() {
     if (!S.flight && S.sbWatch===w && (w.exact?reusableServicePlan(p,w.f):samePlan(p,w.f)&&p.generatedAt&&p.generatedAt>=w.since-120000)) {
       clearInterval(S.nextPoll); S.sbWatch = null;
       S.plan2.dayErr=''; S.rotationBlocked=false; S.plan = p; renderPlan(); renderMissionHint(); renderDayNext(); try { renderPlanning(); } catch (e) { /* rien */ }
+      if(w.exact&&S.gen?.sheetOwn===true&&sameServiceExpected(S.gen.flight,w.f))void openFlightDossier(serviceExpected(w.f),true);
       maxSays('Plan ' + (w.num || '') + ' ' + w.f.from + ' → ' + w.f.to + ' reçu de SimBrief et chargé dans le tracker' + (p.fuelPlanKg ? ', carburant prévu ' + Math.round(p.fuelPlanKg).toLocaleString('fr-FR') + ' kilos' : '') + '.');
     }
   } catch (e) { /* pas encore de plan ou SimBrief injoignable */ } finally { S.sbBusy = false; if(S.sbWatch===w&&Date.now()-w.since>=120000&&!S.plan2.dayErr){S.plan2.dayErr='Plan pas encore reçu. Tu peux réessayer l’import après Generate Flight.';renderPilotService();} }
@@ -2528,7 +2529,7 @@ function rotationPanel(m){
  const all=window.ServiceRotation.combine(m,r,Date.now()),e=esc;
  const count=all.length,block=all.reduce((a,f)=>a+(Number(f.blockMin)||0),0);
  let html='<section class="service-rotation"><div class="row between wrap"><div><h3>Ma rotation complète</h3><span class="muted small">'+(count?count+' secteur(s) · bloc prévu '+e(serviceMins(block)):'Aucun secteur compatible confirmé')+'</span></div>';
- html+='<button type="button" class="btn ghost small" data-service-rotation-refresh'+(S.rotationBusy||S.serviceBusy||S.flight||S.freeFlight?' disabled':'')+'>Recalculer mon planning</button></div>';
+ html+='<div class="row wrap">'+(count?'<button type="button" class="btn ghost small" data-service-duty'+(S.serviceBusy?' disabled':'')+'>Feuille de service PDF</button>':'')+'<button type="button" class="btn ghost small" data-service-rotation-refresh'+(S.rotationBusy||S.serviceBusy||S.flight||S.freeFlight?' disabled':'')+' >Recalculer mon planning</button></div></div>';
  const flex=S.flexStatus?.who===m.matricule?S.flexStatus:null;
  if(flex)html+='<p class="crew-calendar-status"><b>'+e(restMessage(flex))+'</b> · disponibilité 24 h ≠ service continu.</p>';
  if(r?.slotEnd)html+='<p class="muted small">Fin du créneau : '+e(serviceTime(r.slotEnd))+'</p>';
@@ -2569,7 +2570,7 @@ function renderPilotService(){
     const prepared=local&&S.gen.flight&&!S.gen.flight.doneAt;
     const dispatchUnavailable=!!S.plan2.dayErr||!S.store?.settings?.simbrief;
     const action=assigned&&!c.localPrepared?'<button type="button" class="btn red" data-service-assigned'+(!m.canPrepare||S.serviceBusy?' disabled':'')+'>Réserver et préparer ce vol</button>':prepared&&!planOk&&(!S.sbWatch||S.plan2.dayErr)?'<a class="btn red" data-daysb href="'+e(planSimbrief(S.gen.flight))+'" target="_blank" rel="noopener">Ouvrir SimBrief</a>':'';
-    html+='<div class="service-actions row wrap">'+action+(assigned&&!c.localPrepared&&c.booking!=='confirmed'&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-return-preview'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Revenir au prévisionnel</button>':'')+(assigned&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-cancel'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Annuler ce vol</button>':'')+(prepared&&!planOk&&S.plan2.dayErr?'<button type="button" class="btn ghost" data-dayload>Réessayer l’import</button>':'')+(prepared&&!planOk&&dispatchUnavailable?'<button type="button" class="btn ghost" data-service-dispatch>Utiliser LAT Dispatch</button>':'')+(planOk?'<span class="muted small">✓ '+(S.plan?.latDispatch?'Dossier LAT Dispatch chargé':'Plan SimBrief chargé')+'</span>':prepared?'<span class="muted small">'+e(S.plan2.dayErr||'Le plan sera chargé automatiquement après Generate Flight.')+'</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'</div>';
+    html+='<div class="service-actions row wrap">'+action+(assigned&&!c.localPrepared&&c.booking!=='confirmed'&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-return-preview'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Revenir au prévisionnel</button>':'')+(assigned&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-cancel'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Annuler ce vol</button>':'')+(prepared&&!planOk&&S.plan2.dayErr?'<button type="button" class="btn ghost" data-dayload>Réessayer l’import</button>':'')+(prepared&&!planOk&&dispatchUnavailable?'<button type="button" class="btn ghost" data-service-dispatch>Utiliser LAT Dispatch</button>':'')+(prepared&&c.booking==='confirmed'&&S.plan&&!S.plan.latDispatch&&samePlan(S.plan,S.gen.flight)&&exactServicePlan(S.plan,S.gen.flight)?'<button type="button" class="btn ghost" data-service-ofp'+(S.serviceBusy?' disabled':'')+'>Dossier de vol SimBrief PDF</button>':'')+(planOk?'<span class="muted small">✓ '+(S.plan?.latDispatch?'Dossier LAT Dispatch chargé':'Plan SimBrief chargé')+'</span>':prepared?'<span class="muted small">'+e(S.plan2.dayErr||'Le plan sera chargé automatiquement après Generate Flight.')+'</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'</div>';
   }else if(m.reviewedAssignments?.length){
     // The following explicit review panel replaces the misleading empty state.
   }else if(m.localUnavailable){
@@ -2615,7 +2616,7 @@ async function showServicePreview(result,expectedWho){
   const dialog=document.createElement('dialog');dialog.id='servicePdfPreview';dialog.className='service-pdf-preview';
   dialog.setAttribute('aria-labelledby','servicePdfPreviewTitle');
   const bar=document.createElement('div');bar.className='service-pdf-toolbar';
-  const heading=document.createElement('div');heading.id='servicePdfPreviewTitle';heading.textContent='Feuille de service pilote';
+  const heading=document.createElement('div');heading.id='servicePdfPreviewTitle';heading.textContent=result.previewKind==='flight-dossier'?'Dossier de vol · '+(result.previewFlight||'SimBrief'):'Feuille de service pilote';
   const close=document.createElement('button');close.type='button';close.className='btn ghost';close.textContent='Fermer';close.addEventListener('click',closeServicePreview);
   const actions=document.createElement('div');actions.className='service-pdf-actions';
   const save=document.createElement('button');save.type='button';save.className='btn red';save.textContent='Enregistrer le PDF';
@@ -2628,18 +2629,29 @@ async function showServicePreview(result,expectedWho){
     }catch(_){status.textContent='PDF non enregistré.';save.disabled=false;}
   });actions.append(save);}
   actions.append(close);bar.append(heading,status,actions);dialog.append(bar);
-  const frame=document.createElement('iframe');frame.title='Feuille de service pilote';frame.setAttribute('sandbox','');frame.referrerPolicy='no-referrer';frame.srcdoc=result.previewHtml;
+  const frame=document.createElement('iframe');frame.title=heading.textContent;frame.setAttribute('sandbox','');frame.referrerPolicy='no-referrer';frame.srcdoc=result.previewHtml;
   const sheetLayout=document.createElement('div');sheetLayout.className='identity-sheet-layout';
   const briefing=document.createElement('aside');briefing.className='identity-sheet-briefing';
-  const dispatchStatus=result.dispatchExisting?(result.dispatchPlan?'Dossier SimBrief existant reconnu ; import automatique.':'Dossier SimBrief existant reconnu ; réserve le vol pour l’importer.'):result.dispatchOpened?'SimBrief ouvert et prérempli : clique sur Generate Flight.':result.dispatchError?'Ouverture SimBrief impossible. Les options de secours restent dans Ma journée.':'Feuille prévisionnelle : aucun nouveau départ n’est préparé.';
+  const dispatchStatus=result.previewKind==='flight-dossier'?'OFP exact vérifié : consulte et enregistre le dossier du vol.':result.dispatchExisting?(result.dispatchPlan?'Dossier SimBrief existant reconnu ; import automatique.':'Dossier SimBrief existant reconnu ; réserve le vol pour l’importer.'):result.dispatchOpened?'SimBrief ouvert et prérempli : clique sur Generate Flight.':result.dispatchError?'Ouverture SimBrief impossible. Les options de secours restent dans Ma journée.':'Feuille prévisionnelle : aucun nouveau départ n’est préparé.';
   briefing.innerHTML='<img src="assets/identity-prestige-a350.webp" alt="Illustration de la flotte LAT"><div class="identity-sheet-copy"><div class="identity-kicker">DISPATCH ÉQUIPAGE</div><h2>Dossier opérationnel.</h2><ol><li><b>Feuille pilote intégrée</b><span>Consultation dans le Tracker.</span></li><li><b>SimBrief</b><span>'+esc(dispatchStatus)+'</span></li><li><b>Import du plan</b><span>Le Tracker vérifie le dossier correspondant au vol.</span></li><li><b>LAT Dispatch</b><span>Option de secours si SimBrief reste indisponible.</span></li></ol><p>Le PDF n’est enregistré sur ton PC que si tu le souhaites.</p></div>';
   sheetLayout.append(frame,briefing);dialog.append(sheetLayout);dialog.addEventListener('close',()=>{if(result.previewId)void afv.pilotServiceSave({previewId:result.previewId,discard:true}).catch(()=>{});dialog.remove();},{once:true});
   document.body.append(dialog);try{dialog.showModal();return true;}catch(_){dialog.remove();return false;}
 }
 window.addEventListener?.('lat:service-pdf-preview',ev=>{void showServicePreview(ev.detail,S.serviceAccess?.matricule);});
 window.addEventListener?.('pagehide',closeServicePreview);
+async function openFlightDossier(expected,automatic=false){
+  const who=S.serviceAccess?.matricule;if(!who||!expected)return;
+  try{const r=await afv.pilotServicePdf({flightDossier:true,expected});if(S.serviceAccess?.matricule!==who)return;
+    if(r?.ok){const opened=await showServicePreview(r,who);if(opened)S.serviceMessage='Dossier du vol '+expected.number+' prêt à consulter ou enregistrer.';}
+    else if(!automatic)S.serviceMessage=r?.error||'Dossier indisponible.';
+  }catch(_){if(!automatic)S.serviceMessage='Dossier SimBrief indisponible.';}finally{renderPilotService();}
+}
+async function openDutySheet(){
+ const who=S.serviceAccess?.matricule;if(!who||S.serviceBusy)return;
+ S.serviceBusy=true;try{const r=await afv.pilotServicePdf({dayOnly:true,presentation:S.servicePresentation??45});if(S.serviceAccess?.matricule===who){if(r?.ok)await showServicePreview(r,who);else S.serviceMessage=r?.error||'Feuille de journée indisponible.';}}catch(_){S.serviceMessage='Feuille de journée indisponible.';}finally{S.serviceBusy=false;renderPilotService();}
+}
 async function generateServiceSheet(expected=null,automatic=false){
-  const before=Date.now(),who=S.serviceAccess?.matricule;const request={presentation:S.servicePresentation??45,...(expected?{expected}: {})};
+  const before=Date.now(),who=S.serviceAccess?.matricule;const request={presentation:S.servicePresentation??45,includeRotation:true,...(expected?{expected}: {})};
   try{const r=await afv.pilotServicePdf(request);const opened=await showServicePreview(r,who);const local=opened?'Feuille ouverte dans le Tracker.':'Aperçu indisponible.';
     const exactBooked=r?.ok&&r.dispatchFlight?.booked&&S.serviceAccess?.matricule===who&&!S.flight&&S.gen?.sheetOwn===true&&S.gen.flight&&!S.gen.flight.doneAt&&['key','number','reg','from','to','type','depEst','arrEst'].every(k=>S.gen.flight[k]===r.dispatchFlight[k]);
     S.serviceMessage=r?.ok?(local+(r.dispatchExisting?' Dossier SimBrief existant reconnu.':r.dispatchOpened?' SimBrief est prérempli : clique sur Generate Flight.':r.dispatchError?' Ouverture SimBrief impossible.':' Aucun vol prêt à ouvrir.')):r?.canceled?'Enregistrement annulé.':r?.error||'PDF non généré.';
@@ -2773,6 +2785,8 @@ async function cancelOwnAssignment(shown,previewOnly=false){
   finally{S.serviceBusy=false;S.serviceMessage=message;renderPlanning();if(S.serviceAccess?.matricule===who)void refreshServiceRotation();}
 }
 $('pilotService')?.addEventListener('click',async ev=>{
+  if(ev.target.closest('[data-service-duty]')){await openDutySheet();return;}
+  if(ev.target.closest('[data-service-ofp]')){await openFlightDossier(serviceExpected(S.gen?.flight));return;}
   if(ev.target.closest('[data-service-reconsider]')){
    const m=serviceModel(),offer=S.rotationReconsider,who=m?.matricule;
    if(!m?.authorized||m.mode!=='auto_official'||offer?.who!==who||S.rotationToday?.status!=='empty'||S.rotationBusy||S.serviceBusy||S.flight||S.freeFlight||!window.ServiceRotation.parseReconsider(offer.expected,Date.now()))return;
