@@ -1,0 +1,21 @@
+name: Aperçu hangar groupé par modèle
+on:
+  push:
+    branches: ['preview-hangar-groupes']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx electron test/hangar-groupes-preview.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Hangar-Groupes-Maquette
+          path: ui-validation/hangar-groupes/*.png
+          if-no-files-found: error
