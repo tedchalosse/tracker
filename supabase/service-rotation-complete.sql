@@ -118,7 +118,7 @@ create or replace function public.lat_service_rotation_today() returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 declare d date:=(now() at time zone 'UTC')::date; me uuid:=auth.uid();
  cfg public.lat_auto_settings; prior public.lat_assignments; slot public.lat_assign_availability; plane public.aircraft_state;
- p jsonb; e jsonb; f jsonb; result jsonb:='[]'; best jsonb; candidates jsonb:='[]'; chosen jsonb; legs jsonb;
+ p jsonb; e jsonb; result jsonb:='[]'; best jsonb; candidates jsonb:='[]'; chosen jsonb; legs jsonb;
  dep_after timestamptz:=date_trunc('minute',now()+interval '46 minutes')+interval '1 minute';
  dutylegs int; dutyblock numeric; dutyfirst timestamptz; airlegs int; airblock int; airrotation int;
  ready timestamptz; wear int; projected_block int; flown boolean:=false; has_prior boolean;

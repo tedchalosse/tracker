@@ -2484,8 +2484,8 @@ function serviceModel() {
 // One consent per UTC service day, bound to the verified pilot. Subsequent
 // official sectors use exactly the existing server confirmation; forecasts
 // never reserve or move the aircraft.
-function autoRotation(who){const k=window.ServiceRotation.preferenceKey(who,Date.now());try{return !!k&&localStorage.getItem(k)==='1';}catch(_){return false;}}
-function setAutoRotation(who,on){const k=window.ServiceRotation.preferenceKey(who,Date.now());if(!k)return;try{if(on)localStorage.setItem(k,'1');else localStorage.removeItem(k);}catch(_){}}
+function autoRotation(who){const k=window.ServiceRotation?.preferenceKey(who,Date.now());try{return !!k&&localStorage.getItem(k)==='1';}catch(_){return false;}}
+function setAutoRotation(who,on){const k=window.ServiceRotation?.preferenceKey(who,Date.now());if(!k)return;try{if(on)localStorage.setItem(k,'1');else localStorage.removeItem(k);}catch(_){}}
 async function refreshServiceRotation(){
  const who=S.serviceAccess?.matricule,m=serviceModel();
  if(!who||!m?.authorized||m.mode!=='auto_official'||S.rotationBusy||S.flight||S.serviceBusy||S.freeFlight)return;
@@ -2511,7 +2511,7 @@ async function refreshServiceRotation(){
  finally{S.rotationBusy=false;if(S.serviceAccess?.matricule===who)renderPilotService();}
 }
 function rotationPanel(m){
- if(m.mode!=='auto_official')return '';
+ if(m.mode!=='auto_official'||!window.ServiceRotation)return '';
  const enabled=autoRotation(m.matricule),r=S.rotationToday?.who===m.matricule?S.rotationToday:null;
  const all=window.ServiceRotation.combine(m,r,Date.now()),e=esc;
  const count=all.length,block=all.reduce((a,f)=>a+(Number(f.blockMin)||0),0);
@@ -2525,8 +2525,10 @@ function rotationPanel(m){
  html+='<p class="muted small">'+(enabled?'Service automatique actif. Le prochain secteur sera affecté seulement après revalidation réelle.':'Un clic active l’affectation des secteurs de ce service, sans réserver les avions.')+' Les secteurs prévisionnels peuvent changer après une arrivée ou un aléa. Vol libre toujours possible.</p></section>';
  return html;
 }
+if(typeof afv.on==='function'){
 setInterval(()=>{if($('tab-planning')?.classList?.contains('on')||autoRotation(S.serviceAccess?.matricule))void refreshServiceRotation();},60000);
 afv.on('hangar:completion',x=>{if(x?.status==='done'&&autoRotation(S.serviceAccess?.matricule))void refreshServiceRotation();});
+}
 const serviceTime=t=>{if(!Number.isFinite(t)||t<=0||!Number.isFinite(new Date(t).getTime()))return 'Non renseigné';const iso=new Date(t).toISOString();return iso.slice(8,10)+'/'+iso.slice(5,7)+' · '+iso.slice(11,16)+'Z';};
 const serviceMins=n=>Number.isFinite(n)&&n>=0?Math.floor(Math.round(n)/60)+' h '+String(Math.round(n)%60).padStart(2,'0'):'Non renseignée';
 function renderPilotService(){
