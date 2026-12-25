@@ -1,0 +1,21 @@
+Vérification Stable 2.0.0 — Supabase (LECTURE SEULE)
+
+1. Ouvre le projet Supabase afv-chat, puis SQL Editor > New query.
+2. Ouvre LAT-Stable-2.0.0-Diagnostic-schema.sql dans un éditeur texte, copie tout, colle dans SQL Editor et clique Run.
+3. Envoie seulement la capture des 7 lignes du résultat. Ne partage jamais de mot de passe, clé, donnée pilote ou contenu de fonction.
+4. Si INCOMPLET ou A VERIFIER, n'exécute aucune migration : nous identifierons le module exact et vérifierons une sauvegarde séparément.
+
+Résultat attendu sur référence isolée complète (79 objets) :
+01 Accès / flotte (existant)        OK  11
+02 Programme / identité            OK  14
+03 Rotation / météo                 OK  16
+04 Disponibilités                   OK   8
+05 Assistance / postes (option)     OK   9
+06 Direction / Discord (option)     OK  18
+07 Motifs annulation (option)       OK   3
+
+L'absence du module 07 est possible : l'historique local des motifs fonctionne,
+la transmission Direction reste en attente. Un résultat différent ne prouve
+pas un bogue ; la révision ou les droits de production doivent être revus.
+Les empreintes SHA-256 sont comparées aux définitions SQL de référence en PostgreSQL isolé,
+aucun contenu de fonction ni ligne métier n'est affiché.

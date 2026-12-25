@@ -1,0 +1,92 @@
+name: Valider diagnostic de structure Stable 2.0.0 (lecture seule)
+on:
+  push:
+    branches: ['preview-tracker-stable-200-schema-readiness-verified']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_discord
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      PGPASSWORD: postgres
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: mock_discord
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Baseline exacte
+        run: |
+          test "$(git rev-parse HEAD^)" = "ef3689bd1ad51115ceba9996830156527bd77b5b"
+          test "$(git rev-parse HEAD^1^{tree})" = "8c5b2db3ed19c52d5a914830a9d463d1cd95a29b"
+          psql -v ON_ERROR_STOP=1 -f test/flight-cancellation-postgres.sql
+      - name: Lecture seule, baseline complète
+        shell: bash
+        run: |
+          printf 'BEGIN READ ONLY;\n\\i test/LAT-Stable-2.0.0-Diagnostic-schema.sql\nROLLBACK;\n' | psql -X -qAt -F '|' -v ON_ERROR_STOP=1 > baseline.txt
+          cat baseline.txt
+          python - <<'PY'
+          import csv
+          rows=list(csv.reader(open('baseline.txt'),delimiter='|'))
+          assert len(rows)==7,rows
+          assert all(r[1]=='OK' and int(r[2])==int(r[3]) and r[4:6]==['0','0'] for r in rows),rows
+          assert sum(int(r[2]) for r in rows)==79,rows
+          print('PASS 79 objets en 7 modules, requête strictement en transaction READ ONLY')
+          PY
+      - name: Révision antérieure, droit retiré, fonction absente (transaction isolée)
+        shell: bash
+        run: |
+          cat > variant.sql <<'SQL'
+          BEGIN;
+          CREATE OR REPLACE FUNCTION public.lat_service_rotation_options() RETURNS jsonb
+          LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$ SELECT '{}'::jsonb $$;
+          DROP FUNCTION public.lat_support_read_own();
+          REVOKE EXECUTE ON FUNCTION public.lat_cancelled_flight_record(text,uuid,timestamptz,text,text,text,text,text,text) FROM authenticated;
+          \i test/LAT-Stable-2.0.0-Diagnostic-schema.sql
+          ROLLBACK;
+          SQL
+          psql -X -qAt -F '|' -v ON_ERROR_STOP=1 -f variant.sql > variant.txt
+          cat variant.txt
+          python - <<'PY'
+          import csv
+          r={x[0][:2]:x for x in csv.reader(open('variant.txt'),delimiter='|')}
+          assert len(r)==7,r
+          assert r['03'][1]=='A VERIFIER' and r['03'][5]=='1' and 'REVISION DIFFERENTE' in r['03'][6],r
+          assert r['05'][1]=='INCOMPLET' and r['05'][4]=='1' and 'ABSENT' in r['05'][6],r
+          assert r['07'][1]=='A VERIFIER' and r['07'][5]=='1' and 'STRUCTURE/DROITS DIFFERENTS' in r['07'][6],r
+          assert all(r[g][1]=='OK' for g in ['01','02','04','06']),r
+          print('PASS révision différente, droit différent et fonction absente distingués; rollback fixture')
+          PY
+      - name: Schéma totalement absent et métadonnées uniquement
+        shell: bash
+        run: |
+          createdb lat_schema_empty
+          psql -d lat_schema_empty -X -qAt -F '|' -v ON_ERROR_STOP=1 -c 'BEGIN READ ONLY' -f test/LAT-Stable-2.0.0-Diagnostic-schema.sql -c 'ROLLBACK' > empty.txt
+          python - <<'PY'
+          import csv
+          rows=list(csv.reader(open('empty.txt'),delimiter='|'))
+          assert len(rows)==7 and all(r[1]=='INCOMPLET' and r[2]==r[4] and r[3]=='0' for r in rows),rows
+          print('PASS schéma absent: 79 objets absents, aucune lecture des tables métier')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LAT-Stable-2.0.0-diagnostic-schema-lecture-seule
+          path: |
+            test/LAT-Stable-2.0.0-Diagnostic-schema.sql
+            test/LAT-Stable-2.0.0-Diagnostic-guide.txt
+            baseline.txt
+            variant.txt
+          retention-days: 7
+          if-no-files-found: error
