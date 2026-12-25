@@ -1,0 +1,59 @@
+name: Vérifier contrôle agrégé avant diffusion Stable (PostgreSQL isolé)
+on:
+  push:
+    branches: ['preview-tracker-stable-200-rollout-aggregate']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_discord
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      PGPASSWORD: postgres
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: mock_discord
+    steps:
+      - uses: actions/checkout@v4
+      - name: Schéma complet de référence, lecture seule
+        run: |
+          psql -v ON_ERROR_STOP=1 -f test/flight-cancellation-postgres.sql
+          psql -X -qAt -F '|' -v ON_ERROR_STOP=1 -c 'BEGIN READ ONLY' -f test/LAT-Stable-2.0.0-Controle-avant-diffusion.sql -c 'ROLLBACK'
+      - name: Données synthétiques, aucune présence et cas actif/incertain
+        shell: bash
+        run: |
+          createdb lat_rollout_fixture
+          psql -d lat_rollout_fixture -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE public.lat_discord_airborne(seen_at timestamptz not null);
+          CREATE TABLE public.aircraft_bookings(kind text not null,until timestamptz not null);
+          CREATE TABLE public.lat_assignments(state text not null,dep_at timestamptz not null,arr_at timestamptz not null);
+          SQL
+          psql -d lat_rollout_fixture -X -qAt -F '|' -v ON_ERROR_STOP=1 -c 'BEGIN READ ONLY' -f test/LAT-Stable-2.0.0-Controle-avant-diffusion.sql -c 'ROLLBACK' > none.txt
+          psql -d lat_rollout_fixture -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO public.lat_discord_airborne VALUES(now()-interval '30 seconds'),(now()-interval '5 minutes'),(now()+interval '20 seconds'),(now()-interval '8 hours');
+          INSERT INTO public.aircraft_bookings VALUES('vol',now()+interval '1 hour'),('vol',now()-interval '1 hour'),('vol',now()-interval '7 hours'),('maintenance',now()+interval '1 hour');
+          INSERT INTO public.lat_assignments VALUES('planned',now()-interval '30 minutes',now()+interval '1 hour'),('planned',now()+interval '1 hour',now()+interval '2 hours'),('planned',now()-interval '2 hours',now()-interval '1 hour'),('released',now()-interval '30 minutes',now()+interval '1 hour');
+          SQL
+          psql -d lat_rollout_fixture -X -qAt -F '|' -v ON_ERROR_STOP=1 -c 'BEGIN READ ONLY' -f test/LAT-Stable-2.0.0-Controle-avant-diffusion.sql -c 'ROLLBACK' > fresh.txt
+          psql -d lat_rollout_fixture -v ON_ERROR_STOP=1 -c "DELETE FROM public.lat_discord_airborne WHERE seen_at BETWEEN now()-interval '3 minutes' AND now()+interval '15 seconds'"
+          psql -d lat_rollout_fixture -X -qAt -F '|' -v ON_ERROR_STOP=1 -c 'BEGIN READ ONLY' -f test/LAT-Stable-2.0.0-Controle-avant-diffusion.sql -c 'ROLLBACK' > uncertain.txt
+          python - <<'PY'
+          import csv
+          def one(file):
+              r=list(csv.reader(open(file),delimiter='|')); assert len(r)==1 and len(r[0])==8,r; return r[0]
+          n=one('none.txt'); f=one('fresh.txt'); u=one('uncertain.txt')
+          assert n[1:7]==['0']*6 and n[7].startswith('AUCUN SIGNAL'),n
+          assert f[1:7]==['1']*6 and f[7].startswith('ATTENDRE'),f
+          assert u[1:7]==['0','1','1','1','1','1'] and u[7].startswith('A VERIFIER'),u
+          print('PASS lecture seule agrégée, absence de signal, présence active, réservation/présence incertaine, maintenance exclue, aucune identité')
+          PY
