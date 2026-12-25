@@ -12,6 +12,12 @@ const flight=(phase=4,owner=who)=>({id:recovery.id(),mode:'sim',pilotMatricule:o
  let f=flight(),stops=0,flushes=0,finished=0,finishOK=false;
  const run=(request,extra={})=>c.stopExplicit({getFlight:()=>f,owner:()=>who,file,request,finish:()=>{finished++;if(finishOK)f=null;},stop:()=>{stops++;f=null;},flush:()=>{flushes++;},now,...extra});
  const req={confirmed:true,flightId:f.id,code:'METEO',detail:'Brouillard'};
+ const selected={key:'fixture-3146',number:'LAT3146',from:'LFPG',to:'ENGM',reg:'F-HLAW',type:'B38M',depEst:now-120*60000,arrEst:now+60*60000};
+ f.plannedKey=selected.key;f.officialAssignment=c.preparedAssignment(selected,who,now-130*60000);
+ assert.ok(f.officialAssignment);assert.equal(c.verifiedAssignment({...f,pilotMatricule:other},who),null);assert.equal(c.verifiedAssignment({...f,plannedKey:'different'},who),null);
+ assert.equal(c.verifiedAssignment({...f,plan:{...f.plan,callsign:'LAT9999'}},who),null);assert.equal(c.verifiedAssignment({...f,companyReg:'F-OTHER'},who),null);
+ assert.equal(c.preparedAssignment(selected,who,now),null);
+
  assert.equal(run({...req,confirmed:false}).ok,false);
  assert.equal(run({...req,flightId:recovery.id()}).ok,false);
  assert.equal(run({...req,code:'',detail:''}).reasonRequired,true);
@@ -21,7 +27,7 @@ const flight=(phase=4,owner=who)=>({id:recovery.id(),mode:'sim',pilotMatricule:o
  assert.equal(stops,0);assert.equal(flushes,0);assert.equal(c.read(file).length,0);
  assert.deepEqual(run(req),{ok:true,cancelled:true,recorded:true});
  assert.equal(stops,1);assert.equal(flushes,1);assert.equal(run(req).ok,false);
- const row=c.own(file,who)[0];assert.equal(row.code,'METEO');assert.equal(row.detail,'Brouillard');assert.equal(row.sync,'pending');
+ const row=c.own(file,who)[0];assert.equal(row.code,'METEO');assert.equal(row.detail,'Brouillard');assert.equal(row.sync,'pending');assert.equal(row.official.number,'LAT3146');assert.equal(row.official.depEst,selected.depEst);assert.equal(row.official.owner,undefined);
  assert.equal(c.own(file,other).length,0);assert.equal(c.has(file,req.flightId,who),true);assert.equal(c.has(file,req.flightId,other),false);
  assert.deepEqual(Object.keys(c.payload(c.read(file)[0])).sort(),['p_at','p_code','p_detail','p_event_id','p_expected_matricule','p_flight','p_from','p_reg','p_to']);
  assert.doesNotMatch(fs.readFileSync(file,'utf8'),/never transmitted|not shared|coordinates|simbrief/i);

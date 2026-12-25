@@ -65,4 +65,5 @@
 .service-rotation-status{border-radius:4px;padding:5px 8px;font-size:12px;font-weight:bold;background:#584e27;color:#fff1b4}
 .service-rotation-status.assigned{background:#263f68;color:#e5f1ff}
 .service-rotation-status.completed{background:#184e3a;color:#c5f7df}
+.service-rotation-status.expired{background:#654727;color:#ffe6b7;max-width:145px;white-space:normal;text-align:center}
 @media(max-width:700px){.service-rotation-row{grid-template-columns:24px 1fr auto;gap:6px}.service-rotation-row>div:nth-child(3){grid-column:2/4}.service-rotation-status{grid-column:3;grid-row:1}}

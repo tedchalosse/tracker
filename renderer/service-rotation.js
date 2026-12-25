@@ -46,10 +46,14 @@ function activeRows(model,now){
 function combine(model,rotation,now){
  const own=activeRows(model,now),forecast=rotation?.date===date(now)?rotation.rows:[];
  const keys=new Set(own.map(f=>f.number.replace(/^LAT0+/,'LAT')));
- const last=own.at(-1);
+ const actual=own.map(f=>({...f,status:f.reportAt?'completed':f.arrEst<=now?'expired':'assigned'}));
+ const last=actual.at(-1);
  const future=forecast.filter(f=>!keys.has(f.number.replace(/^LAT0+/,'LAT')));
- if(last&&future.length&&(future[0].reg!==last.reg||future[0].type!==last.type||future[0].from!==last.to||future[0].depEst<last.arrEst))return own.map(f=>({...f,status:f.reportAt?'completed':'assigned'}));
- return [...own.map(f=>({...f,status:f.reportAt?'completed':'assigned'})),...future].sort((a,b)=>a.depEst-b.depEst);
+ // Expiry is not completion or cancellation. A new independently eligible
+ // server candidate may be shown, but never extrapolate from an unverified arrival.
+ const independent=last?.status==='expired'&&rotation?.status==='ready'&&!!rotation.candidate&&!actual.some(f=>f.status==='assigned');
+ if(last&&future.length&&!independent&&(last.status==='expired'||future[0].reg!==last.reg||future[0].type!==last.type||future[0].from!==last.to||future[0].depEst<last.arrEst))return actual;
+ return [...actual,...future].sort((a,b)=>a.depEst-b.depEst);
 }
 function preferenceKey(who,now){return /^LAT\d{3,19}$/.test(who||'')?'lat.rotationAuto.'+who+'.'+date(now):null;}
 function mayConfirm({explicit,rotation,flight,localPending,model,now}){

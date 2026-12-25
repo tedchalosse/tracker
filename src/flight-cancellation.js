@@ -9,6 +9,18 @@ const ownerOK=who=>typeof who==='string'&&/^LAT[0-9]{3,19}$/.test(who);
 const code=(x,re)=>typeof x==='string'&&re.test(x)?x:null;
 const icao=x=>code(x,/^[A-Z0-9]{4}$/);
 const flightNo=x=>code(x,/^[A-Z0-9]{2,12}$/);
+// Exact local audit evidence only: captured from the verified personal server programme
+// at selection, and tied to the same tracked flight. Never sent to a release RPC.
+function preparedAssignment(selection,who,confirmedAt){
+ const f=selection;
+ if(!ownerOK(who)||!f||typeof f.key!=='string'||!f.key||f.key.length>160||!/^LAT[0-9]{2,4}[A-Z]?$/.test(f.number||'')||!icao(f.from)||!icao(f.to)||f.from===f.to||!code(f.reg,/^[A-Z0-9-]{3,10}$/)||!['A319','A320','A321','A359','B738','B38M','B77W'].includes(f.type)||!Number.isFinite(f.depEst)||!Number.isFinite(f.arrEst)||f.arrEst<=f.depEst||f.arrEst-f.depEst>24*3600000||!Number.isFinite(confirmedAt)||confirmedAt<=0||confirmedAt>f.depEst)return null;
+ return {owner:who,key:f.key,number:f.number,from:f.from,to:f.to,reg:f.reg,type:f.type,depEst:f.depEst,arrEst:f.arrEst,confirmedAt};
+}
+function verifiedAssignment(f,who){
+ const e=f?.officialAssignment,a=preparedAssignment(e,who,e?.confirmedAt);
+ if(!a||e.owner!==who||f.mode!=='sim'||f.pilotMatricule!==who||f.plannedKey!==a.key||f.companyReg!==a.reg||f.plan?.origin?.icao!==a.from||f.plan?.destination?.icao!==a.to||(f.plan?.callsign!==a.number&&f.plan?.flightNumber!==a.number))return null;
+ return a;
+}
 function airborne(f){return f?.mode==='sim'&&(Number.isInteger(f.engine?.phase)&&f.engine.phase>=2||f.engine?.last?.onGround===false||Number.isFinite(f.engine?.stats?.takeoff));}
 function validate(f,who,request){
  if(!f||!idOK(f.id)||request?.confirmed!==true||request.flightId!==f.id)return {ok:false,error:'Le vol a changé. Aucune annulation effectuée.'};
@@ -33,9 +45,10 @@ function record(file,f,who,request,now=Date.now(),write=atomic){
  const row={id:f.id,owner:who,date:new Date(now).toISOString(),
   flight:flightNo(p.callsign)||flightNo(p.flightNumber),from:icao(p.origin?.icao),to:icao(p.destination?.icao),
   reg:code(f.companyReg,/^[A-Z0-9-]{3,10}$/),code:v.reason.code,detail:v.reason.detail,sync:'pending'};
+ const official=verifiedAssignment(f,who);if(official){const {owner,...exact}=official;row.official=exact;}
  write(file,[row,...rows]);return {ok:true,record:true,row};
 }
-function own(file,who){if(!ownerOK(who))return [];return read(file).filter(x=>x.owner===who).slice(0,100).map(x=>({id:x.id,date:x.date,flight:x.flight,from:x.from,to:x.to,reg:x.reg,code:x.code,detail:x.detail,sync:x.sync}));}
+function own(file,who){if(!ownerOK(who))return [];return read(file).filter(x=>x.owner===who).slice(0,100).map(x=>({id:x.id,date:x.date,flight:x.flight,from:x.from,to:x.to,reg:x.reg,code:x.code,detail:x.detail,sync:x.sync,...(x.official?{official:x.official}: {})}));}
 function payload(row){return {p_expected_matricule:row.owner,p_event_id:row.id,p_at:row.date,p_flight:row.flight,p_from:row.from,p_to:row.to,p_reg:row.reg,p_code:row.code,p_detail:row.detail};}
 class Outbox {
  constructor({file,owner,enabled,request,write=atomic}){Object.assign(this,{file,owner,enabled,request,write});this.busy=false;this.next=0;}
@@ -70,4 +83,4 @@ function stopExplicit({getFlight,owner,file,request,finish,stop,flush,write=atom
  if(saved.record)void flush();
  return {ok:true,cancelled:true,recorded:!!saved.record};
 }
-module.exports={airborne,validate,read,has,record,own,payload,Outbox,stopExplicit};
+module.exports={preparedAssignment,verifiedAssignment,airborne,validate,read,has,record,own,payload,Outbox,stopExplicit};

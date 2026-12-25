@@ -54,6 +54,24 @@ app.whenReady().then(async()=>{
  win.webContents.sendInputEvent({type:'keyDown',keyCode:'Escape'});win.webContents.sendInputEvent({type:'keyUp',keyCode:'Escape'});await wait("!$('flightCancelDialog').open");assert.equal(attempts,2);
  await click('#btnStop');await wait("$('flightCancelDialog').open");await click('#btnCancelConfirm');await wait("!S.flight&&!S.cancelFinalizing");
  assert.equal(c.read(file).length,1);assert.equal(stops,2);
+ // Replay the expired-assignment screenshot with an authenticated fixture.
+ await run(`(()=>{const z=Date.now(),d=new Date(z).toISOString().slice(0,10),start=Date.parse(d+'T00:00:00Z'),dep=Math.max(start,z-140*60000),arr=Math.min(z-1000,dep+135*60000);
+ const active=afv.modernFixture();S.serviceAccess={status:'active',matricule:'LAT999',admin:false};
+ const sector={number:'LAT3146',key:'expired-fixture',from:'LFPG',to:'ENGM',type:'B38M',model:'B38M',reg:'F-HLAW',plannedReg:'F-HLAW',depEst:dep,arrEst:dep+Math.floor((arr-dep)/60000)*60000,official:true,scheduled:true,review:false};
+ S.plan2.data={admin:false,service:{source:{autoMode:'auto_official',name:'programme de la compagnie',generatedAt:z},error:'',flights:[sector],assignment:{status:'confirmed',readAt:z,qualifications:[{type:'B38M',active:true}],rows:[{flight:sector.number,departure:sector.from,arrival:sector.to,type:sector.type,reg:sector.reg,dep_at:new Date(sector.depEst).toISOString(),arr_at:new Date(sector.arrEst).toISOString(),date:d,state:'planned',review:false}]}}};
+ S.gen.flight=null;S.gen.day=null;S.gen.sheetOwn=true;S.plan=null;S.serviceManual=null;S.flight=null;S.freeFlight=null;S.rotationBusy=false;S.rotationToday=null;S.flexStatus=null;S.rotationRead={who:'LAT999',state:'unavailable'};renderPilotService();})()`);
+ assert.equal(await run("$('pilotService').textContent.includes('Affectation échue · statut à vérifier')"),true);
+ assert.equal(await run("$('pilotService').textContent.includes('Échue · statut à vérifier')"),true);
+ assert.equal(await run("$('pilotService').textContent.includes('Projection non confirmée (accès ou serveur indisponible)')"),true);
+ assert.equal(await run("document.querySelector('[data-service-rotation-refresh]').disabled"),false);
+ assert.equal(await run("$('pilotService').textContent.includes('module de calcul n’est pas installé')"),false);
+ await run("S.freeFlight={who:'LAT999'};renderPilotService()");assert.equal(await run("document.querySelector('[data-service-rotation-refresh]').disabled"),true);
+ assert.equal(await run("$('pilotService').textContent.includes('Recalcul suspendu en mode Vol libre')"),true);
+ await run("S.freeFlight=null;S.rotationBusy=true;renderPilotService()");assert.equal(await run("$('pilotService').textContent.includes('Projection non confirmée (accès ou serveur indisponible)')"),false);
+ await run("S.rotationBusy=false;S.rotationRead={who:'LAT999',state:'missing'};renderPilotService()");assert.equal(await run("$('pilotService').textContent.includes('module de calcul n’est pas installé')"),true);
+ await run("S.rotationToday={who:'LAT999',date:new Date().toISOString().slice(0,10),status:'review',rows:[]};S.rotationRead={who:'LAT999',state:'confirmed'};renderPilotService()");assert.equal(await run("$('pilotService').textContent.includes('Le serveur demande de vérifier la position')"),true);
+ console.log('PASS expired assignment review label, no false completion, actual refresh availability and explicit missing/unknown/server-review distinction');
+
  console.log('PASS actual Electron renderer: required reason, Other detail, safe Return/Escape, synthetic click blocked, disk failure preserves flight, duplicate protection, exact reservation path, separate history and pre-departure');
  win.destroy();clearTimeout(timer);fs.rmSync(dir,{recursive:true,force:true});app.exit(0);
 }).catch(e=>{console.error(e);clearTimeout(timer);fs.rmSync(dir,{recursive:true,force:true});app.exit(1);});

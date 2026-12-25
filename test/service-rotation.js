@@ -36,3 +36,13 @@ console.log('PASS reconsideration quote and exact IPC allow-list');
 const optData=[{candidate:a,rows:[a,b,c],slot_end:t(600)},{candidate:wide,rows:[wide],slot_end:t(700)}];assert.equal(R.parseOptions(optData,now).length,2);
 assert.equal(R.parseOptions([...optData,optData[0]],now).length,2);
 assert.deepEqual(portal.args('rotation-options',{}),['lat_service_rotation_options',{}]);assert.deepEqual(portal.args('rotation-claim-option',{expected:a}),['lat_service_claim_option',{p_expected:a}]);
+
+const expired={...r.rows[0],depEst:now-120*60000,arrEst:now-45*60000,reportAt:null};
+const independentlyReady={...r,rows:[{...r.rows[0],number:'LAT9999',reg:'F-OTHER',from:'LFBO'}],candidate:{...r.candidate}};
+assert.deepEqual(R.combine({...model,assignments:[expired]},null,now).map(x=>x.status),['expired']);
+assert.deepEqual(R.combine({...model,assignments:[expired]},{...r,status:'review'},now).map(x=>x.status),['expired'],'No extrapolation from an unverified arrival');
+assert.deepEqual(R.combine({...model,assignments:[expired]},independentlyReady,now).map(x=>x.status),['expired','forecast'],'Independently confirmed new departure not hidden by elapsed assignment');
+assert.equal(R.mayConfirm({explicit:true,rotation:independentlyReady,model:{...model,assignments:[expired]},now}),true,'Past row alone must not disable explicit server-authorized preparation');
+assert.deepEqual(R.combine({...model,assignments:[{...expired,reportAt:now-5000}]},null,now).map(x=>x.status),['completed']);
+assert.equal(R.freeAllowed({status:'confirmed',rows:[{state:'planned',dep_at:t(-120),arr_at:t(-45)}]},plan,now).ok,true,'Past row alone is not an interval overlap');
+console.log('PASS expired assignments visually uncertain, no inferred continuation, independent eligible server candidate or free flight not hidden');

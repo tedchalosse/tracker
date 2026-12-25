@@ -398,7 +398,7 @@ function restoreFlightState() {
   Object.assign(engine, st.engine, { since: {} });
   flight = { id:st.id, mode:st.mode, plan:st.plan, aircraft:st.aircraft || '', log:st.log || [], missionId:st.missionId || null,
     title:st.title, engine, resumed:true, offset:st.offset, checkpointAt:st.at, discordSent:!!st.discordSent || engine.phase>=2,
-    plannedKey:st.plannedKey || null, rotationBasis:st.rotationBasis||null, rotationBlockOffAt:st.rotationBlockOffAt??null, companyReg:st.companyReg || '', hangarProof:st.hangarProof||null, hangarExpected:!!st.hangarExpected||!!st.companyReg, pilot:st.pilot || store.settings.pilot, pilotMatricule:st.pilotMatricule || matricule, pendingReport:st.pendingReport||null };
+    plannedKey:st.plannedKey || null, rotationBasis:st.rotationBasis||null, rotationBlockOffAt:st.rotationBlockOffAt??null, companyReg:st.companyReg || '', officialAssignment:st.officialAssignment||null, hangarProof:st.hangarProof||null, hangarExpected:!!st.hangarExpected||!!st.companyReg, pilot:st.pilot || store.settings.pilot, pilotMatricule:st.pilotMatricule || matricule, pendingReport:st.pendingReport||null };
   if(st.gsxStats)Object.assign(gsxWatch.stats,st.gsxStats);
   if (flight.pendingReport || engine.phase===PHASES.length-1) { finishFlight(); return true; }
   flight.recoveryGate = new recovery.Gate({last:engine.last,title:flight.title,plan:flight.plan,expired:st.expired});
@@ -1429,6 +1429,7 @@ app.whenReady().then(() => {
       if(['auto_not_generated','inconnu'].includes(mode))throw Error('Programme daté non confirmé.');
       const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg', 'toHub'];
       store.genFlight = Object.assign(Object.fromEntries(k.map((x) => [x, f[x]])), { pickedAt: Date.now() });
+      if(official)store.genFlight.officialAssignment=cancellation.preparedAssignment(store.genFlight,who,view.assignment.readAt);
     } else store.genFlight = null;
     store.genPilotMatricule=store.genFlight?pilotAccess.state.matricule:null;
     store.genDay = null; store.genDayDate = null; // un vol seul remplace une journée
@@ -1972,7 +1973,7 @@ app.whenReady().then(() => {
     stopFlight();
     flight = {
       id:recovery.id(), mode: o.mode, plan, aircraft: o.aircraft || '', log: [], missionId: o.missionId || null,
-      pilot:store.settings.pilot, pilotMatricule:pilotAccess?.state?.matricule || '', rotationBasis:o.mode==='sim'&&expected?rotation.capture(allReports(),matricule,reg,plan?.origin?.icao):null, rotationBlockOffAt:null, offset:0, plannedKey:free?null:store.genFlight?.key || null, companyReg:expected?reg:'', hangarProof:proof, hangarExpected:expected,
+      pilot:store.settings.pilot, pilotMatricule:pilotAccess?.state?.matricule || '', rotationBasis:o.mode==='sim'&&expected?rotation.capture(allReports(),matricule,reg,plan?.origin?.icao):null, rotationBlockOffAt:null, offset:0, plannedKey:free?null:store.genFlight?.key || null, companyReg:expected?reg:'', officialAssignment:!free&&store.genPilotMatricule===matricule?store.genFlight?.officialAssignment||null:null, hangarProof:proof, hangarExpected:expected,
       engine: new FlightEngine({ plan, hardLanding: store.settings.hard1, veryHardLanding: store.settings.hard2 })
     };
     gateGeneration.current++;

@@ -891,7 +891,7 @@ async function refreshFreeAccess(){
 function freeButton(){const b=$('btnFreeFlight');if(b){b.setAttribute('aria-pressed',String(!!S.freeFlight));b.textContent=S.freeFlight?'Quitter le vol libre':'Vol libre';b.classList.toggle('red',!!S.freeFlight);}}
 $('btnFreeFlight')?.addEventListener('click',async()=>{
  if(S.flight||S.serviceBusy||S.freeBusy)return;
- if(S.freeFlight){S.freeFlight=null;S.plan=null;S.rotationBlocked=false;freeButton();renderPlan();renderMissionHint();renderDayNext(false);$('sbMsg').textContent='Retour au planning équipage.';return;}
+ if(S.freeFlight){S.freeFlight=null;S.plan=null;S.rotationBlocked=false;freeButton();renderPlan();renderMissionHint();renderDayNext(false);renderPilotService();$('sbMsg').textContent='Retour au planning équipage.';return;}
  S.freeBusy=true;
  try{const a=await afv.pilotAccess();if(a?.status!=='active')throw Error('Accès pilote non confirmé.');
    const g=await afv.genGet();if(g.flight&&!g.flight.doneAt)throw Error('Annule d’abord ta sélection active dans Ma journée.');
@@ -1516,7 +1516,7 @@ function cancellationRows(rows,direction=false){
  return '<div class="lb-scroll"><table><thead><tr><th>Date UTC</th>'+(direction?'<th>Pilote</th>':'')+'<th>Vol / trajet déclaré</th><th>Motif</th>'+(direction?'':'<th>Direction</th>')+'</tr></thead><tbody>'+list.map(x=>{
   const label=window.FlightCancellation.labels[x.code]||'Motif inconnu';
   const date=Number.isFinite(Date.parse(x.date))?new Date(x.date).toLocaleString('fr-FR',{timeZone:'UTC'}):'—';
-  return '<tr><td>'+esc(date)+'</td>'+(direction?'<td>'+esc(x.pilot||'—')+'</td>':'')+'<td>'+esc(x.flight||'Vol libre / inconnu')+'<br>'+esc(x.from||'—')+' → '+esc(x.to||'—')+(x.reg?' · '+esc(x.reg):'')+'</td><td><b>'+esc(label)+'</b>'+(x.detail?'<div class="cancel-detail">'+esc(x.detail)+'</div>':'')+'</td>'+(direction?'':'<td>'+esc(x.sync==='sent'?'Transmis':Date.parse(x.date)<Date.now()-30*86400000?'Conservé localement · délai de transmission dépassé':'Conservé localement · en attente')+'</td>')+'</tr>';
+  return '<tr><td>'+esc(date)+'</td>'+(direction?'<td>'+esc(x.pilot||'—')+'</td>':'')+'<td>'+esc(x.flight||'Vol libre / inconnu')+'<br>'+esc(x.from||'—')+' → '+esc(x.to||'—')+(x.reg?' · '+esc(x.reg):'')+'</td><td><b>'+esc(label)+'</b>'+(x.detail?'<div class="cancel-detail">'+esc(x.detail)+'</div>':'')+(!direction&&x.official?'<div class="small muted">Affectation vérifiée à la préparation · départ '+esc(serviceTime(x.official.depEst))+'</div>':'')+'</td>'+(direction?'':'<td>'+esc(x.sync==='sent'?'Transmis':Date.parse(x.date)<Date.now()-30*86400000?'Conservé localement · délai de transmission dépassé':'Conservé localement · en attente')+'</td>')+'</tr>';
  }).join('')+'</tbody></table></div>';
 }
 async function renderCancellationHistory(seq){
@@ -2490,7 +2490,7 @@ S.gen = { cat: null, from: null, seed: 0, res: null, flight: null, msg: '', busy
 const GEN_CAT = { court: ['Court-courrier', 'moins de 1 500 km'], moyen: ['Moyen-courrier', '1 500 à 4 000 km'], long: ['Long-courrier', 'plus de 4 000 km'] };
 const GEN_CATS = { A319: ['court', 'moyen'], A320: ['court', 'moyen'], A321: ['court', 'moyen'], B738: ['court', 'moyen'], B38M: ['court', 'moyen'], B77W: ['moyen', 'long'], A359: ['long', 'moyen'] };
 async function loadPlanning(refresh,openDirection=false) {
-  closeServicePreview();clearSupportDirection();S.supportIssue=null;S.supportUi=null;S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;S.rotationToday=null;S.rotationWeather=null;S.rotationReconsider=null;S.manualWeather=null;S.flexStatus=null;renderPilotService();
+  closeServicePreview();clearSupportDirection();S.supportIssue=null;S.supportUi=null;S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;S.rotationToday=null;S.rotationRead=null;S.rotationWeather=null;S.rotationReconsider=null;S.manualWeather=null;S.flexStatus=null;renderPilotService();
   try { S.serviceAccess=await afv.pilotAccess(); } catch (_) { /* accès non confirmé */ }
   const serviceWho=S.serviceAccess?.status==='active'?S.serviceAccess.matricule:null;
   try { const g=await afv.genGet(); S.gen.flight=g.flight;S.gen.day=g.day;S.gen.sheetOwn=g.ownConfirmed===true;S.gen.known=true;S.gen.airports=g.airports;S.gen.hub=g.hub;S.gen.hubName=g.hubName; } catch (_) { S.gen.sheetOwn=false; }
@@ -2624,9 +2624,9 @@ async function requireCurrentWeather(f,who,preset){
 async function refreshServiceRotation(){
  const who=S.serviceAccess?.matricule,m=serviceModel();
  if(!who||!m?.authorized||m.mode!=='auto_official'||S.rotationBusy||S.flight||S.serviceBusy||S.freeFlight||S.freeBusy)return;
- S.rotationBusy=true;let result=null;S.rotationReconsider=null;S.rotationOptions=null;S.rotationWeather=null;S.rotationToday=null;renderPilotService();
+ S.rotationBusy=true;let result=null;S.rotationRead={who,state:'checking'};S.rotationReconsider=null;S.rotationOptions=null;S.rotationWeather=null;S.rotationToday=null;renderPilotService();
  try{
-  const a=await afv.pilotAccess();if(a?.status!=='active'||a.matricule!==who)return;
+  const a=await afv.pilotAccess();if(a?.status!=='active'||a.matricule!==who){S.rotationRead={who,state:'access'};return;}
   const flexRead=await afv.assignmentRequest('flex-read',{}),f=flexRead?.ok?flexToday(flexRead.data):null;
   if(S.serviceAccess?.matricule!==who||S.freeFlight||S.flight)return;
   S.flexStatus=f?{who,base:f.base,status:'checking',rest:flexRead.data.rest}:null;
@@ -2635,11 +2635,12 @@ async function refreshServiceRotation(){
    if(verified?.status!=='active'||verified.matricule!==who||S.serviceAccess?.matricule!==who||S.freeFlight||S.flight)return;
    S.flexStatus={who,base:f.base,...(prep?.ok?prep.data:{status:'checking',rest:flexRead.data.rest})};
    if(prep?.ok&&['ready','existing'].includes(prep.data?.status)){if(prep.data.status==='ready')S.plan2.data=await afv.getPlanning(true,false);}
-   else {S.rotationToday=null;return;}
+   else {S.rotationToday=null;S.rotationRead={who,state:prep?.ok?'flex':/Module d’affectation non installé/.test(prep?.error||'')?'missing':'unavailable'};return;}
   }
   const r=await afv.assignmentRequest('rotation-today',{}),b=await afv.pilotAccess();
   if(b?.status!=='active'||b.matricule!==who||S.serviceAccess?.matricule!==who||S.freeFlight||S.flight)return;
   result=r?.ok?window.ServiceRotation.parse(r.data,Date.now()):null;
+  S.rotationRead={who,state:result?'confirmed':r?.ok?'invalid':/Module d’affectation non installé/.test(r?.error||'')?'missing':'unavailable'};
   const preset=serviceWeatherPreset(who);
   if(result?.status==='ready'&&result.candidate&&!m.assignments?.some(f=>!f.reportAt&&f.arrEst>Date.now())&&!(S.gen.flight&&!S.gen.flight.doneAt)){
    // Read only the existing compatible official option RPC. Never synthesize a replacement.
@@ -2674,30 +2675,39 @@ async function refreshServiceRotation(){
   }
   // No claim, booking or selection occurs when planning is refreshed.
 
- }catch(_){if(S.serviceAccess?.matricule===who)S.rotationToday=null;}
+ }catch(_){if(S.serviceAccess?.matricule===who){S.rotationToday=null;S.rotationRead={who,state:'unavailable'};}}
  finally{S.rotationBusy=false;if(S.serviceAccess?.matricule===who)renderPilotService();}
 }
 function rotationPanel(m){
  if(m.mode!=='auto_official'||!window.ServiceRotation)return '';
  const r=S.rotationToday?.who===m.matricule?S.rotationToday:null;
  const all=window.ServiceRotation.combine(m,r,Date.now()),e=esc,weather=S.rotationWeather?.who===m.matricule?S.rotationWeather:null;
- const count=all.length,block=all.reduce((a,f)=>a+(Number(f.blockMin)||0),0);
+ const count=all.length,block=all.reduce((a,f)=>a+(Number(f.blockMin)||0),0),expired=all.some(f=>f.status==='expired'),read=S.rotationRead?.who===m.matricule?S.rotationRead.state:null;
  let html='<section class="service-rotation"><div class="row between wrap"><div><h3>Ma rotation complète</h3><span class="muted small">'+(count?count+' secteur(s) · bloc prévu '+e(serviceMins(block)):'Aucun secteur compatible confirmé')+'</span></div>';
- html+='<div class="row wrap">'+(count?'<button type="button" class="btn ghost small" data-service-duty'+(S.serviceBusy?' disabled':'')+'>Feuille de service PDF</button>':'')+'<button type="button" class="btn ghost small" data-service-rotation-refresh'+(S.rotationBusy||S.serviceBusy||S.flight||S.freeFlight?' disabled':'')+' >Recalculer mon planning</button></div></div>';
+ html+='<div class="row wrap">'+(count?'<button type="button" class="btn ghost small" data-service-duty'+(S.serviceBusy?' disabled':'')+'>Feuille de service PDF</button>':'')+'<button type="button" class="btn ghost small" data-service-rotation-refresh'+(S.rotationBusy||S.serviceBusy||S.flight||S.freeFlight||S.freeBusy?' disabled':'')+' >Recalculer mon planning</button></div></div>';
  const flex=S.flexStatus?.who===m.matricule?S.flexStatus:null;
  if(flex)html+='<p class="crew-calendar-status"><b>'+e(restMessage(flex))+'</b> · disponibilité 24 h ≠ service continu.</p>';
  if(r?.slotEnd)html+='<p class="muted small">Fin du créneau : '+e(serviceTime(r.slotEnd))+'</p>';
  if(S.rotationBusy)html+='<p class="muted small" role="status">Calcul du service et contrôle météo d’arrivée avant proposition…</p>';
+ else if(S.flight)html+='<p class="muted small" role="status">Recalcul suspendu pendant le suivi du vol.</p>';
+ else if(S.freeFlight||S.freeBusy)html+='<p class="muted small" role="status">Recalcul suspendu en mode Vol libre. Reviens au planning équipage depuis Suivi ACARS.</p>';
+ else if(S.serviceBusy)html+='<p class="muted small" role="status">Une opération de préparation est en cours.</p>';
  else if(r?.status==='weather_blocked')html+='<p class="crew-calendar-status"><b>Aucun départ compatible avec météo d’arrivée favorable vérifiée.</b> Recalcule plus tard ; aucune destination inventée ni aucune réservation.</p>';
  if(weather?.excluded?.length)html+='<div class="service-empty"><h4>Départs écartés par la météo</h4>'+weather.excluded.map(({f,w})=>'<div class="crew-leg"><div><strong>'+e(f.number+' · '+f.from+' → '+f.to)+'</strong> <small class="muted">'+e('· Arrivée prévue '+serviceTime(f.arrEst))+'</small></div><div class="small">'+e(weatherLabel(w)+' · '+weatherReason(w))+'</div></div>').join('')+(weather.optionUnavailable?'<p class="muted small">Le serveur ne fournit pas d’autre option compatible vérifiée.</p>':'')+'</div>';
- if(all.length){html+='<div class="service-rotation-rows">'+all.map((f,i)=>'<div class="service-rotation-row"><b>'+String(i+1).padStart(2,'0')+'</b><div><strong>'+e(f.number+' · '+f.from+' → '+f.to)+'</strong><small>'+e(f.reg+' · '+f.type+(f.supplementary?' · supplément possible':''))+'</small></div><div><strong>'+e(serviceTime(f.depEst)+' – '+serviceTime(f.arrEst))+'</strong><small>'+e(serviceMins(f.blockMin))+(f.status==='forecast'?' · '+e(serviceWeatherInfo(f,weather)):'')+'</small></div><span class="service-rotation-status '+e(f.status)+'">'+(f.status==='completed'?'Effectué':f.status==='assigned'?'Affecté':'Prévisionnel')+'</span></div>').join('')+'</div>';}
- if(!r&&!flex)html+='<p class="muted small">Projection complète indisponible : actualise ou installe le module serveur. Les affectations existantes restent visibles.</p>';
- else if(r?.status==='review')html+='<p class="muted small">Position, arrivée ou conditions à vérifier avant de poursuivre.</p>';
- else if(!all.length&&!flex)html+='<p class="muted small">Aucun vol supplémentaire compatible avec ton créneau et la flotte.</p>';
+ if(all.length){html+='<div class="service-rotation-rows">'+all.map((f,i)=>'<div class="service-rotation-row"><b>'+String(i+1).padStart(2,'0')+'</b><div><strong>'+e(f.number+' · '+f.from+' → '+f.to)+'</strong><small>'+e(f.reg+' · '+f.type+(f.supplementary?' · supplément possible':''))+'</small></div><div><strong>'+e(serviceTime(f.depEst)+' – '+serviceTime(f.arrEst))+'</strong><small>'+e(serviceMins(f.blockMin))+(f.status==='forecast'?' · '+e(serviceWeatherInfo(f,weather)):'')+'</small></div><span class="service-rotation-status '+e(f.status)+'">'+(f.status==='completed'?'Effectué':f.status==='assigned'?'Affecté':f.status==='expired'?'Échue · statut à vérifier':'Prévisionnel')+'</span></div>').join('')+'</div>';}
+ if(expired)html+='<p class="muted small"><b>Affectation échue sans arrivée confirmée.</b> Le suivi peut être arrêté, mais le secteur officiel reste à vérifier par la Direction. Aucun trajet ni position de l’avion n’est déduit automatiquement.</p>';
+ if(!S.rotationBusy&&!S.flight&&!S.freeFlight&&!S.freeBusy&&!S.serviceBusy){
+  if(!r&&read==='missing')html+='<p class="muted small">Le serveur indique que le module de calcul n’est pas installé. Les affectations existantes restent visibles.</p>';
+  else if(!r&&read==='invalid')html+='<p class="muted small">Réponse du serveur non exploitable. Actualise ma journée ; aucune nouvelle affectation n’est supposée.</p>';
+  else if(!r&&['unavailable','access'].includes(read))html+='<p class="muted small">Projection non confirmée (accès ou serveur indisponible). Actualise ma journée ; les affectations existantes restent visibles.</p>';
+  else if(!r&&!flex)html+='<p class="muted small">Projection non confirmée. Recalcule mon planning ou actualise ma journée.</p>';
+  else if(r?.status==='review')html+='<p class="muted small">Le serveur demande de vérifier la position, l’arrivée ou les conditions avant de poursuivre.</p>';
+  else if(!all.length&&!flex)html+='<p class="muted small">Aucun vol supplémentaire compatible avec ton créneau et la flotte.</p>';
+ }
  const reconsider=S.rotationReconsider?.who===m.matricule&&r?.status==='empty'&&S.rotationReconsider.expected?.date===new Date().toISOString().slice(0,10)?S.rotationReconsider:null;
  if(!all.length&&reconsider)html+='<div class="crew-leg"><strong>Vol précédemment refusé · '+e(reconsider.number+' · '+reconsider.from+' → '+reconsider.to)+'</strong><span>'+e(reconsider.reg+' · '+reconsider.type+' · '+serviceTime(reconsider.depEst))+'</span><small>Ce départ peut être reproposé. Ton refus précédent reste dans l’historique ; aucun avion ne sera réservé.</small><button type="button" class="btn red small" data-service-reconsider'+(S.rotationBusy||S.serviceBusy||S.flight||S.freeFlight?' disabled':'')+'>Reproposer ce vol</button></div>';
  if(window.ServiceRotation.mayConfirm({explicit:true,rotation:r,flight:S.flight,localPending:S.gen.flight&&!S.gen.flight.doneAt,model:m,now:Date.now()})&&weatherFit(r.rows[0],weather).status==='good')html+='<div class="row wrap"><button type="button" class="btn red" data-service-rotation-select'+(S.rotationBusy||S.serviceBusy||S.freeFlight?' disabled':'')+'>Préparer mon prochain vol · '+e(r.rows[0].number)+'</button><small class="muted">Le Tracker a retenu ce vol après contrôle météo d’arrivée favorable. Préparation et réservation après confirmation seulement.</small></div>';
- html+='<p class="muted small">La compagnie calcule toute ta rotation. Aucun secteur n’est affecté ni réservé tant que tu ne prépares pas ton prochain vol. La météo des suivants est indicative ; ils sont recalculés et recontrôlés après chaque arrivée réelle. Vol libre toujours possible.</p></section>';
+ html+='<p class="muted small">La compagnie calcule toute ta rotation. Aucun secteur n’est affecté ni réservé tant que tu ne prépares pas ton prochain vol. La météo des suivants est indicative ; ils sont recalculés et recontrôlés après chaque arrivée réelle. Le vol libre reste possible si les affectations et conditions le permettent.</p></section>';
  return html;
 }
 if(typeof afv.on==='function'){
@@ -2850,6 +2860,8 @@ function renderPilotService(){
     // The following explicit review panel replaces the misleading empty state.
   }else if(m.localUnavailable){
     html+='<div class="service-empty"><h3>Sélection locale à vérifier</h3><p class="muted small">Aucun vol personnel confirmé. La feuille ne reprend pas une sélection d’un autre compte.</p><button class="btn ghost" data-service-import>Consulter mon dossier SimBrief</button></div>';
+  }else if(!manual&&m.assignments?.some(f=>!f.reportAt&&f.arrEst<=Date.now())){
+    html+='<div class="service-empty"><h3>Affectation échue · statut à vérifier</h3><p class="muted small">Aucun prochain secteur confirmé. L’heure d’arrivée prévue du vol ci-dessous est dépassée, mais aucun rapport de fin n’est associé. Il n’est ni terminé ni annulé automatiquement. Recalcule si le suivi est arrêté ; si le serveur demande une vérification d’arrivée, contacte la Direction.</p></div>';
   }else{
     html+='<div class="service-empty"><h3>'+e(manual?'Aucun vol sélectionné':'Aucun vol affecté confirmé')+'</h3><p class="muted small">'+e(manual?'Choisis un vol du programme de la compagnie ou importe ton dossier SimBrief. Rien n’est réservé automatiquement.':'Le Tracker calcule automatiquement ta rotation et vérifie la météo à l’heure d’arrivée avant de te proposer un départ.')+'</p><button class="btn ghost" data-service-import>Importer mon dossier SimBrief</button></div>';
   }
