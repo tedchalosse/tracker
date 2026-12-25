@@ -49,7 +49,7 @@ do $$declare d date:=current_setting('fixture.optday')::date;begin perform publi
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000085',false);
 select public.lat_flex_calendar(array[current_setting('fixture.optday')::date],'ZYQG',true,true);
 reset role;
-select set_config('fixture.optstate',(select jsonb_build_array((select count(*) from public.lat_assignments),(select count(*) from public.aircraft_bookings),(select count(*) from public.lat_auto_occurrences),(select md5(coalesce(string_agg(to_jsonb(x)::text order by x.reg),'')) from public.aircraft_state x),(select to_jsonb(x) from public.lat_crew_rosters x where singleton))::text),false);
+select set_config('fixture.optstate',(select jsonb_build_array((select count(*) from public.lat_assignments),(select count(*) from public.aircraft_bookings),(select count(*) from public.lat_auto_occurrences),(select md5(coalesce(string_agg(to_jsonb(x)::text,'' order by x.reg),'')) from public.aircraft_state x),(select to_jsonb(x) from public.lat_crew_rosters x where singleton))::text),false);
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
 do $$declare d date:=current_setting('fixture.optday')::date;p jsonb;rows jsonb;first jsonb;next jsonb;begin
@@ -64,7 +64,7 @@ do $$declare d date:=current_setting('fixture.optday')::date;p jsonb;rows jsonb;
 end$$;
 reset role;
 do $$declare p jsonb;begin
- p:=jsonb_build_array((select count(*) from public.lat_assignments),(select count(*) from public.aircraft_bookings),(select count(*) from public.lat_auto_occurrences),(select md5(coalesce(string_agg(to_jsonb(x)::text order by x.reg),'')) from public.aircraft_state x),(select to_jsonb(x) from public.lat_crew_rosters x where singleton));
+ p:=jsonb_build_array((select count(*) from public.lat_assignments),(select count(*) from public.aircraft_bookings),(select count(*) from public.lat_auto_occurrences),(select md5(coalesce(string_agg(to_jsonb(x)::text,'' order by x.reg),'')) from public.aircraft_state x),(select to_jsonb(x) from public.lat_crew_rosters x where singleton));
  if p is distinct from current_setting('fixture.optstate')::jsonb then raise exception 'Forecast changed operational records or published roster';end if;
 end$$;
 \echo PASS all qualified fleet, long-haul return from projected arrival with rest, four-sector 737 MAX, B738, no unqualified model or writes.
