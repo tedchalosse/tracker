@@ -1,0 +1,26 @@
+name: Valider les rotations 24 h optimisées
+on:
+  push:
+    branches: ['preview-roster-optimal-forecast']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_rotation
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tester migration et moteur sur PostgreSQL 16 isolé
+        env:
+          PGPASSWORD: postgres
+          PGHOST: localhost
+          PGUSER: postgres
+          PGDATABASE: mock_rotation
+        run: psql -v ON_ERROR_STOP=1 -f test/roster-optimal-forecast-postgres.sql
