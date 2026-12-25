@@ -2555,6 +2555,21 @@ afv.on('hangar:completion',x=>{if(x?.status==='done'&&$('tab-planning')?.classLi
 }
 const serviceTime=t=>{if(!Number.isFinite(t)||t<=0||!Number.isFinite(new Date(t).getTime()))return 'Non renseigné';const iso=new Date(t).toISOString();return iso.slice(8,10)+'/'+iso.slice(5,7)+' · '+iso.slice(11,16)+'Z';};
 const serviceMins=n=>Number.isFinite(n)&&n>=0?Math.floor(Math.round(n)/60)+' h '+String(Math.round(n)%60).padStart(2,'0'):'Non renseignée';
+function canLaunchServiceSim(m=serviceModel()){
+  const c=m?.current,f=S.gen?.flight;
+  return !!(m?.authorized&&c?.booking==='confirmed'&&S.gen?.sheetOwn===true&&f&&!f.doneAt&&sameServiceExpected(c,f)&&S.plan&&!S.plan.demo&&!S.plan.latDispatch&&samePlan(S.plan,f)&&exactServicePlan(S.plan,f)&&!S.flight&&!S.freeFlight);
+}
+async function launchPreparedServiceSim(m=serviceModel()){
+  if(!canLaunchServiceSim(m)||S.serviceSimLaunchBusy||S.serviceBusy||typeof afv.launchServiceSim!=='function')return;
+  const who=m.matricule;
+  S.serviceSimLaunchBusy=true;S.serviceMessage='Vérification du secteur et du simulateur…';renderPilotService();
+  try{
+    const r=await afv.launchServiceSim();
+    if(S.serviceAccess?.matricule!==who)return;
+    S.serviceMessage=r?.already?'Microsoft Flight Simulator 2024 est déjà ouvert.':r?.inProgress?'Une demande de lancement est déjà en cours.':r?.ok?'Lancement de Microsoft Flight Simulator 2024 demandé. Choisis ton avion et ton aéroport dans le simulateur. Le suivi ACARS ne démarre pas ici.':r?.error||'Impossible de lancer MSFS 2024.';
+  }catch(_){if(S.serviceAccess?.matricule===who)S.serviceMessage='Impossible de lancer MSFS 2024.';}
+  finally{S.serviceSimLaunchBusy=false;if(S.serviceAccess?.matricule===who)renderPilotService();}
+}
 function renderPilotService(){
   const box=$('pilotService'),m=serviceModel();if(!box||!m)return;
   const manual=window.PilotService.manualMode(m.mode),legacy=$('serviceLegacy'),avail=$('serviceAvailability');if(legacy){legacy.hidden=!m.authorized||(!manual&&!(S.gen?.sheetOwn===true&&S.gen.flight&&!S.gen.flight.doneAt));legacy.dataset.generation=manual?'enabled':'disabled';if(legacy.hidden)legacy.open=false;}if(avail){avail.hidden=!m.authorized||m.mode==='non_installé';if(avail.hidden)avail.open=false;}
@@ -2575,7 +2590,7 @@ function renderPilotService(){
     const prepared=local&&S.gen.flight&&!S.gen.flight.doneAt;
     const dispatchUnavailable=!!S.plan2.dayErr||!S.store?.settings?.simbrief;
     const action=assigned&&!c.localPrepared?'<button type="button" class="btn red" data-service-assigned'+(!m.canPrepare||S.serviceBusy?' disabled':'')+'>Réserver et préparer ce vol</button>':prepared&&!planOk&&(!S.sbWatch||S.plan2.dayErr)?'<a class="btn red" data-daysb href="'+e(planSimbrief(S.gen.flight))+'" target="_blank" rel="noopener">Ouvrir SimBrief</a>':'';
-    html+='<div class="service-actions row wrap">'+action+(assigned&&!c.localPrepared&&c.booking!=='confirmed'&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-return-preview'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Revenir au prévisionnel</button>':'')+(assigned&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-cancel'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Annuler ce vol</button>':'')+(prepared&&!planOk&&S.plan2.dayErr?'<button type="button" class="btn ghost" data-dayload>Réessayer l’import</button>':'')+(prepared&&!planOk&&dispatchUnavailable?'<button type="button" class="btn ghost" data-service-dispatch>Utiliser LAT Dispatch</button>':'')+(prepared?'<button type="button" class="btn ghost" data-service-ofp'+(S.serviceBusy||S.flightDossierBusy?' disabled':'')+'>'+(S.plan&&!S.plan.latDispatch&&samePlan(S.plan,S.gen.flight)&&exactServicePlan(S.plan,S.gen.flight)?'Dossier de vol SimBrief PDF':'Importer et afficher mon dossier LAT')+'</button>':'')+(planOk?'<span class="muted small">✓ '+(S.plan?.latDispatch?'Dossier LAT Dispatch chargé':'Plan SimBrief chargé')+'</span>':prepared?'<span class="muted small">'+e(S.plan2.dayErr||'Le plan sera chargé automatiquement après Generate Flight.')+'</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'</div>';
+    html+='<div class="service-actions row wrap">'+action+(assigned&&!c.localPrepared&&c.booking!=='confirmed'&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-return-preview'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Revenir au prévisionnel</button>':'')+(assigned&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-cancel'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Annuler ce vol</button>':'')+(prepared&&!planOk&&S.plan2.dayErr?'<button type="button" class="btn ghost" data-dayload>Réessayer l’import</button>':'')+(prepared&&!planOk&&dispatchUnavailable?'<button type="button" class="btn ghost" data-service-dispatch>Utiliser LAT Dispatch</button>':'')+(prepared?'<button type="button" class="btn ghost" data-service-ofp'+(S.serviceBusy||S.flightDossierBusy?' disabled':'')+'>'+(S.plan&&!S.plan.latDispatch&&samePlan(S.plan,S.gen.flight)&&exactServicePlan(S.plan,S.gen.flight)?'Dossier de vol SimBrief PDF':'Importer et afficher mon dossier LAT')+'</button>':'')+(canLaunchServiceSim(m)?'<button type="button" class="btn red" data-service-launchsim'+(S.serviceBusy||S.serviceSimLaunchBusy?' disabled':'')+'>'+(S.serviceSimLaunchBusy?'Lancement…':'Lancer Microsoft Flight Simulator 2024')+'</button>':'')+(planOk?'<span class="muted small">✓ '+(S.plan?.latDispatch?'Dossier LAT Dispatch chargé':'Plan SimBrief chargé')+'</span>':prepared?'<span class="muted small">'+e(S.plan2.dayErr||'Le plan sera chargé automatiquement après Generate Flight.')+'</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'</div>';
   }else if(m.reviewedAssignments?.length){
     // The following explicit review panel replaces the misleading empty state.
   }else if(m.localUnavailable){
@@ -2812,6 +2827,7 @@ async function cancelOwnAssignment(shown,previewOnly=false){
   finally{S.serviceBusy=false;S.serviceMessage=message;renderPlanning();if(S.serviceAccess?.matricule===who)void refreshServiceRotation();}
 }
 $('pilotService')?.addEventListener('click',async ev=>{
+  if(ev.target.closest('[data-service-launchsim]')){if(ev.isTrusted===true)await launchPreparedServiceSim();return;}
   if(ev.target.closest('[data-service-duty]')){await openDutySheet();return;}
   if(ev.target.closest('[data-service-ofp]')){await openFlightDossier(serviceExpected(S.gen?.flight));return;}
   if(ev.target.closest('[data-service-reconsider]')){

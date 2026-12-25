@@ -2084,30 +2084,29 @@ app.whenReady().then(() => {
   });
 
   // ---------- lancer Microsoft Flight Simulator 2024 (Steam ou Microsoft Store / Xbox) ----------
-  const MSFS_STEAM = '2537590', MSFS_STORE = 'Microsoft.Limitless_8wekyb3d8bbwe';
-  const msfsVersions = () => {
-    const out = [];
-    try { if (fs.existsSync(path.join(process.env.LOCALAPPDATA || '', 'Packages', MSFS_STORE))) out.push('store'); } catch (e) { /* rien */ }
-    try {
-      let steam = 'C:\\Program Files (x86)\\Steam';
-      try { const r = require('child_process').execFileSync('reg', ['query', 'HKCU\\Software\\Valve\\Steam', '/v', 'SteamPath'], { encoding: 'utf8', windowsHide: true, timeout: 3000 }); const m = /SteamPath\s+REG_SZ\s+(.+)/.exec(r); if (m) steam = m[1].trim().replace(/\//g, '\\'); } catch (e) { /* Steam absent */ }
-      const libs = [steam];
-      try { const vdf = fs.readFileSync(path.join(steam, 'steamapps', 'libraryfolders.vdf'), 'utf8'); for (const m of vdf.matchAll(/"path"\s+"([^"]+)"/g)) libs.push(m[1].replace(/\\\\/g, '\\')); } catch (e) { /* une seule bibliothèque */ }
-      if (libs.some((l) => fs.existsSync(path.join(l, 'steamapps', 'appmanifest_' + MSFS_STEAM + '.acf')))) out.push('steam');
-    } catch (e) { /* rien */ }
-    return out;
-  };
-  handlePilot('sim:launch', async () => {
-    if (sim.connected) return { ok: false, already: true };
-    const found = msfsVersions();
-    const pref = store.settings.simLaunch;
-    const via = pref === 'steam' || pref === 'store' ? pref : found.includes('steam') ? 'steam' : found.includes('store') ? 'store' : null;
-    if (!via) return { ok: false, error: 'Je ne trouve pas Microsoft Flight Simulator 2024 sur ce PC (ni Steam, ni Microsoft Store).' };
-    try {
-      if (via === 'steam') await shell.openExternal('steam://rungameid/' + MSFS_STEAM);
-      else require('child_process').spawn('explorer.exe', ['shell:AppsFolder\\' + MSFS_STORE + '!App'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-      return { ok: true, via };
-    } catch (e) { return { ok: false, error: String((e && e.message) || e) }; }
+  const msfsLauncher=require('./sim-launch').create({shell,sim});
+  handlePilot('sim:launch',()=>msfsLauncher.launch(store.settings.simLaunch));
+  let serviceLaunchBusy=false;
+  handlePilot('sim:launchService',async ()=>{
+    const who=serviceWho(),selected=store.genFlight,id=store.settings.simbrief;
+    const still=()=>!!who&&serviceWho()===who&&store.genPilotMatricule===who&&store.genFlight===selected&&!selected?.doneAt&&store.settings.simbrief===id&&!flight&&!flightStarting&&!recoveryBlocked;
+    const denied=()=>({ok:false,error:'Le secteur, sa réservation ou le dossier SimBrief n’est plus confirmé. Actualise Ma journée.'});
+    if(!still()||!selected||!id||serviceLaunchBusy)return denied();
+    if(sim.connected)return {ok:false,already:true};
+    serviceLaunchBusy=true;
+    try{
+      const dispatch=require('./service-dispatch');
+      // Re-read the aircraft reservation; nothing is reserved, shifted or started.
+      chatProfile();const r=await opWithin(()=>chat.aircraftList(),null);
+      if(!still()||!r)return denied();
+      const book=servicePdf.cacheBookings(r,Date.now());
+      const input=()=>({now:Date.now(),access:{status:'active',matricule:who},ownConfirmed:true,flight:selected,day:store.genDay,reports:allReports(),inFlight:false,program:serviceProgramView(Date.now()),hg:serviceHangar?.who===who?serviceHangar.data:null,book});
+      const c=dispatch.candidate(input());
+      if(!c?.booked||!dispatch.matchesExpected(c,selected))return denied();
+      const p=await dispatch.lookupExisting(c,id,fetchOfp,Date.now(),allReports());
+      if(!still()||!p||!dispatch.same(c,dispatch.candidate(input()))||!dispatch.reusablePlan(p,c,Date.now(),allReports()))return denied();
+      return msfsLauncher.launch(store.settings.simLaunch,still);
+    }catch(_){return denied();}finally{serviceLaunchBusy=false;}
   });
 
   sim.on('status', (s) => send('sim:status', s));
