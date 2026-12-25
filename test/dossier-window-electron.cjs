@@ -27,7 +27,7 @@ app.whenReady().then(async()=>{
  assert.equal((await invoke(owner,{previewId:preview.previewId,html:'ARBITRARY'})).ok,false);
  assert.equal((await invoke(owner,preview.previewId)).ok,true);
  const win=popup();assert.ok(win&&!win.isDestroyed());assert.ok(win.isAlwaysOnTop()&&win.isResizable());assert.equal(win.isModal(),false);
- const p=win.webContents.getLastWebPreferences();assert.equal(p.nodeIntegration,false);assert.equal(p.contextIsolation,true);assert.equal(p.sandbox,true);assert.equal(p.javascript,false);assert.equal(p.devTools,false);assert.ok(!p.preload);
+ const p=win.webContents.getLastWebPreferences();assert.equal(p.nodeIntegration,false);assert.equal(p.contextIsolation,true);assert.equal(p.sandbox,true);assert.equal(p.javascript,false);assert.ok(p.devTools!==true);assert.ok(!p.preload);try{win.webContents.openDevTools();}catch(_){}assert.equal(win.webContents.isDevToolsOpened(),false);
  const decoded=Buffer.from(win.webContents.getURL().split(',')[1],'base64').toString('utf8');assert.ok(decoded.includes('FIXTURE SAFE ROUTE')&&decoded.includes('LAT3146')&&!decoded.includes('ARBITRARY'));assert.match(decoded,/script-src 'none'/);
  let blocked=false;win.webContents.emit('will-navigate',{preventDefault(){blocked=true}},'https://example.invalid');assert.ok(blocked);
  blocked=false;win.webContents.session.emit('will-download',{preventDefault(){blocked=true}});assert.ok(blocked);
