@@ -27,6 +27,8 @@ app.whenReady().then(async()=>{
  await run("document.getElementById('serviceDirection').open=true;document.getElementById('pilotSupportDirection').open=true");
  await trusted('#pilotSupportDirectionLoad');
  await run(`(async()=>{for(let i=0;i<120;i++){if(document.getElementById('pilotSupportDirectionRows').innerText.includes('LAT999'))return;await new Promise(r=>setTimeout(r,25));}throw Error('No Direction report')})()`);
+ assert.equal(await run("getComputedStyle(document.querySelector('#pilotSupportDirectionRows .service-offer b')).color"),'rgb(24, 63, 109)');
+ await run("document.querySelector('#pilotSupportDirectionRows .service-offer').scrollIntoView({block:'center'})");await new Promise(r=>setTimeout(r,150));
  fs.writeFileSync(path.join(out,'direction-support.png'),(await win.webContents.capturePage()).toPNG());
  await trusted('[data-support-resolve]');
  await run(`(async()=>{for(let i=0;i<120;i++){if(document.getElementById('pilotSupportDirectionRows').innerText.includes('Résolu'))return;await new Promise(r=>setTimeout(r,25));}throw Error('Report not resolved')})()`);

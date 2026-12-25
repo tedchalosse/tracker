@@ -1,0 +1,3 @@
+/* Direction remains a white service-portal; don't inherit the dark Ma journée row colors. */
+.lat-identity #tab-planning #pilotSupportDirectionRows .service-offer b{color:#183f6d}
+.lat-identity #tab-planning #pilotSupportDirectionRows .service-offer small{color:#425d7e}
