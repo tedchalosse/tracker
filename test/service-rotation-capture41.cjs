@@ -14,13 +14,18 @@ app.whenReady().then(async()=>{
  await win.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride',{width:1278,height:833,deviceScaleFactor:1,mobile:false});
  const shot=async(name)=>{await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<180;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('capture panel inaccessible')};
  const tab=document.getElementById('tab-planning'),get=()=>document.querySelector('.service-rotation');
- await wait(()=>tab.classList.contains('on')&&get()?.getBoundingClientRect().width>0&&!S.rotationBusy);
- const panel=get();let scroll=panel.parentElement;while(scroll&&!((getComputedStyle(scroll).overflowY==='auto'||getComputedStyle(scroll).overflowY==='scroll')&&scroll.scrollHeight>scroll.clientHeight))scroll=scroll.parentElement;scroll=scroll||document.scrollingElement;
- panel.scrollIntoView({block:'start',behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
- const head=tab.querySelector(':scope>.top'),target=head.getBoundingClientRect().bottom+10;
- scroll.scrollTop+=panel.getBoundingClientRect().top-target;
- await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
- const r=panel.getBoundingClientRect();if(r.top<target-2||r.bottom>innerHeight+2)throw Error('Panel not fully visible '+JSON.stringify({top:r.top,bottom:r.bottom,target,h:innerHeight,w:innerWidth}));
+ for(let n=0;n<12;n++){
+  if(!tab.classList.contains('on'))document.querySelector('.lat-primary-nav [data-lat-open="service"]').click();
+  await wait(()=>tab.classList.contains('on')&&get()?.getBoundingClientRect().width>0&&!S.rotationBusy);
+  await new Promise(r=>setTimeout(r,350));
+  const panel=get();if(!panel||!panel.getBoundingClientRect().width)continue;
+  let scroll=panel.parentElement;while(scroll&&!((getComputedStyle(scroll).overflowY==='auto'||getComputedStyle(scroll).overflowY==='scroll')&&scroll.scrollHeight>scroll.clientHeight))scroll=scroll.parentElement;scroll=scroll||document.scrollingElement;
+  const head=tab.querySelector(':scope>.top'),target=head.getBoundingClientRect().bottom+10;
+  scroll.scrollTop+=panel.getBoundingClientRect().top-target;
+  await new Promise(r=>setTimeout(r,250));
+  const r=get()?.getBoundingClientRect();if(r&&r.width>0&&r.top>=target-3&&r.bottom<=innerHeight+2)return true;
+ }
+ throw Error('Panel not fully visible '+JSON.stringify({rect:get()?.getBoundingClientRect().toJSON(),top:tab.querySelector(':scope>.top').getBoundingClientRect().bottom,h:innerHeight,w:innerWidth,tab:tab.classList.contains('on')}));
  })()`);await new Promise(r=>setTimeout(r,350));const p=await win.webContents.debugger.sendCommand('Page.captureScreenshot',{format:'png',clip:{x:0,y:0,width:1278,height:833,scale:1},captureBeyondViewport:false,fromSurface:true});fs.writeFileSync(path.join(out,name),(Buffer.from(p.data,'base64')));};
  await win.webContents.executeJavaScript(`(async()=>{const wait=async(f)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('preview timeout '+S.serviceMessage)};
  afv.fixtureServiceReset();afv.fixtureRotationFull();localStorage.setItem('lat.rotationAuto.LAT999.'+new Date().toISOString().slice(0,10),'1');
