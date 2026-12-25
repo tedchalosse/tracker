@@ -21,7 +21,7 @@
   "productName": "Air France Virtuel Tracker",
   "private": true,
   "devDependencies": {
-    "electron": "^39.8.10",
+    "electron": "45.8.2",
     "electron-builder": "^26.18.0",
     "resedit": "^2.0.3"
   },
@@ -67,5 +67,9 @@
     "asarUnpack": [
       "node_modules/sherpa-onnx-*/**"
     ]
+  },
+  "overrides": {
+    "semver@7": "7.8.6",
+    "cross-spawn": "7.1.1"
   }
 }

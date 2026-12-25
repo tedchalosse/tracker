@@ -1,0 +1,54 @@
+name: Préparer verrou sécurité Stable 2.0.0 (semver 7 corrigé)
+on:
+  push:
+    branches: ['preview-tracker-stable-200-security-lock-r2']
+permissions:
+  contents: read
+jobs:
+  lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Résoudre uniquement les versions de sécurité explicitement choisies
+        shell: bash
+        run: |
+          # Purger uniquement les entrées verrouillées semver 7 anciennes afin que npm résolve l'override.
+          node <<'NODE'
+          const fs=require('node:fs');const l=require('./package-lock.json');
+          for(const [k,v] of Object.entries(l.packages))if(k.endsWith('/semver')&&v.version.startsWith('7.')&&v.version!=='7.8.6')delete l.packages[k];
+          fs.writeFileSync('package-lock.json',JSON.stringify(l,null,2)+'\n');
+          NODE
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          node <<'NODE'
+          const p=require('./package.json'),l=require('./package-lock.json');
+          if(p.version!=='2.0.0'||l.version!==p.version||l.packages[''].version!==p.version||l.packages['node_modules/electron'].version!=='45.8.2')throw Error('Version verrou incorrecte');
+          const changes=Object.entries(l.packages).filter(([k,v])=>k.endsWith('/semver')||k.endsWith('/cross-spawn')||k==='node_modules/electron').map(([k,v])=>({name:k,version:v.version,dev:!!v.dev}));
+          console.log('LOCK_TARGETS '+JSON.stringify(changes));
+          if(changes.some(x=>x.name.endsWith('/semver')&&x.version.startsWith('7.')&&x.version!=='7.8.6'))throw Error('semver 7 non corrigé');
+          NODE
+          git diff --stat
+      - name: Audit production et binaire Electron livré
+        shell: bash
+        run: |
+          for name in production full; do
+            if [ "$name" = production ]; then npm audit --omit=dev --json > "$name.json" || true; else npm audit --json > "$name.json" || true; fi
+          done
+          node <<'NODE'
+          const fs=require('node:fs');for(const mode of ['production','full']){const a=JSON.parse(fs.readFileSync(mode+'.json','utf8'));if(a.error)throw Error('Audit unavailable');console.log(mode.toUpperCase()+'_AUDIT '+JSON.stringify({metadata:a.metadata?.vulnerabilities,packages:Object.values(a.vulnerabilities||{}).map(v=>({name:v.name,severity:v.severity,isDirect:v.isDirect,range:v.range,via:v.via.map(x=>typeof x==='string'?x:{title:x.title,severity:x.severity,url:x.url,range:x.range}),fixAvailable:v.fixAvailable}))}));}
+          NODE
+      - name: Empreinte du verrou régénéré (source publique, aucune donnée)
+        shell: bash
+        run: |
+          node -e "const fs=require('fs'),crypto=require('crypto');const b=fs.readFileSync('package-lock.json');console.log('LOCK_SHA256 '+crypto.createHash('sha256').update(b).digest('hex'));const s=b.toString('base64');for(let i=0;i<s.length;i+=1600)console.log('LOCK_CHUNK '+(i/1600)+' '+s.slice(i,i+1600))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Stable-2.0.0-security-lock-r2
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 7
+          if-no-files-found: error
