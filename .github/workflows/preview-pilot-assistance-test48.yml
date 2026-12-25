@@ -1,0 +1,39 @@
+name: Vérifier assistance pilotes Test.48
+on:
+  push:
+    branches: ['preview-pilot-assistance-1.2.2-test.48']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer dépendances
+        run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Régressions du Tracker
+        run: npm test
+      - name: Vérifier les vrais clics du pilote et Direction
+        run: npx --no-install electron test/pilot-support-electron.cjs
+        timeout-minutes: 3
+      - name: Captures réelles
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Assistance-Pilotes-Test48
+          path: ui-validation/pilot-support/*.png
+          retention-days: 7
+          if-no-files-found: error
+      - name: Régression préparation
+        run: npx --no-install electron test/flight-dossier-retry-electron.cjs
+        timeout-minutes: 3
+      - name: Préserver menu
+        run: npx --no-install electron test/compact-nav-electron.cjs
+        timeout-minutes: 3

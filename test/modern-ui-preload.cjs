@@ -23,8 +23,13 @@ const serviceAccess=()=>serviceActive?{allowed:true,status:'active',matricule:pe
 let lateServiceMode='continuation',rotationFixture=null,reconsiderBlocked=false,optionFixture=false,flexDays=[],flexRest=false;
 let withdrawalFailures={},assignmentMode='missing',assignmentCalls=[],declared=[],assigned=false,previewPlan=null,qualified=false,rosterPlan=null,rosterPublished=null,lateAssigned=null;
 let releaseOwnMode='ready',releasedPersonal=null,reviewPersonal=false;
+let supportRows=[];
 function assignmentFixture(action,payload={}){
  assignmentCalls.push({action,payload});
+ if(action==='support-report'){const r={id:1,day:payload.day,flight:payload.flight,reg:payload.reg,code:payload.code,status:'open',last_reported_at:new Date().toISOString(),reports:1};supportRows=[r];return {ok:true,data:{id:r.id,code:r.code,status:r.status}};}
+ if(action==='support-read-own')return {ok:true,data:{rows:supportRows}};
+ if(action==='support-read-direction')return serviceAdmin?{ok:true,data:{rows:supportRows.map(r=>({...r,pilot:person.matricule,pseudo:person.pilot}))}}:{ok:false,error:'Direction seulement'};
+ if(action==='support-resolve'){if(!serviceAdmin)return {ok:false};supportRows=supportRows.map(r=>r.id===payload.id?{...r,status:'resolved'}:r);return {ok:true,data:true};}
  if(action==='flex-read')return {ok:true,data:{day:new Date().toISOString().slice(0,10),active:flexDays.some(x=>x.day===new Date().toISOString().slice(0,10)&&x.active),days:flexDays.slice(),rest:flexRest?{status:'ready',ready_at:new Date(Date.now()+4*3600000).toISOString()}: {status:'ready'}}};
  if(action==='flex-calendar'){for(const day of payload.days){flexDays=flexDays.filter(x=>x.day!==day);flexDays.push({day,base:payload.base,active:payload.active});}return assignmentFixture('flex-read');}
  if(action==='flex-prepare')return {ok:true,data:flexRest?{status:'rest',rest:{status:'ready',ready_at:new Date(Date.now()+4*3600000).toISOString()}}:{status:assigned?'existing':'ready'}};

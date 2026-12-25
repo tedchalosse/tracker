@@ -1,5 +1,6 @@
 'use strict';
 // A single whitelisted IPC surface; server RPCs enforce identity/Direction and revalidate the preview.
+const SUPPORT=require('../renderer/pilot-support');
 const TYPES=Object.freeze(['A319','A320','A321','A359','B738','B38M','B77W']);
 const day=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T00:00:00Z'))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;
 const instant=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().slice(0,19)===s.slice(0,19);
@@ -7,6 +8,15 @@ const matches=(s,re)=>typeof s==='string'&&re.test(s);
 function args(action,p={}){
  if(!p||typeof p!=='object'||Array.isArray(p))return null;
  switch(action){
+ case 'support-report':{
+  if(Object.keys(p).some(k=>!['code','day','flight','reg'].includes(k))||!Object.hasOwn(SUPPORT.labels,p.code)||!day(p.day))return null;
+  if(p.flight===null&&p.reg===null){if(!SUPPORT.generic.has(p.code))return null;}
+  else if(!matches(p.flight,/^LAT[0-9]{2,4}[A-Z]?$/)||!matches(p.reg,/^[A-Z0-9-]{3,10}$/))return null;
+  return ['lat_support_report',{p_code:p.code,p_day:p.day,p_flight:p.flight,p_reg:p.reg}];
+ }
+ case 'support-read-own':return Object.keys(p).length===0?['lat_support_read_own',{}]:null;
+ case 'support-read-direction':return Object.keys(p).length===0?['lat_support_read_direction',{}]:null;
+ case 'support-resolve':return Object.keys(p).length===1&&Number.isSafeInteger(p.id)&&p.id>0?['lat_support_resolve',{p_id:p.id}]:null;
  case 'flex-read':return ['lat_flex_read',{}];
  case 'flex-prepare':return ['lat_flex_prepare_today',{}];
  case 'flex-calendar':{

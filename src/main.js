@@ -1148,7 +1148,7 @@ app.whenReady().then(() => {
     }
     const result=await opWithin(()=>assignmentPortal.request(chat,action,payload),{ok:false,error:'Confirmation non obtenue. Consulte le portail avant de réessayer.'});
     if(!opStill(who))return {ok:false,error:'Accès pilote non confirmé.'};
-    if(!['portal','roster','roster-preview','roster-all','late-preview','late-service-preview','rotation-today','rotation-reconsider-preview','rotation-options','flex-read'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;} // no stale personal assignment/PDF after a mutation
+    if(!['portal','roster','roster-preview','roster-all','late-preview','late-service-preview','rotation-today','rotation-reconsider-preview','rotation-options','flex-read','support-report','support-read-own','support-read-direction','support-resolve'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;} // no stale personal assignment/PDF after a mutation
     if(action==='portal')return {...result,service:serviceAssignments.read(result,Date.now())};
     // Refresh local scenery forecasts only after a real prepared selection.
     // The existing server read is reused; no extra assignments or reservations.

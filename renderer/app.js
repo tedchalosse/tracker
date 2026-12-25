@@ -27,7 +27,7 @@ function showTab(name) {
   if (name === 'infos') { renderHomeActivity(); refreshHomeActivity(false); refreshHomeFlight(true); }
   else clearHomeFlight();
   if (name === 'planning') planningTask=loadPlanning(false,true);
-  else {window.AssignmentsUI?.deactivate();window.AutoProgrammeUI?.deactivate();window.CrewRosterUI?.deactivate();const d=$('serviceDirection');if(d)d.open=false;const v=$('serviceAvailability');if(v)v.open=false;}
+  else {clearSupportDirection();window.AssignmentsUI?.deactivate();window.AutoProgrammeUI?.deactivate();window.CrewRosterUI?.deactivate();const d=$('serviceDirection');if(d)d.open=false;const v=$('serviceAvailability');if(v)v.open=false;}
   if (name === 'hgc') loadHangar(true);
   if (name === 'sons') loadUa();
   if (name === 'chat') openChatTab();
@@ -924,10 +924,11 @@ $('btnSimbrief').addEventListener('click', async () => {
 
 async function startFlight(mode) {
   if(S.flight) return;
+  const supportStartScope=window.PilotSupport?.scope(serviceModel());
   S.waitStart = null;
   if(mode==='sim' && (S.rotationBlocked || completedOfp(S.plan))) { $('startMsg').textContent='Prépare un nouveau plan SimBrief pour le prochain vol.'; return; }
   if(mode==='sim'&&S.freeFlight&&(!await refreshFreeAccess()||!window.ServiceRotation.freeAllowed(S.freeFlight.assignment,S.plan,Date.now()).ok)){$('startMsg').textContent='Vol libre non confirmé : charge un plan SimBrief compatible et libère les affectations qui se chevauchent.';return;}
-  if (mode === 'sim' && !S.simOk) { $('startMsg').textContent = 'Lance d’abord Microsoft Flight Simulator.'; return; }
+  if (mode === 'sim' && !S.simOk) { $('startMsg').textContent = 'Lance d’abord Microsoft Flight Simulator.'; markSupportIssue('MSFS_NOT_CONNECTED',supportStartScope); return; }
   if (mode === 'demo') {
     S.plan = await afv.demoPlan();
     if (!S.plan) { $('startMsg').textContent = 'Le vol de démonstration est réservé à la direction.'; return; }
@@ -936,7 +937,7 @@ async function startFlight(mode) {
   const aircraft = $('selAircraft').value;
   const missionId = mode === 'demo' ? null : ($('selMission').value || null);
   const started=await afv.startFlight({ mode, plan: S.plan, aircraft, freeFlight:mode==='sim'&&!!S.freeFlight, demoHard: $('demoHard').checked, speed: 20, missionId });
-  if(started?.ok===false){ $('startMsg').textContent=started.error||'Démarrage impossible.'; return; }
+  if(started?.ok===false){ $('startMsg').textContent=started.error||'Démarrage impossible.'; markSupportIssue('START_BLOCKED',supportStartScope); return; }
   clearInterval(S.nextPoll); S.sbWatch=null; S.rotationBlocked=false; setPrompt(null);
   S.lastLanding=null; S.lastTod=null; S.resumeSay=0; S.paused=false;
   S.flight = { mode, aircraft };
@@ -1001,7 +1002,7 @@ $('btnDemo').addEventListener('click', () => { if (S.isAdmin) startFlight('demo'
 S.isAdmin = false;
 async function refreshDemoAccess() {
   let a = false; try { a = !!(await afv.isAdmin()); } catch (e) { a = false; }
-  S.isAdmin = a; const b = $('demoBox'); if (b) b.hidden = !a;if(!a){window.AssignmentsUI?.setDirectionAccess(false);window.AutoProgrammeUI?.setDirectionAccess(false);window.CrewRosterUI?.setAccess(false,false,'');const d=$('serviceDirection');if(d){d.hidden=true;d.open=false;}}
+  S.isAdmin = a; const b = $('demoBox'); if (b) b.hidden = !a;if(!a){clearSupportDirection();window.AssignmentsUI?.setDirectionAccess(false);window.AutoProgrammeUI?.setDirectionAccess(false);window.CrewRosterUI?.setAccess(false,false,'');const d=$('serviceDirection');if(d){d.hidden=true;d.open=false;}}
 }
 refreshDemoAccess();
 // simulateur fermé ou retour au menu : le tracker a annulé le vol
@@ -1327,7 +1328,7 @@ function reusableServicePlan(p,f,now=Date.now()){
 }
 async function checkSimbrief() {
   const w = S.sbWatch; if (!w || S.sbBusy) return;
-  if (S.flight || Date.now() > w.until) { clearInterval(S.nextPoll); S.sbWatch = null; if(!S.flight){S.plan2.dayErr='Import automatique en attente. Génère le plan dans SimBrief puis réessaie si nécessaire.';renderPilotService();} return; }
+  if (S.flight || Date.now() > w.until) { clearInterval(S.nextPoll); S.sbWatch = null; if(!S.flight){S.plan2.dayErr='Import automatique en attente. Génère le plan dans SimBrief puis réessaie si nécessaire.';if(w.exact&&sameServiceExpected(serviceModel()?.current,w.f))markSupportIssue('OFP_UNAVAILABLE');renderPilotService();} return; }
   S.sbBusy = true;
   try {
     const p = await afv.loadSimbrief();
@@ -1337,7 +1338,7 @@ async function checkSimbrief() {
       if(w.exact&&S.gen?.sheetOwn===true&&sameServiceExpected(S.gen.flight,w.f))void openFlightDossier(serviceExpected(w.f),true);
       maxSays('Plan ' + (w.num || '') + ' ' + w.f.from + ' → ' + w.f.to + ' reçu de SimBrief et chargé dans le tracker' + (p.fuelPlanKg ? ', carburant prévu ' + Math.round(p.fuelPlanKg).toLocaleString('fr-FR') + ' kilos' : '') + '.');
     }
-  } catch (e) { /* pas encore de plan ou SimBrief injoignable */ } finally { S.sbBusy = false; if(S.sbWatch===w&&Date.now()-w.since>=120000&&!S.plan2.dayErr){S.plan2.dayErr='Plan pas encore reçu. Tu peux réessayer l’import après Generate Flight.';renderPilotService();} }
+  } catch (e) { /* pas encore de plan ou SimBrief injoignable */ } finally { S.sbBusy = false; if(S.sbWatch===w&&Date.now()-w.since>=120000&&!S.plan2.dayErr){S.plan2.dayErr='Plan pas encore reçu. Tu peux réessayer l’import après Generate Flight.';if(w.exact&&sameServiceExpected(serviceModel()?.current,w.f))markSupportIssue('OFP_UNAVAILABLE');renderPilotService();} }
 }
 // Nouveau plan généré sur SimBrief (n'importe quand, hors vol) : détecté et chargé tout seul, Max le dit
 S.sbLast = null; // identifiant du dernier plan SimBrief vu
@@ -2425,7 +2426,7 @@ S.gen = { cat: null, from: null, seed: 0, res: null, flight: null, msg: '', busy
 const GEN_CAT = { court: ['Court-courrier', 'moins de 1 500 km'], moyen: ['Moyen-courrier', '1 500 à 4 000 km'], long: ['Long-courrier', 'plus de 4 000 km'] };
 const GEN_CATS = { A319: ['court', 'moyen'], A320: ['court', 'moyen'], A321: ['court', 'moyen'], B738: ['court', 'moyen'], B38M: ['court', 'moyen'], B77W: ['moyen', 'long'], A359: ['long', 'moyen'] };
 async function loadPlanning(refresh,openDirection=false) {
-  closeServicePreview();S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;S.rotationToday=null;S.flexStatus=null;renderPilotService();
+  closeServicePreview();clearSupportDirection();S.supportIssue=null;S.supportUi=null;S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;S.rotationToday=null;S.flexStatus=null;renderPilotService();
   try { S.serviceAccess=await afv.pilotAccess(); } catch (_) { /* accès non confirmé */ }
   const serviceWho=S.serviceAccess?.status==='active'?S.serviceAccess.matricule:null;
   try { const g=await afv.genGet(); S.gen.flight=g.flight;S.gen.day=g.day;S.gen.sheetOwn=g.ownConfirmed===true;S.gen.known=true;S.gen.airports=g.airports;S.gen.hub=g.hub;S.gen.hubName=g.hubName; } catch (_) { S.gen.sheetOwn=false; }
@@ -2435,7 +2436,7 @@ async function loadPlanning(refresh,openDirection=false) {
   await loadBookings(!!refresh);
   try {const access=await afv.pilotAccess();if(!serviceWho||access?.status!=='active'||access.matricule!==serviceWho){S.serviceAccess=null;S.gen.sheetOwn=false;S.plan2.data=null;}else S.serviceAccess=access;}catch(_){S.serviceAccess=null;S.gen.sheetOwn=false;S.plan2.data=null;}
   renderPlanning();
-  const direction=$('serviceDirection'),admin=S.serviceAccess?.status==='active'&&S.serviceAccess.admin===true&&S.plan2.data?.admin===true;window.AssignmentsUI?.setDirectionAccess(admin);window.AutoProgrammeUI?.setDirectionAccess(admin);window.CrewRosterUI?.setAccess(S.serviceAccess?.status==='active'&&S.plan2.data?.service?.source?.autoEnabled===true,admin,S.serviceAccess?.matricule);if(direction){direction.hidden=!admin;if(!direction.hidden&&direction.open)renderFlightAdmin();}
+  const direction=$('serviceDirection'),admin=S.serviceAccess?.status==='active'&&S.serviceAccess.admin===true&&S.plan2.data?.admin===true;setSupportDirection(admin);window.AssignmentsUI?.setDirectionAccess(admin);window.AutoProgrammeUI?.setDirectionAccess(admin);window.CrewRosterUI?.setAccess(S.serviceAccess?.status==='active'&&S.plan2.data?.service?.source?.autoEnabled===true,admin,S.serviceAccess?.matricule);if(direction){direction.hidden=!admin;if(!direction.hidden&&direction.open)renderFlightAdmin();}
   if($('serviceLegacy')?.open){if(refresh)S.gen.seed++;if(!S.gen.res&&!S.gen.dayRes||refresh)await genLoad();}
   if(!S.rotationBusy)void refreshServiceRotation();
 }
@@ -2581,16 +2582,82 @@ function renderPreparedPreflight(m){
 }
 async function launchPreparedServiceSim(m=serviceModel()){
   if(!canLaunchServiceSim(m)||S.serviceSimLaunchBusy||S.serviceBusy||typeof afv.launchServiceSim!=='function')return;
-  const who=m.matricule,pf=S.servicePreflightState;
+  const who=m.matricule,pf=S.servicePreflightState,supportScope=window.PilotSupport.scope(m);
   if(pf?.key===preparedPreflightKey(m)&&(pf.result?.aircraft?.status==='missing'||pf.result?.livery?.status==='missing')&&!window.confirm('Un package attendu n’a pas été détecté. Lancer quand même Microsoft Flight Simulator 2024 ?'))return;
   S.serviceSimLaunchBusy=true;S.serviceMessage='Vérification du secteur et du simulateur…';renderPilotService();
   try{
     const r=await afv.launchServiceSim();
     if(S.serviceAccess?.matricule!==who)return;
+    if(!r?.ok&&!r?.already&&!r?.inProgress)markSupportIssue('MSFS_LAUNCH_FAILED',supportScope);else if(S.supportIssue?.key===supportScope?.key&&S.supportIssue?.code==='MSFS_LAUNCH_FAILED')S.supportIssue=null;
     S.serviceMessage=r?.already?'Microsoft Flight Simulator 2024 est déjà ouvert.':r?.inProgress?'Une demande de lancement est déjà en cours.':r?.ok?'Lancement de Microsoft Flight Simulator 2024 demandé. Choisis ton avion et ton aéroport dans le simulateur. Le suivi ACARS ne démarre pas ici.':r?.error||'Impossible de lancer MSFS 2024.';
-  }catch(_){if(S.serviceAccess?.matricule===who)S.serviceMessage='Impossible de lancer MSFS 2024.';}
+  }catch(_){if(S.serviceAccess?.matricule===who){S.serviceMessage='Impossible de lancer MSFS 2024.';markSupportIssue('MSFS_LAUNCH_FAILED',supportScope);}}
   finally{S.serviceSimLaunchBusy=false;if(S.serviceAccess?.matricule===who)renderPilotService();}
 }
+
+function supportContext(m=serviceModel()){
+ if(!window.PilotSupport||!m?.authorized||S.flight||S.freeFlight)return null;
+ const P=window.PilotSupport,scope=P.scope(m);if(!scope)return null;
+ const key=preparedPreflightKey(m),pf=key&&S.servicePreflightState?.key===key&&!S.servicePreflightState.pending?S.servicePreflightState.result:null;
+ const codes=P.options({m,issue:S.supportIssue,preflight:pf,flex:S.flexStatus?.who===m.matricule?S.flexStatus.status:null,rotation:S.rotationToday?.who===m.matricule?S.rotationToday.status:null,planOk:!!(S.plan&&S.gen?.sheetOwn&&sameServiceExpected(m.current,S.gen.flight)&&samePlan(S.plan,S.gen.flight)&&exactServicePlan(S.plan,S.gen.flight)),simOk:S.simOk});
+ return {scope,codes};
+}
+function markSupportIssue(code,s=window.PilotSupport?.scope(serviceModel())){
+ if(!code||!s?.flight||window.PilotSupport.scope(serviceModel())?.key!==s.key)return;
+ S.supportIssue={key:s.key,code};
+}
+function renderPilotSupport(m){
+ const c=supportContext(m);if(!c)return '';
+ const P=window.PilotSupport,s=c.scope,ui=S.supportUi?.key===s.key?S.supportUi:{};
+ // History remains accessible, even after the underlying issue is solved.
+ const selected=c.codes.includes(ui.selected)?ui.selected:c.codes[0];
+ return '<details class="service-details" id="pilotSupportDetails"'+($('pilotSupportDetails')?.open?' open':'')+'><summary>Assistance pilote · signaler une difficulté</summary><div class="service-empty"><p class="muted small">Rien n’est envoyé automatiquement. La Direction recevra ton identité compagnie, la date, le secteur confirmé s’il existe et un seul diagnostic. Aucun dossier, chemin de fichiers ni position.</p>'+(selected?'<label class="field">Motif à transmettre<select id="supportCode">'+c.codes.map(code=>'<option value="'+code+'"'+(selected===code?' selected':'')+'>'+esc(P.labels[code])+'</option>').join('')+'</select></label><p class="muted small">Secteur : '+esc(s.flight?s.flight+' · '+s.reg:'Planning')+' · '+esc(s.day)+' UTC</p><button class="btn ghost small" type="button" data-support-send="'+selected+'"'+(ui.busy?' disabled':'')+'>Envoyer mon diagnostic à la Direction</button> ':'')+'<button class="btn ghost small" type="button" data-support-own'+(ui.busy?' disabled':'')+'>Voir mes signalements</button><p class="muted small" role="status">'+esc(ui.message||'')+'</p>'+(ui.rows?P.rowsHTML(ui.rows):'')+'</div></details>';
+}
+async function supportPilotClick(ev){
+ if(ev.isTrusted!==true)return;
+ const c=supportContext(),send=ev.target.closest('[data-support-send]');if(!c)return;
+ const scope=c.scope,ui=S.supportUi?.key===scope.key?S.supportUi:{key:scope.key};
+ const payload=send?window.PilotSupport.payload(scope,send.dataset.supportSend):{};
+ if(ui.busy||!payload||send&&!c.codes.includes(payload.code))return;
+ S.supportUi={...ui,busy:true,message:'Vérification du compte…'};renderPilotService();
+ const still=()=>supportContext()?.scope.key===scope.key;
+ try{
+  const a=await afv.pilotAccess();if(a?.status!=='active'||a.matricule!==scope.who||!still()||send&&!supportContext().codes.includes(payload.code))return;
+  const r=await afv.assignmentRequest(send?'support-report':'support-read-own',payload);
+  const b=await afv.pilotAccess();if(b?.status!=='active'||b.matricule!==scope.who||!still())return;
+  S.supportUi.message=r?.ok?(send?(r.data?.status==='open'&&r.data.code===payload.code&&Number.isSafeInteger(r.data.id)?'Diagnostic transmis à la Direction.':'Transmission non confirmée.'):'Signalements actualisés.'):'Assistance indisponible ou transmission non confirmée. Réessaie après actualisation.';
+  if(!send&&r?.ok&&Array.isArray(r.data?.rows))S.supportUi.rows=r.data.rows;
+ }catch(_){if(still())S.supportUi.message='Assistance indisponible. Transmission non confirmée.';}
+ finally{if(S.supportUi?.key===scope.key){S.supportUi.busy=false;if(still())renderPilotService();}}
+}
+let supportDirectionWho='',supportDirectionRows=[],supportDirectionBusy=false,supportDirectionEpoch=0;
+function clearSupportDirection(){
+ supportDirectionEpoch++;supportDirectionWho='';supportDirectionRows=[];supportDirectionBusy=false;
+ const panel=$('pilotSupportDirection');if(panel){panel.hidden=true;panel.open=false;$('pilotSupportDirectionRows').innerHTML='';$('pilotSupportDirectionStatus').textContent='Lecture sur demande.';}
+}
+function setSupportDirection(admin){
+ if(!admin){clearSupportDirection();return;}
+ const who=S.serviceAccess?.matricule;if(!who)return;
+ if(supportDirectionWho!==who){clearSupportDirection();supportDirectionWho=who;}
+ $('pilotSupportDirection').hidden=false;
+}
+async function supportDirectionClick(ev){
+ const panel=$('pilotSupportDirection'),resolve=ev.target.closest('[data-support-resolve]');
+ if(ev.isTrusted!==true||!panel||panel.hidden||$('serviceDirection')?.hidden||supportDirectionBusy||!supportDirectionWho||!ev.target.closest('#pilotSupportDirectionLoad,[data-support-resolve]'))return;
+ const who=supportDirectionWho,epoch=supportDirectionEpoch,id=resolve?Number(resolve.dataset.supportResolve):null;
+ if(resolve&&!supportDirectionRows.some(r=>r.id===id&&r.status==='open'))return;
+ const still=()=>supportDirectionEpoch===epoch&&supportDirectionWho===who&&S.serviceAccess?.matricule===who&&S.serviceAccess?.admin===true&&S.plan2.data?.admin===true&&!panel.hidden&&!$('serviceDirection')?.hidden;
+ supportDirectionBusy=true;$('pilotSupportDirectionStatus').textContent='Vérification Direction…';
+ try{
+  const a=await afv.pilotAccess();if(a?.status!=='active'||a.admin!==true||a.matricule!==who||!still())return;
+  if(resolve){const r=await afv.assignmentRequest('support-resolve',{id});if(!still())return;if(!r?.ok||r.data!==true){$('pilotSupportDirectionStatus').textContent='Résolution non confirmée. Actualise les signalements.';return;}}
+  const r=await afv.assignmentRequest('support-read-direction',{}),b=await afv.pilotAccess();if(b?.status!=='active'||b.admin!==true||b.matricule!==who||!still())return;
+  if(!r?.ok||!Array.isArray(r.data?.rows)){supportDirectionRows=[];$('pilotSupportDirectionRows').innerHTML='';$('pilotSupportDirectionStatus').textContent='Assistance Direction indisponible ou module serveur non installé.';return;}
+  supportDirectionRows=r.data.rows;$('pilotSupportDirectionRows').innerHTML=window.PilotSupport.rowsHTML(supportDirectionRows,true);$('pilotSupportDirectionStatus').textContent=resolve?'Diagnostic marqué résolu.':'Signalements reçus volontairement.';
+ }catch(_){if(still())$('pilotSupportDirectionStatus').textContent='Lecture ou résolution non confirmée.';}
+ finally{if(supportDirectionEpoch===epoch)supportDirectionBusy=false;}
+}
+$('pilotSupportDirection')?.addEventListener('click',supportDirectionClick);
+
 function renderPilotService(){
   const box=$('pilotService'),m=serviceModel();if(!box||!m)return;
   const manual=window.PilotService.manualMode(m.mode),legacy=$('serviceLegacy'),avail=$('serviceAvailability');if(legacy){legacy.hidden=!m.authorized||(!manual&&!(S.gen?.sheetOwn===true&&S.gen.flight&&!S.gen.flight.doneAt));legacy.dataset.generation=manual?'enabled':'disabled';if(legacy.hidden)legacy.open=false;}if(avail){avail.hidden=!m.authorized||m.mode==='non_installé';if(avail.hidden)avail.open=false;}
@@ -2638,6 +2705,7 @@ function renderPilotService(){
     html+='</div>';
   }
   html+=rotationPanel(m);
+  html+=renderPilotSupport(m);
   if(!m.current&&manual)html+='<p class="muted small">La feuille de service s’affiche automatiquement au choix du vol.</p>';
   if(S.serviceMessage)html+='<p class="service-message" role="status">'+e(S.serviceMessage)+'</p>';
   box.innerHTML=html;
@@ -2684,6 +2752,7 @@ window.addEventListener?.('pagehide',closeServicePreview);
 async function openFlightDossier(expected,automatic=false){
   const who=S.serviceAccess?.matricule;if(!who||!expected||S.flightDossierBusy)return false;
   S.flightDossierBusy=true;
+  const supportScope=window.PilotSupport.scope(serviceModel());
   const still=()=>S.serviceAccess?.matricule===who&&S.gen?.sheetOwn===true&&sameServiceExpected(S.gen.flight,expected)&&!S.gen.flight.doneAt;
   if(!still()){S.serviceMessage='Prépare d’abord un secteur de ta journée.';S.flightDossierBusy=false;renderPilotService();return false;}
   S.serviceMessage='Vérification du dossier SimBrief et de la réservation…';renderPilotService();
@@ -2705,8 +2774,8 @@ async function openFlightDossier(expected,automatic=false){
       }
       const opened=await showServicePreview(r,who);if(opened){S.serviceMessage='Dossier du vol '+expected.number+' prêt à consulter ou enregistrer.';return true;}
       S.serviceMessage='Dossier vérifié ; aperçu non disponible. Réessaie depuis Ma journée.';
-    }else{S.serviceMessage=r?.error||'Dossier SimBrief indisponible.';S.plan2.dayErr=S.serviceMessage;}
-  }catch(e){if(S.serviceAccess?.matricule===who){S.serviceMessage=e?.message||'Dossier SimBrief indisponible.';S.plan2.dayErr=S.serviceMessage;}}
+    }else{S.serviceMessage=r?.error||'Dossier SimBrief indisponible.';S.plan2.dayErr=S.serviceMessage;markSupportIssue(window.PilotSupport.ofpCode(S.plan2.dayErr),supportScope);}
+  }catch(e){if(S.serviceAccess?.matricule===who){S.serviceMessage=e?.message||'Dossier SimBrief indisponible.';S.plan2.dayErr=S.serviceMessage;if(still())markSupportIssue(window.PilotSupport.ofpCode(S.plan2.dayErr),supportScope);}}
   finally{S.flightDossierBusy=false;if(S.serviceAccess?.matricule===who)renderPilotService();}
   return false;
 }
@@ -2755,6 +2824,7 @@ window.addEventListener?.('lat:service-prepare',async ev=>{
 $('serviceLegacy')?.addEventListener('toggle',()=>{if($('serviceLegacy').open&&!S.gen.res&&!S.gen.dayRes)void genLoad();});
 $('serviceDirection')?.addEventListener('toggle',()=>{if($('serviceDirection').open&&!$('serviceDirection').hidden)void renderFlightAdmin();});
 $('pilotService')?.addEventListener('change',ev=>{
+  if(ev.target.id==='supportCode'&&ev.isTrusted===true){const s=supportContext();if(s&&s.codes.includes(ev.target.value)){S.supportUi={...S.supportUi,key:s.scope.key,selected:ev.target.value};renderPilotService();}return;}
   if(ev.target.id==='serviceAircraft'){S.serviceReg=ev.target.value;renderPilotService();}
   if(ev.target.id==='servicePresentation'){S.servicePresentation=Number(ev.target.value);renderPilotService();}
 });
@@ -2849,6 +2919,7 @@ async function cancelOwnAssignment(shown,previewOnly=false){
   finally{S.serviceBusy=false;S.serviceMessage=message;renderPlanning();if(S.serviceAccess?.matricule===who)void refreshServiceRotation();}
 }
 $('pilotService')?.addEventListener('click',async ev=>{
+  if(ev.target.closest('[data-support-send],[data-support-own]')){await supportPilotClick(ev);return;}
   if(ev.target.closest('[data-service-preflight]')){if(ev.isTrusted===true)await refreshPreparedPreflight(serviceModel(),true);return;}
   if(ev.target.closest('[data-service-launchsim]')){if(ev.isTrusted===true)await launchPreparedServiceSim();return;}
   if(ev.target.closest('[data-service-duty]')){await openDutySheet();return;}
