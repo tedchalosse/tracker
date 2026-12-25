@@ -2670,6 +2670,19 @@ async function showServicePreview(result,expectedWho){
       else{status.textContent=r?.error||'PDF non enregistré.';save.disabled=false;}
     }catch(_){status.textContent='PDF non enregistré.';save.disabled=false;}
   });actions.append(save);}
+  if(result.previewKind==='flight-dossier'&&result.previewId&&typeof afv.pilotServiceDetach==='function'){
+    const detach=document.createElement('button');detach.type='button';detach.className='btn ghost';detach.textContent='Détacher le dossier de vol';detach.dataset.serviceDossierDetach='';
+    detach.addEventListener('click',async ev=>{
+      if(!ev.isTrusted||detach.disabled)return;
+      detach.disabled=true;status.textContent='Ouverture du dossier…';
+      try{
+        const r=await afv.pilotServiceDetach(result.previewId);
+        if(r?.ok){closeServicePreview();return;}
+        status.textContent=r?.error||'Impossible de détacher le dossier.';
+      }catch(_){status.textContent='Impossible de détacher le dossier.';}
+      finally{detach.disabled=false;}
+    });actions.append(detach);
+  }
   actions.append(close);bar.append(heading,status,actions);dialog.append(bar);
   const frame=document.createElement('iframe');frame.title=heading.textContent;frame.setAttribute('sandbox','');frame.referrerPolicy='no-referrer';frame.srcdoc=result.previewHtml;
   const sheetLayout=document.createElement('div');sheetLayout.className='identity-sheet-layout';

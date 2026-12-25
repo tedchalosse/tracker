@@ -1,0 +1,26 @@
+'use strict';
+const {app,BrowserWindow,session}=require('electron'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+app.on('window-all-closed',()=>{});const timer=setTimeout(()=>app.exit(1),90000);
+app.whenReady().then(async()=>{
+ session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}));
+ const win=new BrowserWindow({show:false,useContentSize:true,width:1278,height:833,webPreferences:{preload:path.join(__dirname,'modern-ui-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:false,backgroundThrottling:false}});
+ win.webContents.setWindowOpenHandler(()=>({action:'deny'}));await win.loadFile(path.join(__dirname,'../renderer/index.html'));
+ const run=s=>win.webContents.executeJavaScript(s);
+ await run(`(async()=>{const f=afv.modernFixture();S.store={settings:{...f.settings,maxVoice:false},fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.career=f.c;S.infos=f.info;setSim(false);await loadCompanyFleet();await loadHangar(true);await refreshDemoAccess();afv.fixtureServiceReset();afv.fixtureAutoOfficial();window.confirm=()=>true;document.querySelector('.lat-primary-nav [data-lat-open="service"]').click();const wait=async(f)=>{for(let i=0;i<200;i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw Error('timeout '+S.serviceMessage)};await wait(()=>document.querySelector('[data-service-assigned]')&&!document.querySelector('[data-service-assigned]').disabled);document.querySelector('[data-service-assigned]').click();await wait(()=>S.gen.sheetOwn&&serviceModel()?.current?.booking==='confirmed'&&!S.serviceBusy);clearInterval(S.nextPoll);S.sbWatch=null;S.plan=null;S.plan2.dayErr='Plan pas encore reçu';renderPilotService();})()`);
+ await run(`(async()=>{afv.fixtureDossierMode('ok');document.querySelector('[data-dayload]').click();for(let i=0;i<240&&!document.getElementById('servicePdfPreview')?.open;i++)await new Promise(r=>setTimeout(r,25));if(!document.getElementById('servicePdfPreview')?.open)throw Error('No exact dossier');})()`);
+ assert.equal(await run("document.querySelector('[data-service-dossier-detach]').textContent"),'Détacher le dossier de vol');
+ await run("document.querySelector('[data-service-dossier-detach]').click()");
+ assert.equal(await run("afv.fixtureServiceStatus().calls.filter(x=>x?.detach).length"),0,'synthetic click cannot detach');
+ win.show();win.focus();
+ const pos=await run(`(()=>{const b=document.querySelector('[data-service-dossier-detach]');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};})()`);
+ await new Promise(r=>setTimeout(r,150));const out=path.join(__dirname,'../ui-validation/dossier-detache');fs.mkdirSync(out,{recursive:true});
+ fs.writeFileSync(path.join(out,'bouton-detacher-dossier.png'),(await win.webContents.capturePage()).toPNG());
+ win.webContents.sendInputEvent({type:'mouseMove',...pos});win.webContents.sendInputEvent({type:'mouseDown',...pos,button:'left',clickCount:1});win.webContents.sendInputEvent({type:'mouseUp',...pos,button:'left',clickCount:1});
+ await run(`(async()=>{for(let i=0;i<80;i++){if(!document.getElementById('servicePdfPreview'))return;await new Promise(r=>setTimeout(r,25));}throw Error('Trusted detach did not close integrated preview');})()`);
+ assert.deepEqual(await run("afv.fixtureServiceStatus().calls.filter(x=>x?.detach)"),[{detach:'fixture-dossier'}]);
+ assert.equal(await run("Boolean(S.flight)"),false);
+ await run(`showServicePreview({ok:true,previewId:'fixture-service',previewKind:'service',previewHtml:'<html>Feuille pilote</html>',previewMatricule:S.serviceAccess.matricule},S.serviceAccess.matricule)`);
+ assert.equal(await run("Boolean(document.querySelector('[data-service-dossier-detach]'))"),false);
+ console.log('PASS actual trusted click detach exact flight dossier token only; ordinary service PDF has no detach; no ACARS');
+ win.destroy();clearTimeout(timer);app.exit(0);
+}).catch(e=>{clearTimeout(timer);console.error(e);app.exit(1)});

@@ -1,0 +1,61 @@
+name: Vérifier dossier de vol détaché Test.48
+on:
+  push:
+    branches: ['preview-detach-dossier-test48']
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-detach-dossier-test48'
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+      - name: Préserver strictement le menu et les autres écrans
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE=76d05b12530d23056ad0ed72bfee2cf764566405
+          git merge-base --is-ancestor "$BASE" HEAD
+          test "$(git diff --name-only "$BASE" HEAD -- renderer)" = 'renderer/app.js'
+          git diff --exit-code "$BASE" HEAD -- src/service-dispatch.js src/pilot-service-pdf.js src/pilot-flight-dossier.js src/service-scenes.js src/service-preflight.js src/sim-launch.js
+          node <<'NODE'
+          const fs=require('node:fs'),cp=require('node:child_process'),assert=require('node:assert/strict');
+          const base='76d05b12530d23056ad0ed72bfee2cf764566405';
+          const old=cp.execFileSync('git',['show',base+':renderer/app.js'],{encoding:'utf8'}).replace(/\r/g,'');
+          const current=fs.readFileSync('renderer/app.js','utf8').replace(/\r/g,'');
+          const a=current.indexOf("  if(result.previewKind==='flight-dossier'&&result.previewId&&typeof afv.pilotServiceDetach"),b=current.indexOf('  actions.append(close);',a);
+          assert.ok(a>=0&&b>a);assert.equal(current.slice(0,a)+current.slice(b),old);
+          const basePre=cp.execFileSync('git',['show',base+':src/preload.js'],{encoding:'utf8'}).replace(/\r/g,'');
+          assert.equal(fs.readFileSync('src/preload.js','utf8').replace(/\r/g,'').replace(/^  pilotServiceDetach:.*\n/m,''),basePre);
+          NODE
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer les dépendances
+        run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Tests moteur et régression
+        run: npm test
+      - name: Fenêtre native, token, sécurité, épingle et identité
+        timeout-minutes: 4
+        run: npx --no-install electron test/dossier-window-electron.cjs
+      - name: Clic utilisateur réel dans le dossier, aucune action ACARS
+        timeout-minutes: 4
+        run: npx --no-install electron test/dossier-detach-ui-electron.cjs
+      - name: Captures réelles du dossier détaché
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Dossier-Detache-Test48
+          path: ui-validation/dossier-detache/*.png
+          retention-days: 7
+          if-no-files-found: error
+      - name: Menu compact aux quatre tailles
+        timeout-minutes: 4
+        run: npx --no-install electron test/compact-nav-electron.cjs
+      - name: PDF standard et sauvegarde intégrée
+        timeout-minutes: 4
+        run: npx --no-install electron test/pilot-service-preview-electron.cjs

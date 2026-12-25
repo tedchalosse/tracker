@@ -1408,13 +1408,14 @@ app.whenReady().then(() => {
     const p=servicePreview,who=serviceWho();
     if(!p||!who||p.who!==who||request?.previewId!==p.id||Date.now()>p.expires)return {ok:false,error:'Aperçu expiré ou identité non confirmée.'};
     if(request.discard===true){servicePreview=null;return {ok:true};}
+    if(p.saved)return {ok:false,error:'PDF déjà enregistré.'};
     if(servicePdfBusy)return {ok:false,error:'Enregistrement déjà en cours.'};
     servicePdfBusy=true;
     const still=()=>serviceWho()===who&&servicePreview===p;
     try{
       const saved=await servicePdf.saveLocal({document:p.document,documentsPath:app.getPath('documents'),BrowserWindow,stillAuthorized:still});
       if(!still())return {ok:false,error:'Compte ou aperçu modifié.'};
-      if(saved.ok)servicePreview=null;
+      if(saved.ok){if(p.document.kind==='flight-dossier')p.saved=true;else servicePreview=null;}
       return saved.ok?{ok:true,file:saved.file}:saved;
     }catch(_){return {ok:false,error:'Impossible d’enregistrer le PDF dans Documents.'};}finally{servicePdfBusy=false;}
   });
@@ -1480,6 +1481,20 @@ app.whenReady().then(() => {
       if(!still())return {ok:false,error:'Compte modifié : aperçu indisponible.'};
       return still()?previewService(enriched,who):{ok:false,error:'Compte modifié : aperçu indisponible.'};
     }catch(_){return {ok:false,error:'Impossible de générer la feuille prévisionnelle.'};}finally{servicePdfBusy=false;}
+  });
+
+  const detachedDossier=new (require('./dossier-window').DossierWindow)({BrowserWindow,Menu,
+    html:document=>servicePdf.html(document),
+    isCurrent:p=>{const f=store.genFlight,d=p?.document?.flight,who=serviceWho();
+      return !!who&&p.who===who&&store.genPilotMatricule===who&&f&&!f.doneAt&&p.document.kind==='flight-dossier'&&d?.key===f.key&&require('./service-dispatch').matchesExpected(d,f);}
+  });
+  // Only the main Tracker renderer may detach its exact, unexpired preview.
+  // This IPC accepts a token, never HTML or a filesystem path.
+  handlePilot('pilot-service:detach',async(event,previewId)=>{
+    if(!win||win.isDestroyed()||event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||typeof previewId!=='string')return {ok:false,error:'Action réservée au dossier de vol du Tracker.'};
+    const p=servicePreview,who=serviceWho();
+    if(!p||!who||p.who!==who||p.id!==previewId||p.document?.kind!=='flight-dossier'||Date.now()>p.expires)return {ok:false,error:'Aperçu expiré ou identité non confirmée.'};
+    return detachedDossier.open(p);
   });
 
   // LAT Dispatch: separate read-only route/weather proposal for the exact reserved sector.
@@ -2179,6 +2194,10 @@ app.whenReady().then(() => {
   sim.on('status', () => trayRefresh());
   let running = false, startedOnce = false;
   pilotAccess.on('change', state => {
+    const who=serviceWho();
+    if(servicePreview&&servicePreview.who!==who)servicePreview=null;
+    if(serviceFlightDossier&&serviceFlightDossier.who!==who)serviceFlightDossier=null;
+    detachedDossier.revalidate();
     if (accessWindow && !accessWindow.isDestroyed()) accessWindow.webContents.send('tracker-access:changed', state);
     if (pilotAccess.allowed === running) return;
     running = pilotAccess.allowed;
