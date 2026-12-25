@@ -38,7 +38,7 @@ const courses=[
  ]}
 ];
 const panel=document.createElement('section');panel.id='latTutorial';panel.className='pilot-tutorial';panel.setAttribute('role','region');panel.setAttribute('aria-label','Guide pilote');panel.hidden=true;document.body.append(panel);
-let course=null,step=0,highlight=null,locateSeq=0,pointerTimer=null;
+let course=null,step=0,highlight=null,locateSeq=0,pointerTimer=null,locateUntil=0;
 const button=id('latHelpToggle');
 const pointer=document.createElement('div');pointer.id='latTourPointer';pointer.className='pilot-tour-pointer';pointer.hidden=true;pointer.setAttribute('aria-hidden','true');document.body.append(pointer);
 const visible=el=>!!el&&el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0&&getComputedStyle(el).visibility!=='hidden'&&!el.closest('[hidden]');
@@ -63,12 +63,13 @@ function mark(scroll=false,animate=false){
  const r=el.getBoundingClientRect(),width=Math.min(385,innerWidth-24);
  if(r.right>innerWidth-width-24&&r.left>width+24)panel.classList.add('pilot-tutorial-left');
  if(animate){
+   locateUntil=Date.now()+5500;
    const clickable=el.matches('button,a[href],summary,[role=button],input,select'),label=targetName(el);
    void el.offsetWidth;el.classList.add('pilot-tour-pulse');pointer.textContent=clickable?'CLIQUER ICI':'ZONE À CONSULTER';pointer.hidden=false;positionPointer();
    setTimeout(positionPointer,120);setTimeout(positionPointer,400);
    setStatus((clickable?'Clique sur « ':'Consulte la zone « ')+label+' ». Regarde le repère animé.');
    const locate=panel.querySelector('[data-tour-locate]');if(locate)locate.textContent='Repère affiché ✓';
-   pointerTimer=setTimeout(()=>{if(highlight===el){el.classList.remove('pilot-tour-pulse');pointer.hidden=true;}if(locate?.isConnected)locate.textContent='Me montrer où cliquer';},5500);
+   pointerTimer=setTimeout(()=>{locateUntil=0;if(highlight===el){el.classList.remove('pilot-tour-pulse');pointer.hidden=true;}if(locate?.isConnected)locate.textContent='Me montrer où cliquer';},5500);
  }else setStatus('Repère bleu : commande ou zone à utiliser. Le guide ne clique pas à ta place.');
  return true;
 }
@@ -83,9 +84,9 @@ async function locate(){
  setStatus('La commande n’est pas disponible pour le moment. Termine l’étape précédente ou vérifie ton planning, puis réessaie.');
 }
 function open(){panel.hidden=false;button?.setAttribute('aria-pressed','true');render();}
-function close(){locateSeq++;panel.hidden=true;button?.setAttribute('aria-pressed','false');clearMark();course=null;step=0;}
+function close(){locateSeq++;locateUntil=0;panel.hidden=true;button?.setAttribute('aria-pressed','false');clearMark();course=null;step=0;}
 function render(){
- locateSeq++;clearMark();
+ locateSeq++;locateUntil=0;clearMark();
  const head='<div class="tour-head"><div class="tour-logo">LAT <span>ACCOMPAGNEMENT PILOTE</span></div><button type="button" class="tour-close" data-tour-close aria-label="Fermer le guide">×</button></div>';
  if(!course){panel.innerHTML=head+'<div class="tour-intro"><span class="tour-eyebrow">GUIDE DE DÉMARRAGE</span><h2>Bienvenue, pilote.</h2><p>Choisis ce que tu veux faire. Le guide te montre les étapes directement dans le Tracker.</p></div><div class="tour-courses">'+courses.map(c=>'<button type="button" data-tour-course="'+c.id+'"><span class="tour-course-num">'+c.icon+'</span><span><b>'+escape(c.title)+'</b><small>'+escape(c.desc)+'</small></span><i>›</i></button>').join('')+'</div><p class="tour-foot">Tu restes aux commandes : aucune réservation ni action automatique.</p>';return;}
  const s=course.steps[step],last=step===course.steps.length-1;
@@ -104,9 +105,9 @@ panel.addEventListener('click',ev=>{
 });
 button?.addEventListener('click',()=>panel.hidden?open():close());
 window.addEventListener('keydown',e=>{if(e.key==='F1'){e.preventDefault();panel.hidden?open():close();}else if(e.key==='Escape'&&!panel.hidden)close();});
-const watcher=new MutationObserver(()=>{if(!panel.hidden&&course&&(!highlight||!highlight.isConnected)){clearMark();mark(false);}});
+const watcher=new MutationObserver(()=>{if(!panel.hidden&&course&&(!highlight||!highlight.isConnected)){const active=locateUntil>Date.now();clearMark();mark(false,active);}});
 watcher.observe(document.body,{childList:true,subtree:true});
 window.addEventListener('scroll',positionPointer,true);
-window.addEventListener('resize',()=>{if(!panel.hidden&&course){if(!pointer.hidden)positionPointer();else mark(false);}});
+window.addEventListener('resize',()=>{if(!panel.hidden&&course){if(!pointer.hidden)positionPointer();else mark(false,locateUntil>Date.now());}});
 window.PilotTutorial={open,close,courses};
 })();
