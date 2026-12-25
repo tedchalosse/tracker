@@ -2576,7 +2576,7 @@ function renderPreparedPreflight(m){
   const state=S.servicePreflightState?.key===key?S.servicePreflightState:null;
   if(!state)queueMicrotask(()=>{if(preparedPreflightKey()===key)void refreshPreparedPreflight(m);});
   const result=state?.result,label=x=>x?.status==='installed'?'✓ Détecté':x?.status==='missing'?'⚠ Non détecté':'? Non vérifié';
-  const item=(name,x)=>'<div class="crew-leg"><strong>'+esc(name+' · '+label(x))+'</strong><small>'+esc(x?.detail||'Vérification en attente.')+'</small></div>';
+  const item=(name,x)=>'<div class="crew-leg"><strong>'+esc(name+' · '+label(x))+'</strong><div class="muted small">'+esc(x?.detail||'Vérification en attente.')+'</div></div>';
   return '<div class="service-empty"><h3>Contrôle avant départ</h3>'+item('Avion',result?.aircraft)+item('Livrée officielle',result?.livery)+(result?.error?'<p class="muted small">'+esc(result.error)+'</p>':'')+'<p class="muted small">Lecture locale seulement. Ne confirme pas l’avion chargé dans MSFS. Rien n’est installé ni modifié.</p><button class="btn ghost small" type="button" data-service-preflight'+(state?.pending?' disabled':'')+'>'+(state?.pending?'Contrôle en cours…':'Vérifier mes packages')+'</button></div>';
 }
 async function launchPreparedServiceSim(m=serviceModel()){
