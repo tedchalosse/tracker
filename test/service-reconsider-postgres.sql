@@ -60,15 +60,15 @@ insert into public.lat_auto_occurrences(departure_date,flight_number,departure,a
  where f.number='LAT9893' and s.reg='F-OPT';
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000079',false);
-do $declare choices jsonb;p jsonb;q jsonb;begin
+do $$declare choices jsonb;p jsonb;q jsonb;begin
  choices:=public.lat_service_rotation_options();
  if jsonb_array_length(choices)<2 then raise exception 'Missing actual alternatives %',choices;end if;
  select value->'candidate' into strict p from jsonb_array_elements(choices) where value->'candidate'->>'flight'='LAT9893';
  begin perform public.lat_service_claim_option(jsonb_set(p,'{reg}','"F-WRONG"'));raise exception 'Tampering accepted';exception when serialization_failure then null;end;
  q:=public.lat_service_claim_option(p);if q->>'flight'<>'LAT9893' or q->>'status'<>'official' then raise exception 'Alternative not claimed %',q;end if;
-end $;
+end $$;
 reset role;
-do $begin if not exists(select 1 from public.lat_assignments where flight_number='LAT9893' and state='planned') or exists(select 1 from public.aircraft_bookings where reg='F-OPT') then raise exception 'Alternative caused unintended booking';end if;end $;
+do $$begin if not exists(select 1 from public.lat_assignments where flight_number='LAT9893' and state='planned') or exists(select 1 from public.aircraft_bookings where reg='F-OPT') then raise exception 'Alternative caused unintended booking';end if;end $$;
 \else
 \echo Skip timed fixture after 16 UTC; migration guards still executed
 \endif
