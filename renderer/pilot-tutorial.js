@@ -40,11 +40,11 @@ const courses=[
 const panel=document.createElement('section');panel.id='latTutorial';panel.className='pilot-tutorial';panel.setAttribute('role','region');panel.setAttribute('aria-label','Guide pilote');panel.hidden=true;document.body.append(panel);
 let course=null,step=0,highlight=null,locateSeq=0,pointerTimer=null,locateUntil=0;
 const button=id('latHelpToggle');
-const pointer=document.createElement('div');pointer.id='latTourPointer';pointer.className='pilot-tour-pointer';pointer.hidden=true;pointer.setAttribute('aria-hidden','true');document.body.append(pointer);
+const pointer=document.createElement('div');pointer.id='latTourPointer';pointer.className='pilot-tour-pointer';pointer.hidden=true;pointer.setAttribute('aria-hidden','true');pointer.setAttribute('popover','manual');document.body.append(pointer);
 const visible=el=>!!el&&el.getBoundingClientRect().width>0&&el.getBoundingClientRect().height>0&&getComputedStyle(el).visibility!=='hidden'&&!el.closest('[hidden]');
 function targetFor(s){return [...document.querySelectorAll(s.target)].find(visible)||null;}
 function setStatus(text){const e=id('tourTargetStatus');if(e&&e.textContent!==text)e.textContent=text;}
-function clearMark(){clearTimeout(pointerTimer);pointer.hidden=true;if(highlight)highlight.classList.remove('pilot-tour-target','pilot-tour-pulse');highlight=null;panel.classList.remove('pilot-tutorial-left');}
+function clearMark(){clearTimeout(pointerTimer);if(pointer.matches(':popover-open'))pointer.hidePopover();pointer.hidden=true;if(highlight)highlight.classList.remove('pilot-tour-target','pilot-tour-pulse');highlight=null;panel.classList.remove('pilot-tutorial-left');}
 function targetName(el){return String(el.getAttribute('aria-label')||el.querySelector('h2,h3,summary')?.innerText||el.innerText||el.title||'la commande').trim().replace(/\s+/g,' ').slice(0,55);}
 function positionPointer(){
  if(pointer.hidden||!highlight||!highlight.isConnected)return;
@@ -52,7 +52,7 @@ function positionPointer(){
  if(r.bottom<4||r.top>innerHeight-4||r.right<4||r.left>innerWidth-4){pointer.style.visibility='hidden';return;}
  pointer.style.visibility='visible';
  const x=Math.max(bw/2+8,Math.min(innerWidth-bw/2-8,r.left+Math.min(r.width/2,120)));
- const below=r.top<bh+20, y=below?Math.min(innerHeight-bh-8,r.bottom+10):Math.max(8,r.top-bh-10);
+ const below=r.bottom+bh+18<innerHeight, y=below?Math.min(innerHeight-bh-8,r.bottom+10):Math.max(8,r.top-bh-10);
  pointer.classList.toggle('below',below);pointer.style.left=x+'px';pointer.style.top=y+'px';
 }
 function mark(scroll=false,animate=false){
@@ -65,11 +65,11 @@ function mark(scroll=false,animate=false){
  if(animate){
    locateUntil=Date.now()+5500;
    const clickable=el.matches('button,a[href],summary,[role=button],input,select'),label=targetName(el);
-   void el.offsetWidth;el.classList.add('pilot-tour-pulse');pointer.textContent=clickable?'CLIQUER ICI':'ZONE À CONSULTER';pointer.hidden=false;positionPointer();
+   void el.offsetWidth;el.classList.add('pilot-tour-pulse');pointer.textContent=clickable?'CLIQUER ICI':'ZONE À CONSULTER';pointer.hidden=false;if(!pointer.matches(':popover-open'))pointer.showPopover();positionPointer();
    setTimeout(positionPointer,120);setTimeout(positionPointer,400);
    setStatus((clickable?'Clique sur « ':'Consulte la zone « ')+label+' ». Regarde le repère animé.');
    const locate=panel.querySelector('[data-tour-locate]');if(locate)locate.textContent='Repère affiché ✓';
-   pointerTimer=setTimeout(()=>{locateUntil=0;if(highlight===el){el.classList.remove('pilot-tour-pulse');pointer.hidden=true;}if(locate?.isConnected)locate.textContent='Me montrer où cliquer';},5500);
+   pointerTimer=setTimeout(()=>{locateUntil=0;if(highlight===el){el.classList.remove('pilot-tour-pulse');if(pointer.matches(':popover-open'))pointer.hidePopover();pointer.hidden=true;}if(locate?.isConnected)locate.textContent='Me montrer où cliquer';},5500);
  }else setStatus('Repère bleu : commande ou zone à utiliser. Le guide ne clique pas à ta place.');
  return true;
 }

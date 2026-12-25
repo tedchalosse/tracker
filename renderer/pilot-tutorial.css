@@ -16,7 +16,7 @@
 /* Explicit, temporary visual feedback when the pilot presses Locate. */
 .pilot-tour-pulse{animation:pilot-tour-pulse 1.15s ease-out 4!important}
 @keyframes pilot-tour-pulse{0%,100%{outline-color:#77caff;box-shadow:0 0 0 4px #347cc54d}45%{outline-color:#fff;box-shadow:0 0 0 9px #67c3ff80,0 0 16px 3px #7fccff90}}
-.pilot-tour-pointer{position:fixed;z-index:10002;transform:translateX(-50%);pointer-events:none;background:#90d7ff;color:#092443;border:2px solid #e8f7ff;border-radius:8px;box-shadow:0 4px 12px #0009;padding:5px 11px;font:900 11px/1.3 "Segoe UI",sans-serif;letter-spacing:.6px;max-width:calc(100vw - 20px);white-space:nowrap;}
-.pilot-tour-pointer[hidden]{display:none!important}.pilot-tour-pointer::after{content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);border:7px solid transparent;border-top-color:#90d7ff}.pilot-tour-pointer.below::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:#90d7ff}
+.pilot-tour-pointer{position:fixed;inset:auto;margin:0;overflow:visible;z-index:10002;transform:translateX(-50%);pointer-events:none;background:#90d7ff;color:#092443;border:2px solid #e8f7ff;border-radius:8px;box-shadow:0 4px 12px #0009;padding:5px 11px;font:900 11px/1.3 "Segoe UI",sans-serif;letter-spacing:.6px;max-width:calc(100vw - 20px);white-space:nowrap;}
+.pilot-tour-pointer[hidden]{display:none!important}.pilot-tour-pointer::backdrop{background:transparent;pointer-events:none}.pilot-tour-pointer::after{content:"";position:absolute;top:100%;left:50%;transform:translateX(-50%);border:7px solid transparent;border-top-color:#90d7ff}.pilot-tour-pointer.below::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:#90d7ff}
 @keyframes pilot-tour-pointer{0%,100%{transform:translateX(-50%)}50%{transform:translate(-50%,-4px)}}
 @media(prefers-reduced-motion:reduce){.pilot-tour-pulse,.pilot-tour-pointer{animation:none!important}}
