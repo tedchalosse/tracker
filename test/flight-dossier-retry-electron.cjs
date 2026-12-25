@@ -16,6 +16,7 @@ app.whenReady().then(async()=>{
  assert.equal(await run("afv.fixtureServiceStatus().calls.filter(x=>x?.pdf?.flightDossier===true).length"),2);
  await run("document.querySelector('#servicePdfPreview .btn.ghost').click()");assert.equal(await run("document.querySelector('[data-service-ofp]').textContent"),'Dossier de vol SimBrief PDF');
  assert.equal(await run("document.querySelector('[data-service-launchsim]').textContent"),'Lancer Microsoft Flight Simulator 2024');
+ await run(`(async()=>{for(let i=0;i<80;i++){if(document.querySelector('[data-service-preflight]')&&!document.querySelector('[data-service-preflight]').disabled&&document.getElementById('pilotService').innerText.includes('Livrée officielle · ⚠ Non détecté'))return;await new Promise(r=>setTimeout(r,25));}throw Error('Missing preflight status');})()`);
  await run("document.querySelector('[data-service-launchsim]').click()");assert.equal(await run("afv.fixtureServiceStatus().calls.filter(x=>x==='launchServiceSim').length"),0,'synthetic click must not launch');
  const old=await run("S.plan;");await run("S.plan={...S.plan,registration:'F-WRONG'};renderPilotService();");assert.equal(await run("Boolean(document.querySelector('[data-service-launchsim]'))"),false);
  await run("S.plan="+JSON.stringify(old)+";renderPilotService();");

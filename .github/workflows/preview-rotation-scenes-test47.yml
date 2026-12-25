@@ -27,11 +27,11 @@ jobs:
           const base='89ce151cfb825245fa11d04a147484dcdb739e8a';
           const old=cp.execFileSync('git',['show',base+':renderer/app.js'],{encoding:'utf8'}).replace(/\r/g,'');
           const current=fs.readFileSync('renderer/app.js','utf8').replace(/\r/g,'');
-          const outside=s=>{let t=s.slice(0,s.indexOf("afv.on('scenes:changed'"))+s.slice(s.indexOf('// GSX :',s.indexOf("afv.on('scenes:changed'"))); t=t.replace(/function canLaunchServiceSim\(m=serviceModel\(\)\)\{[\s\S]*?(?=function renderPilotService\(\))/,'');t=t.replace(/\+\(canLaunchServiceSim\(m\)\?'<button[^\n]*?\+'<\/button>':''\)/,'');t=t.replace(/^  if\(ev\.target\.closest\('\[data-service-launchsim\]'\)\)\{[^\n]*\n/m,'');return t;};
+          const outside=s=>{let t=s.slice(0,s.indexOf("afv.on('scenes:changed'"))+s.slice(s.indexOf('// GSX :',s.indexOf("afv.on('scenes:changed'"))); t=t.replace(/function canLaunchServiceSim\(m=serviceModel\(\)\)\{[\s\S]*?(?=function renderPilotService\(\))/,'');t=t.replace(/\+\(canLaunchServiceSim\(m\)\?'<button[^\n]*?\+'<\/button>':''\)/,'');t=t.replace(/^  if\(ev\.target\.closest\('\[data-service-(?:launchsim|preflight)\]'\)\)\{[^\n]*\n/gm,'');t=t.replace(/^    html\+=renderPreparedPreflight\(m\);\n/m,'');return t;};
           assert.equal(outside(current),outside(old),'app.js doit rester strictement identique hors scènes et bouton MSFS');
           const preload=cp.execFileSync('git',['show',base+':src/preload.js'],{encoding:'utf8'}).replace(/\r/g,'');
           const livePre=fs.readFileSync('src/preload.js','utf8').replace(/\r/g,'');
-          assert.equal(livePre.replace(/^  launchServiceSim:.*\n/m,''),preload);
+          assert.equal(livePre.replace(/^  (?:launchServiceSim|servicePreflight):.*\n/gm,''),preload);
           NODE
       - uses: actions/setup-node@v4
         with:

@@ -152,6 +152,7 @@ function fixtureHomeSnapshot(){
  return {day:d,access,program:{source,flights,assignment:{status,readAt:t,rows,qualifications:[{type:'A359',active:true},{type:'A321',active:true}]},error}};
 }
 contextBridge.exposeInMainWorld('afv',{
+ servicePreflight:async()=>{serviceCalls.push('servicePreflight');return {ok:true,aircraft:{status:'installed',detail:'Avion confirmé dans Community (fixture).'},livery:{status:'missing',detail:'Livrée LAT non détectée (fixture).'}};},
  launchServiceSim:async()=>{serviceCalls.push('launchServiceSim');return {ok:true,via:'store'};},
  fixtureFlexRest:()=>{flexRest=true;const d=new Date().toISOString().slice(0,10);flexDays=[{day:d,base:'LFPG',active:true}];},
  fixtureRotationFull:()=>{const t=Date.now(),d=new Date(t).toISOString().slice(0,10),iso=m=>new Date(t+m*60000).toISOString();

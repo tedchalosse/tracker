@@ -2086,27 +2086,50 @@ app.whenReady().then(() => {
   // ---------- lancer Microsoft Flight Simulator 2024 (Steam ou Microsoft Store / Xbox) ----------
   const msfsLauncher=require('./sim-launch').create({shell,sim});
   handlePilot('sim:launch',()=>msfsLauncher.launch(store.settings.simLaunch));
-  let serviceLaunchBusy=false;
-  handlePilot('sim:launchService',async ()=>{
+  let serviceLaunchBusy=false,preflightBusy=false;
+  function preparedServiceContext(){
     const who=serviceWho(),selected=store.genFlight,id=store.settings.simbrief;
     const still=()=>!!who&&serviceWho()===who&&store.genPilotMatricule===who&&store.genFlight===selected&&!selected?.doneAt&&store.settings.simbrief===id&&!flight&&!flightStarting&&!recoveryBlocked;
-    const denied=()=>({ok:false,error:'Le secteur, sa réservation ou le dossier SimBrief n’est plus confirmé. Actualise Ma journée.'});
-    if(!still()||!selected||!id||serviceLaunchBusy)return denied();
+    return {who,selected,id,still};
+  }
+  const serviceLaunchDenied=()=>({ok:false,error:'Le secteur, sa réservation ou le dossier SimBrief n’est plus confirmé. Actualise Ma journée.'});
+  async function verifyPreparedService({who,selected,id,still}){
+    if(!still()||!selected||!id)return null;
+    const dispatch=require('./service-dispatch');
+    // Re-read the aircraft reservation; nothing is reserved, shifted or started.
+    chatProfile();const [r,h]=await Promise.all([opWithin(()=>chat.aircraftList(),null),opWithin(()=>chat.hangarGet(),null)]);
+    if(!still()||!r||!h)return null;
+    const book=servicePdf.cacheBookings(r,Date.now()),hg=servicePdf.cacheHangar(h,Date.now());
+    const input=()=>({now:Date.now(),access:{status:'active',matricule:who},ownConfirmed:true,flight:selected,day:store.genDay,reports:allReports(),inFlight:false,program:serviceProgramView(Date.now()),hg,book});
+    const c=dispatch.candidate(input());
+    if(!c?.booked||!dispatch.matchesExpected(c,selected))return null;
+    const p=await dispatch.lookupExisting(c,id,fetchOfp,Date.now(),allReports());
+    if(!still()||!p||!dispatch.same(c,dispatch.candidate(input()))||!dispatch.reusablePlan(p,c,Date.now(),allReports()))return null;
+    return c;
+  }
+  handlePilot('sim:launchService',async ()=>{
+    const ctx=preparedServiceContext();
+    if(!ctx.still()||!ctx.selected||!ctx.id||serviceLaunchBusy)return serviceLaunchDenied();
     if(sim.connected)return {ok:false,already:true};
     serviceLaunchBusy=true;
+    try{if(!await verifyPreparedService(ctx))return serviceLaunchDenied();
+      return msfsLauncher.launch(store.settings.simLaunch,ctx.still);
+    }catch(_){return serviceLaunchDenied();}finally{serviceLaunchBusy=false;}
+  });
+  // Read-only, exact prepared aircraft and installed-paint inspection.
+  handlePilot('sim:servicePreflight',async ()=>{
+    const ctx=preparedServiceContext();
+    if(!ctx.still()||!ctx.selected||!ctx.id||preflightBusy)return serviceLaunchDenied();
+    preflightBusy=true;
     try{
-      const dispatch=require('./service-dispatch');
-      // Re-read the aircraft reservation; nothing is reserved, shifted or started.
-      chatProfile();const [r,h]=await Promise.all([opWithin(()=>chat.aircraftList(),null),opWithin(()=>chat.hangarGet(),null)]);
-      if(!still()||!r||!h)return denied();
-      const book=servicePdf.cacheBookings(r,Date.now()),hg=servicePdf.cacheHangar(h,Date.now());
-      const input=()=>({now:Date.now(),access:{status:'active',matricule:who},ownConfirmed:true,flight:selected,day:store.genDay,reports:allReports(),inFlight:false,program:serviceProgramView(Date.now()),hg,book});
-      const c=dispatch.candidate(input());
-      if(!c?.booked||!dispatch.matchesExpected(c,selected))return denied();
-      const p=await dispatch.lookupExisting(c,id,fetchOfp,Date.now(),allReports());
-      if(!still()||!p||!dispatch.same(c,dispatch.candidate(input()))||!dispatch.reusablePlan(p,c,Date.now(),allReports()))return denied();
-      return msfsLauncher.launch(store.settings.simLaunch,still);
-    }catch(_){return denied();}finally{serviceLaunchBusy=false;}
+      const c=await verifyPreparedService(ctx);if(!c||!ctx.still())return serviceLaunchDenied();
+      const catalogue=await opWithin(()=>liv.catalogue(false),[]);
+      if(!ctx.still())return serviceLaunchDenied();
+      const community=liv.community(),base=scenes.packagesRoot();
+      const officialRoots=base?['Official','Official2020','Official2024'].map(x=>path.join(base,x)).filter(x=>fs.existsSync(x)):[];
+      const result=await require('./service-preflight').inspect({community,officialRoots,catalogue,flight:c});
+      return ctx.still()?{ok:true,...result}:serviceLaunchDenied();
+    }catch(_){return serviceLaunchDenied();}finally{preflightBusy=false;}
   });
 
   sim.on('status', (s) => send('sim:status', s));

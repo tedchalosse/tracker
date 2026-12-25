@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('afv', {
   batcStatus: () => ipcRenderer.invoke('batc:status'),
   launchSim: () => ipcRenderer.invoke('sim:launch'),
   launchServiceSim: () => ipcRenderer.invoke('sim:launchService'),
+  servicePreflight: () => ipcRenderer.invoke('sim:servicePreflight'),
   scenesStatus: () => ipcRenderer.invoke('scenes:status'),
   scenesChooseLib: () => ipcRenderer.invoke('scenes:chooseLib'),
   scenesCheck: () => ipcRenderer.invoke('scenes:check'),

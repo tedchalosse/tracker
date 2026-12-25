@@ -2559,9 +2559,30 @@ function canLaunchServiceSim(m=serviceModel()){
   const c=m?.current,f=S.gen?.flight;
   return !!(m?.authorized&&c?.booking==='confirmed'&&S.gen?.sheetOwn===true&&f&&!f.doneAt&&sameServiceExpected(c,f)&&S.plan&&!S.plan.demo&&!S.plan.latDispatch&&samePlan(S.plan,f)&&exactServicePlan(S.plan,f)&&!S.flight&&!S.freeFlight);
 }
+function preparedPreflightKey(m=serviceModel()){
+  if(!canLaunchServiceSim(m))return '';
+  return JSON.stringify([m.matricule,serviceExpected(S.gen.flight),S.plan.generatedAt]);
+}
+async function refreshPreparedPreflight(m=serviceModel(),force=false){
+  const key=preparedPreflightKey(m);
+  if(!key||typeof afv.servicePreflight!=='function'||S.servicePreflightState?.pending||(!force&&S.servicePreflightState?.key===key))return;
+  S.servicePreflightState={key,pending:true};renderPilotService();
+  let r;try{r=await afv.servicePreflight();}catch(_){r={error:'Contrôle local indisponible.'};}
+  if(preparedPreflightKey()!==key){S.servicePreflightState=null;return;}
+  S.servicePreflightState={key,pending:false,result:r};renderPilotService();
+}
+function renderPreparedPreflight(m){
+  const key=preparedPreflightKey(m);if(!key||typeof afv.servicePreflight!=='function')return '';
+  const state=S.servicePreflightState?.key===key?S.servicePreflightState:null;
+  if(!state)queueMicrotask(()=>{if(preparedPreflightKey()===key)void refreshPreparedPreflight(m);});
+  const result=state?.result,label=x=>x?.status==='installed'?'✓ Détecté':x?.status==='missing'?'⚠ Non détecté':'? Non vérifié';
+  const item=(name,x)=>'<div class="crew-leg"><strong>'+esc(name+' · '+label(x))+'</strong><small>'+esc(x?.detail||'Vérification en attente.')+'</small></div>';
+  return '<div class="service-empty"><h3>Contrôle avant départ</h3>'+item('Avion',result?.aircraft)+item('Livrée officielle',result?.livery)+(result?.error?'<p class="muted small">'+esc(result.error)+'</p>':'')+'<p class="muted small">Lecture locale seulement. Ne confirme pas l’avion chargé dans MSFS. Rien n’est installé ni modifié.</p><button class="btn ghost small" type="button" data-service-preflight'+(state?.pending?' disabled':'')+'>'+(state?.pending?'Contrôle en cours…':'Vérifier mes packages')+'</button></div>';
+}
 async function launchPreparedServiceSim(m=serviceModel()){
   if(!canLaunchServiceSim(m)||S.serviceSimLaunchBusy||S.serviceBusy||typeof afv.launchServiceSim!=='function')return;
-  const who=m.matricule;
+  const who=m.matricule,pf=S.servicePreflightState;
+  if(pf?.key===preparedPreflightKey(m)&&(pf.result?.aircraft?.status==='missing'||pf.result?.livery?.status==='missing')&&!window.confirm('Un package attendu n’a pas été détecté. Lancer quand même Microsoft Flight Simulator 2024 ?'))return;
   S.serviceSimLaunchBusy=true;S.serviceMessage='Vérification du secteur et du simulateur…';renderPilotService();
   try{
     const r=await afv.launchServiceSim();
@@ -2591,6 +2612,7 @@ function renderPilotService(){
     const dispatchUnavailable=!!S.plan2.dayErr||!S.store?.settings?.simbrief;
     const action=assigned&&!c.localPrepared?'<button type="button" class="btn red" data-service-assigned'+(!m.canPrepare||S.serviceBusy?' disabled':'')+'>Réserver et préparer ce vol</button>':prepared&&!planOk&&(!S.sbWatch||S.plan2.dayErr)?'<a class="btn red" data-daysb href="'+e(planSimbrief(S.gen.flight))+'" target="_blank" rel="noopener">Ouvrir SimBrief</a>':'';
     html+='<div class="service-actions row wrap">'+action+(assigned&&!c.localPrepared&&c.booking!=='confirmed'&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-return-preview'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Revenir au prévisionnel</button>':'')+(assigned&&!c.reportAt&&c.depEst>Date.now()?'<button type="button" class="btn ghost" data-service-cancel'+(S.serviceBusy||S.gen.busy||S.flight?' disabled':'')+'>Annuler ce vol</button>':'')+(prepared&&!planOk&&S.plan2.dayErr?'<button type="button" class="btn ghost" data-dayload>Réessayer l’import</button>':'')+(prepared&&!planOk&&dispatchUnavailable?'<button type="button" class="btn ghost" data-service-dispatch>Utiliser LAT Dispatch</button>':'')+(prepared?'<button type="button" class="btn ghost" data-service-ofp'+(S.serviceBusy||S.flightDossierBusy?' disabled':'')+'>'+(S.plan&&!S.plan.latDispatch&&samePlan(S.plan,S.gen.flight)&&exactServicePlan(S.plan,S.gen.flight)?'Dossier de vol SimBrief PDF':'Importer et afficher mon dossier LAT')+'</button>':'')+(canLaunchServiceSim(m)?'<button type="button" class="btn red" data-service-launchsim'+(S.serviceBusy||S.serviceSimLaunchBusy?' disabled':'')+'>'+(S.serviceSimLaunchBusy?'Lancement…':'Lancer Microsoft Flight Simulator 2024')+'</button>':'')+(planOk?'<span class="muted small">✓ '+(S.plan?.latDispatch?'Dossier LAT Dispatch chargé':'Plan SimBrief chargé')+'</span>':prepared?'<span class="muted small">'+e(S.plan2.dayErr||'Le plan sera chargé automatiquement après Generate Flight.')+'</span>':'')+(!legacy?.hidden?'<button type="button" class="btn ghost" data-service-legacy>Gérer ma sélection</button>':'')+'</div>';
+    html+=renderPreparedPreflight(m);
   }else if(m.reviewedAssignments?.length){
     // The following explicit review panel replaces the misleading empty state.
   }else if(m.localUnavailable){
@@ -2827,6 +2849,7 @@ async function cancelOwnAssignment(shown,previewOnly=false){
   finally{S.serviceBusy=false;S.serviceMessage=message;renderPlanning();if(S.serviceAccess?.matricule===who)void refreshServiceRotation();}
 }
 $('pilotService')?.addEventListener('click',async ev=>{
+  if(ev.target.closest('[data-service-preflight]')){if(ev.isTrusted===true)await refreshPreparedPreflight(serviceModel(),true);return;}
   if(ev.target.closest('[data-service-launchsim]')){if(ev.isTrusted===true)await launchPreparedServiceSim();return;}
   if(ev.target.closest('[data-service-duty]')){await openDutySheet();return;}
   if(ev.target.closest('[data-service-ofp]')){await openFlightDossier(serviceExpected(S.gen?.flight));return;}
