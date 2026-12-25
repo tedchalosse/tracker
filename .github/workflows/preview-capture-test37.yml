@@ -1,0 +1,26 @@
+name: Captures visibles Test.37
+on:
+  push:
+    branches: ['preview-capture-test.37']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Vérifier les onglets visibles et les captures
+        run: npx --no-install electron test/service-rotation-capture37.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Captures-visibles-Test37
+          path: ui-validation/service-rotation/*.png
+          if-no-files-found: error
+          retention-days: 7
