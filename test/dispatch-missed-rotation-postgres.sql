@@ -33,6 +33,8 @@ insert into public.lat_auto_occurrences(departure_date,flight_number,departure,a
  join public.aircraft_state s on s.reg=case when f.number in ('LAT9951Q','LAT9952Q') then 'F-DSP1' when f.number='LAT9954Q' then 'F-DSP2' else 'F-DSP3' end
  cross join lateral(select date_trunc('minute',now()+case when f.number='LAT9952Q' then interval '75 minutes' else interval '-4 hours' end) dep)t
  where f.number in ('LAT9951Q','LAT9952Q','LAT9954Q','LAT9955Q');
+-- Direct isolated occurrence fixtures must maintain the programme-day counters.
+update public.lat_auto_days d set selected_count=(select count(*) from public.lat_auto_occurrences x where x.departure_date=d.departure_date),source_count=greatest(d.source_count,(select count(*) from public.lat_auto_occurrences x where x.departure_date=d.departure_date)) where d.departure_date=(now() at time zone 'UTC')::date;
 insert into public.aircraft_bookings(reg,user_id,pseudo,taken_at,until,kind) values('F-DSP3','00000000-0000-0000-0000-000000000092','Fixture',now(),now()+interval '2 hours','vol');
 select set_config('fixture.dispatch_fleet',(select md5(string_agg(to_jsonb(x)::text,E'\n' order by reg)) from public.aircraft_state x),false);
 select set_config('fixture.dispatch_book',(select md5(string_agg(to_jsonb(x)::text,E'\n' order by reg)) from public.aircraft_bookings x),false);
