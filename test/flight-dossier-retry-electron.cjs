@@ -1,5 +1,5 @@
 'use strict';
-const {app,BrowserWindow,session}=require('electron'),assert=require('node:assert/strict'),path=require('node:path');
+const {app,BrowserWindow,session}=require('electron'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
 app.on('window-all-closed',()=>{});const timer=setTimeout(()=>app.exit(1),90000);
 app.whenReady().then(async()=>{
  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}));
@@ -22,6 +22,8 @@ app.whenReady().then(async()=>{
  win.show();win.focus();
  const pos=await run(`(()=>{const b=document.querySelector('[data-service-launchsim]');b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)};})()`);
  await new Promise(r=>setTimeout(r,150));
+ const out=path.join(__dirname,'../ui-validation/service-launch');fs.mkdirSync(out,{recursive:true});
+ fs.writeFileSync(path.join(out,'ma-journee-lancement-msfs.png'),(await win.webContents.capturePage()).toPNG());
  win.webContents.sendInputEvent({type:'mouseMove',...pos});win.webContents.sendInputEvent({type:'mouseDown',...pos,button:'left',clickCount:1});win.webContents.sendInputEvent({type:'mouseUp',...pos,button:'left',clickCount:1});
  await run(`(async()=>{for(let i=0;i<80;i++){if(afv.fixtureServiceStatus().calls.includes('launchServiceSim'))return;await new Promise(r=>setTimeout(r,25));}throw Error('Trusted click did not launch');})()`);
  assert.equal(await run("afv.fixtureServiceStatus().calls.filter(x=>x==='launchServiceSim').length"),1);

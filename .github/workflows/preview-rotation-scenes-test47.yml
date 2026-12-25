@@ -93,6 +93,13 @@ jobs:
       - name: Vérifier Réessayer l’import et dossier exact
         timeout-minutes: 3
         run: npx --no-install electron test/flight-dossier-retry-electron.cjs
+      - name: Capturer Ma journée avec bouton MSFS
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Ma-Journee-MSFS-Test47
+          path: ui-validation/service-launch/*.png
+          retention-days: 7
+          if-no-files-found: error
       - name: Vérifier la navigation et toutes les rubriques
         timeout-minutes: 4
         run: npx --no-install electron test/identity-electron.cjs
