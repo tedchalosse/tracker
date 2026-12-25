@@ -1190,12 +1190,35 @@ app.whenReady().then(() => {
       }
     } finally { logBusy = false; }
   }
+  // Ephemeral arrival observations are intentionally not recovered/replayed. A
+  // new sim session, pilot, or flight must not masquerade as an old arrival.
+  const gateCaptures=new Map();
+  const gateGeneration={current:0};
+  async function saveObservedGate(x){
+    const c=gateCaptures.get(x.id);if(!c)return;
+    gateCaptures.delete(x.id);
+    try{
+      const g=await c.promise;
+      if(!g||Date.now()-g.at>45000||gateGeneration.current!==c.generation||
+        !pilotAccess.allowed||pilotAccess.state.matricule!==x.matricule||flight||flightStarting)return;
+      await chat.parkingGateRecord(x,g);
+    }catch(_){}
+  }
   const hangarOutbox=new hangarCompletion.Outbox({store,save:saveStore,chat,matricule:()=>pilotAccess.allowed?pilotAccess.state.matricule:null,
-    notify:x=>{jlog('hangar',x.reg+' : '+x.reason);send('hangar:completion',{reg:x.reg,status:x.status,reason:x.reason,result:x.result||null});if(x.status==='done')regenShown(true);}});
+    notify:x=>{jlog('hangar',x.reg+' : '+x.reason);send('hangar:completion',{reg:x.reg,status:x.status,reason:x.reason,result:x.result||null});if(x.status==='done'){regenShown(true);void saveObservedGate(x);}}});
   function flushHangar(){if(!pilotAccess.allowed)return;chatProfile();hangarOutbox.flush().catch(e=>jlog('hangar','Sauvegarde en attente : '+e.message));}
   onFlightDone = (rep, completed, planned) => {
     recovery.queueReport(store,rep);
-    hangarCompletion.stage(store,rep,completed,planned);
+    const item=hangarCompletion.stage(store,rep,completed,planned);
+    // Take the pose as soon as the real flight report has been written, but
+    // persist a gate only after the normal hangar completion succeeds.
+    if(item?.status==='queued'&&rep.mode==='sim'&&rep.flightMinutes>0&&rep.blockMinutes>0&&
+      completed?.hangarProof?.type&&Number.isFinite(rep.landingRate)&&!gateCaptures.has(item.id)){
+      const generation=gateGeneration.current;
+      const promise=Promise.resolve(sim.observedParkingGate({airport:item.arr,reg:item.reg,type:completed.hangarProof.type})).catch(()=>null);
+      const capture={generation,promise};gateCaptures.set(item.id,capture);
+      setTimeout(()=>{if(gateCaptures.get(item.id)===capture)gateCaptures.delete(item.id);},60000);
+    }
     saveStore();
     setTimeout(flushLog, 3000);
     setTimeout(flushHangar,100);
@@ -1408,16 +1431,23 @@ app.whenReady().then(() => {
     const p=servicePreview,who=serviceWho();
     if(!p||!who||p.who!==who||request?.previewId!==p.id||Date.now()>p.expires)return {ok:false,error:'Aperçu expiré ou identité non confirmée.'};
     if(request.discard===true){servicePreview=null;return {ok:true};}
+    if(p.saved)return {ok:false,error:'PDF déjà enregistré.'};
     if(servicePdfBusy)return {ok:false,error:'Enregistrement déjà en cours.'};
     servicePdfBusy=true;
     const still=()=>serviceWho()===who&&servicePreview===p;
     try{
       const saved=await servicePdf.saveLocal({document:p.document,documentsPath:app.getPath('documents'),BrowserWindow,stillAuthorized:still});
       if(!still())return {ok:false,error:'Compte ou aperçu modifié.'};
-      if(saved.ok)servicePreview=null;
+      if(saved.ok){if(p.document.kind==='flight-dossier')p.saved=true;else servicePreview=null;}
       return saved.ok?{ok:true,file:saved.file}:saved;
     }catch(_){return {ok:false,error:'Impossible d’enregistrer le PDF dans Documents.'};}finally{servicePdfBusy=false;}
   });
+  async function dossierGate(f,who){
+    if(!f?.booked||!f.reg||!f.from||serviceWho()!==who)return null;
+    let timer;const gates=await Promise.race([Promise.resolve().then(()=>opWithin(()=>chat.parkingGateRead(f.reg),[])),new Promise(resolve=>{timer=setTimeout(()=>resolve([]),2000);})]).finally(()=>clearTimeout(timer));
+    if(serviceWho()!==who)return null;
+    return gates?.find(g=>g.reg===f.reg&&g.airport===f.from)||null;
+  }
   handlePilot('pilot-service:pdf', async (_e,request) => {
     if(servicePdfBusy)return {ok:false,error:'Une feuille est déjà en cours de génération.'};
     const who=serviceWho();if(!who)return {ok:false,error:'Identité pilote non confirmée.'};
@@ -1436,7 +1466,9 @@ app.whenReady().then(() => {
         const p=dispatch.reusablePlan(cached,f,Date.now(),allReports())?cached:await dispatch.readLatest(id,fetchOfp);
         const verified=dispatch.candidate({...pdfInput(),inFlight:false});
         if(!still()||id!==store.settings.simbrief||!dispatch.same(f,verified))return {ok:false,error:'Le vol ou le compte a changé.'};
-        const d=servicePdf.dossierBuild({plan:p,flight:verified,who,pilot:store.settings.pilot,now:Date.now(),reports:allReports()});
+        const parkingGate=await dossierGate(verified,who);
+        if(!still()||!dispatch.same(verified,dispatch.candidate({...pdfInput(),inFlight:false})))return {ok:false,error:'Le vol ou le compte a changé.'};
+        const d=servicePdf.dossierBuild({plan:p,flight:verified,who,pilot:store.settings.pilot,now:Date.now(),reports:allReports(),parkingGate});
         if(!d)return {ok:false,error:dispatch.planMismatch(p,verified,Date.now(),allReports())};
         serviceFlightDossier={who,document:d};return {...previewService(d,who),dispatchExisting:true,dispatchFlight:verified,dispatchPlan:p};
       }catch(_){return {ok:false,error:'Dossier SimBrief indisponible.'};}finally{servicePdfBusy=false;}
@@ -1447,7 +1479,8 @@ app.whenReady().then(() => {
       let rotationData=null;
       if((request?.dayOnly===true||request?.includeRotation===true)&&input.program?.source?.autoMode==='auto_official'){chatProfile();const r=await opWithin(()=>assignmentPortal.request(chat,'rotation-today',{}),null);if(!still())return {ok:false,error:'Compte modifié.'};if(r?.ok)rotationData=r.data;}
       const freshInput=pdfInput();const document=servicePdf.buildDuty(freshInput,rotationData)||servicePdf.build(freshInput);if(!document)return {ok:false,error:'Aucun service confirmé ni prévisionnel disponible.'};
-      const enriched=await servicePdf.withGates(document,{lookup:(route,timeout)=>sim.plannedServiceGates(route,timeout),expected:before,stillAuthorized:still});
+      let enriched=await servicePdf.withGates(document,{lookup:(route,timeout)=>sim.plannedServiceGates(route,timeout),expected:before,stillAuthorized:still});
+      if(before?.booked){const remembered=await dossierGate(before,who);if(still()&&dispatch.same(before,dispatch.candidate(pdfInput())))enriched=servicePdf.withRememberedGate(enriched,before,remembered);}
       if(!still())return {ok:false,error:'Compte modifié : aperçu indisponible.',dispatchOpened:false};
       const latestInput=pdfInput();const currentDocument=servicePdf.buildDuty(latestInput,rotationData)||servicePdf.build(latestInput);
       if(!currentDocument||JSON.stringify(currentDocument.rows.map(servicePdf.gateKey))!==JSON.stringify(document.rows.map(servicePdf.gateKey)))return {ok:false,error:'Le service a changé. Actualise Ma journée avant de préparer la feuille.'};
@@ -1463,7 +1496,7 @@ app.whenReady().then(() => {
       if(!still()||simbriefId!==store.settings.simbrief)return denied();
       const verified=dispatch.candidate(pdfInput());if(!dispatch.same(after,verified))return {...local,dispatchOpened:false};
       if(existing&&dispatch.reusablePlan(existing,verified,Date.now(),allReports())){
-        if(verified.booked){const d=servicePdf.dossierBuild({plan:existing,flight:verified,who,pilot:store.settings.pilot,now:Date.now(),reports:allReports()});if(d){serviceFlightDossier={who,document:d};return {...previewService(d,who),dispatchOpened:false,dispatchExisting:true,dispatchFlight:verified,dispatchPlan:existing};}}
+        if(verified.booked){const parkingGate=await dossierGate(verified,who);if(!still()||!dispatch.same(verified,dispatch.candidate(pdfInput())))return {...local,dispatchOpened:false};const d=servicePdf.dossierBuild({plan:existing,flight:verified,who,pilot:store.settings.pilot,now:Date.now(),reports:allReports(),parkingGate});if(d){serviceFlightDossier={who,document:d};return {...previewService(d,who),dispatchOpened:false,dispatchExisting:true,dispatchFlight:verified,dispatchPlan:existing};}}
         return {...local,dispatchOpened:false,dispatchExisting:true,dispatchFlight:verified,...(verified.booked?{dispatchPlan:existing}:{})};
       }
       const link=dispatch.url(verified);if(!link)return {...local,dispatchOpened:false};
@@ -1480,6 +1513,20 @@ app.whenReady().then(() => {
       if(!still())return {ok:false,error:'Compte modifié : aperçu indisponible.'};
       return still()?previewService(enriched,who):{ok:false,error:'Compte modifié : aperçu indisponible.'};
     }catch(_){return {ok:false,error:'Impossible de générer la feuille prévisionnelle.'};}finally{servicePdfBusy=false;}
+  });
+
+  const detachedDossier=new (require('./dossier-window').DossierWindow)({BrowserWindow,Menu,
+    html:document=>servicePdf.html(document),
+    isCurrent:p=>{const f=store.genFlight,d=p?.document?.flight,who=serviceWho();
+      return !!who&&p.who===who&&store.genPilotMatricule===who&&f&&!f.doneAt&&p.document.kind==='flight-dossier'&&d?.key===f.key&&require('./service-dispatch').matchesExpected(d,f);}
+  });
+  // Only the main Tracker renderer may detach its exact, unexpired preview.
+  // This IPC accepts a token, never HTML or a filesystem path.
+  handlePilot('pilot-service:detach',async(event,previewId)=>{
+    if(!win||win.isDestroyed()||event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||typeof previewId!=='string')return {ok:false,error:'Action réservée au dossier de vol du Tracker.'};
+    const p=servicePreview,who=serviceWho();
+    if(!p||!who||p.who!==who||p.id!==previewId||p.document?.kind!=='flight-dossier'||Date.now()>p.expires)return {ok:false,error:'Aperçu expiré ou identité non confirmée.'};
+    return detachedDossier.open(p);
   });
 
   // LAT Dispatch: separate read-only route/weather proposal for the exact reserved sector.
@@ -1905,6 +1952,8 @@ app.whenReady().then(() => {
       pilot:store.settings.pilot, pilotMatricule:pilotAccess?.state?.matricule || '', rotationBasis:o.mode==='sim'&&expected?rotation.capture(allReports(),matricule,reg,plan?.origin?.icao):null, rotationBlockOffAt:null, offset:0, plannedKey:free?null:store.genFlight?.key || null, companyReg:expected?reg:'', hangarProof:proof, hangarExpected:expected,
       engine: new FlightEngine({ plan, hardLanding: store.settings.hard1, veryHardLanding: store.settings.hard2 })
     };
+    gateGeneration.current++;
+    if(o.mode==='sim'&&proof)void chat.parkingGateInvalidate(reg,proof);
     if (o.mode !== 'demo') { saveFlightState(true); try { airportsPrefetch(plan); } catch (e) { /* rien */ } }
     if (o.mode === 'demo') {
       const demo = new DemoFlight({ hardLanding: !!o.demoHard });
@@ -2179,6 +2228,10 @@ app.whenReady().then(() => {
   sim.on('status', () => trayRefresh());
   let running = false, startedOnce = false;
   pilotAccess.on('change', state => {
+    const who=serviceWho();
+    if(servicePreview&&servicePreview.who!==who)servicePreview=null;
+    if(serviceFlightDossier&&serviceFlightDossier.who!==who)serviceFlightDossier=null;
+    detachedDossier.revalidate();
     if (accessWindow && !accessWindow.isDestroyed()) accessWindow.webContents.send('tracker-access:changed', state);
     if (pilotAccess.allowed === running) return;
     running = pilotAccess.allowed;

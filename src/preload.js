@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('afv', {
   logbookPdf: () => ipcRenderer.invoke('logbook:pdf'),
   pilotServicePdf: (request) => ipcRenderer.invoke('pilot-service:pdf',request),
   pilotServiceSave: (request) => ipcRenderer.invoke('pilot-service:save',request),
+  pilotServiceDetach: previewId => ipcRenderer.invoke('pilot-service:detach',previewId),
   latDispatchGenerate: expected => ipcRenderer.invoke('lat-dispatch:generate',expected),
   latDispatchAccept: request => ipcRenderer.invoke('lat-dispatch:accept',request),
   latDispatchSave: request => ipcRenderer.invoke('lat-dispatch:save',request),

@@ -1,0 +1,48 @@
+'use strict';
+const {app,BrowserWindow,Menu,ipcMain,session}=require('electron'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const pdf=require('../src/pilot-service-pdf'),{DossierWindow}=require('../src/dossier-window'),dispatch=require('../src/service-dispatch');
+app.on('window-all-closed',()=>{});
+const timeout=setTimeout(()=>app.exit(1),90000);
+app.whenReady().then(async()=>{
+ session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}));
+ const owner=new BrowserWindow({show:false,webPreferences:{nodeIntegration:true,contextIsolation:false,sandbox:false}}),rogue=new BrowserWindow({show:false,webPreferences:{nodeIntegration:true,contextIsolation:false,sandbox:false}});
+ await owner.loadURL('data:text/html,<html><body>Fixture Tracker</body></html>');await rogue.loadURL('data:text/html,<html><body>Fixture non autorisée</body></html>');
+ const now=Date.now(),who='LAT001',f={key:'LAT3146',number:'LAT3146',reg:'F-HLAW',type:'B38M',from:'LFPG',to:'ENGM',depEst:now+3600000,arrEst:now+11700000,booked:true,kind:'assignment'};
+ const plan={flightNumber:f.number,callsign:f.number,registration:f.reg,aircraft:f.type,origin:{icao:f.from,name:'Paris'},destination:{icao:f.to,name:'Oslo'},alternate:{icao:'EKCH'},route:'FIXTURE SAFE ROUTE',generatedAt:now,schedOut:f.depEst};
+ const d=pdf.dossierBuild({plan,flight:f,who,pilot:'Pilote test',now});assert.ok(d);
+ let currentWho=who;
+ const store={genPilotMatricule:who,genFlight:f};
+ const source=fs.readFileSync(path.join(__dirname,'../src/main.js'),'utf8'),start=source.indexOf('  let servicePdfBusy=false;'),end=source.indexOf("  handlePilot('pilot-service:save',",start);
+ let nativeMenu;
+ const fixtureMenu={buildFromTemplate:template=>nativeMenu=Menu.buildFromTemplate(template)};
+ const ctx=vm.createContext({require:x=>x==='./dossier-window'?{DossierWindow}:x==='./service-dispatch'?dispatch:require(x),Date,store,servicePdf:pdf,serviceWho:()=>currentWho,win:owner,BrowserWindow,Menu:fixtureMenu,handlePilot:(k,h)=>ipcMain.handle(k,h)});
+ const ds=source.indexOf('  const detachedDossier='),de=source.indexOf('  // LAT Dispatch:',ds);
+ vm.runInContext(source.slice(start,end)+source.slice(ds,de),ctx);
+ const invoke=(w,v)=>w.webContents.executeJavaScript("require('electron').ipcRenderer.invoke('pilot-service:detach',"+JSON.stringify(v)+")");
+ const expose=vm.runInContext('previewService',ctx),popup=()=>BrowserWindow.getAllWindows().find(w=>w!==owner&&w!==rogue);
+ assert.equal((await invoke(owner,'bad')).ok,false);assert.equal(popup(),undefined);
+ vm.runInContext("servicePreview={id:'service',who:'LAT001',document:{kind:'service'},expires:Date.now()+10000}",ctx);
+ assert.equal((await invoke(owner,'service')).ok,false);
+ const preview=expose(d,who);assert.equal((await invoke(owner,'wrong')).ok,false);assert.equal((await invoke(rogue,preview.previewId)).ok,false);
+ assert.equal((await invoke(owner,{previewId:preview.previewId,html:'ARBITRARY'})).ok,false);
+ assert.equal((await invoke(owner,preview.previewId)).ok,true);
+ const win=popup();assert.ok(win&&!win.isDestroyed());assert.ok(win.isAlwaysOnTop()&&win.isResizable());assert.equal(win.isModal(),false);
+ const p=win.webContents.getLastWebPreferences();assert.equal(p.nodeIntegration,false);assert.equal(p.contextIsolation,true);assert.equal(p.sandbox,true);assert.equal(p.javascript,false);assert.ok(p.devTools!==true);assert.ok(!p.preload);try{win.webContents.openDevTools();}catch(_){}assert.equal(win.webContents.isDevToolsOpened(),false);
+ const decoded=Buffer.from(win.webContents.getURL().split(',')[1],'base64').toString('utf8');assert.ok(decoded.includes('FIXTURE SAFE ROUTE')&&decoded.includes('LAT3146')&&!decoded.includes('ARBITRARY'));assert.match(decoded,/script-src 'none'/);
+ let blocked=false;win.webContents.emit('will-navigate',{preventDefault(){blocked=true}},'https://example.invalid');assert.ok(blocked);
+ blocked=false;win.webContents.session.emit('will-download',{preventDefault(){blocked=true}});assert.ok(blocked);
+ const menu=nativeMenu.items[0].submenu.items[0];assert.equal(menu.checked,true);menu.click(menu,win);await new Promise(r=>setTimeout(r,50));assert.equal(menu.checked,false);assert.equal(win.isAlwaysOnTop(),false);menu.click(menu,win);await new Promise(r=>setTimeout(r,50));assert.equal(menu.checked,true);assert.equal(win.isAlwaysOnTop(),true);
+ win.setSize(650,700);assert.ok(win.getBounds().width>=380);
+ const out=path.join(__dirname,'../ui-validation/dossier-detache');fs.mkdirSync(out,{recursive:true});
+ await new Promise(r=>setTimeout(r,200));fs.writeFileSync(path.join(out,'dossier-vol-fenetre-native.png'),(await win.webContents.capturePage()).toPNG());
+ assert.equal((await invoke(owner,preview.previewId)).already,true);assert.equal(popup(),win);
+ // Integrated modal discard does not make the detached reading window vanish.
+ vm.runInContext('servicePreview=null',ctx);assert.ok(!win.isDestroyed());assert.equal((await invoke(owner,preview.previewId)).ok,false);
+ // A different pilot or selected sector cannot keep the private document.
+ currentWho='LAT002';await new Promise(r=>setTimeout(r,1250));assert.equal(win.isDestroyed(),true);assert.ok(!owner.isDestroyed());
+ currentWho=who;const p2=expose(d,who);assert.equal((await invoke(owner,p2.previewId)).ok,true);const second=popup();assert.ok(second);
+ store.genFlight={...f,key:'LAT3147',number:'LAT3147'};await new Promise(r=>setTimeout(r,1250));assert.ok(second.isDestroyed());assert.ok(!popup());
+ assert.equal((await invoke(owner,p2.previewId)).ok,false);
+ console.log('PASS actual native read-only detached exact dossier, foreign sender/token denied, no scripts/network, pin toggle/resizing, account/sector closure, no ACARS');
+ owner.destroy();rogue.destroy();clearTimeout(timeout);app.exit(0);
+}).catch(e=>{clearTimeout(timeout);console.error(e);app.exit(1)});

@@ -7,7 +7,19 @@ const num = (v, d = 0) => {
 };
 const str = (v) => (typeof v === 'string' ? v.trim() : (v == null ? '' : String(v)));
 const asArray = (v) => (Array.isArray(v) ? v : (v ? [v] : []));
+// SimBrief general.avg_wind_dir / avg_wind_spd are exact OFP values, in
+// degrees true and knots. Never use num() here: unknown is not a calm wind.
+function windInteger(v,max) {
+  if(typeof v==='string'){v=v.trim();if(!/^\d+$/.test(v))return null;v=Number(v);}
+  return typeof v==='number'&&Number.isInteger(v)&&v>=0&&v<=max?v:null;
+}
 
+// Strict input values for the pilot's FMC preparation: do not reinterpret a
+// blank, boolean, partial numeric text, or unavailable forecast as zero.
+function knownNumber(v,min,max) {
+  if(typeof v==='string'){v=v.trim();if(!/^[+-]?\d+(?:\.\d+)?$/.test(v))return null;v=Number(v);}
+  return typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max?v:null;
+}
 // NOTAM du dossier SimBrief pour un aéroport : [{ text, from, to }] (dates en ms quand elles sont données)
 function notamsFor(j, icao, side) {
   const mine = asArray((j[side] || {}).notam).map((n) => [n, true]);
@@ -35,6 +47,16 @@ function parseOfp(j) {
   const g = j.general || {};
   const units = /lb/i.test(str((j.params || {}).units)) ? 'lbs' : 'kgs';
   const toKg = (v) => (units === 'lbs' ? num(v) * 0.4536 : num(v));
+  const exactKg=(v,min=0)=>{const n=knownNumber(v,min,2000000);return n===null?null:Math.round(units==='lbs'?n*0.4536:n);};
+  const rawFixes=asArray((j.navlog||{}).fix).filter(f=>f&&str(f.ident)==='TOC');
+  const rawToc=rawFixes.length===1?rawFixes[0]:null; // don't guess from neighbouring fixes
+  const F=j.fuel||{},W=j.weights||{};
+  const fmcPerf={
+    zfwKg:exactKg(W.est_zfw,1),blockFuelKg:exactKg(F.plan_ramp),
+    contingencyKg:exactKg(F.contingency),alternateKg:exactKg(F.alternate_burn),finalReserveKg:exactKg(F.reserve),extraKg:exactKg(F.extra),
+    costIndex:windInteger(g.costindex,999),initialAltitudeFt:windInteger(g.initial_altitude,60000)||null,
+    tocOatC:knownNumber(rawToc?.oat,-100,60),tocIsaDevC:knownNumber(rawToc?.oat_isa_dev,-80,80),avgIsaDevC:knownNumber(g.avg_temp_dev,-80,80)
+  };
   const fixes = asArray((j.navlog || {}).fix).map((f) => ({
     ident: str(f.ident),
     lat: num(f.pos_lat),
@@ -111,6 +133,7 @@ function parseOfp(j) {
     payloadKg: (j.weights || {}).payload != null && str(j.weights.payload)!=='' && Number.isFinite(Number(j.weights.payload)) ? Math.round(toKg(j.weights.payload)) : null,
     cargoKg: (j.weights || {}).cargo != null && str(j.weights.cargo)!=='' && Number.isFinite(Number(j.weights.cargo)) ? Math.round(toKg(j.weights.cargo)) : null,
     costIndex: str(g.costindex),
+    fmcPerf, avgWindDir: windInteger(g.avg_wind_dir,360), avgWindKt: windInteger(g.avg_wind_spd,999),
     avgWindComp: num(g.avg_wind_comp), windCompKnown: g.avg_wind_comp != null && str(g.avg_wind_comp)!=='' && Number.isFinite(Number(g.avg_wind_comp)),
     schedOut: num((j.times || {}).sched_out) ? num((j.times || {}).sched_out) * 1000 : null,
     schedOff: num((j.times || {}).sched_off) ? num((j.times || {}).sched_off) * 1000 : null,

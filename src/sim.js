@@ -363,4 +363,9 @@ SimLink.prototype.plannedServiceGates = function (route,timeout) {
   },timeout);
 };
 
+SimLink.prototype.observedParkingGate = function(route,timeout){
+  return require('./gate-planner').observedParkingGate(this,route,{
+    dataType:SimConnectDataType,period:SimConnectPeriod,objectId:SimConnectConstants.OBJECT_ID_USER
+  },timeout);
+};
 module.exports = { SimLink, FENIX };

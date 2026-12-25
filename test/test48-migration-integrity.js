@@ -1,0 +1,10 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
+const read=p=>fs.readFileSync(path.join(__dirname,'..',p),'utf8').replace(/\r/g,'');
+const body=s=>{const lines=s.trimEnd().split('\n'),removed=lines.filter(l=>l==='begin;'||l==='commit;'||/^select 'LAT_.*' resultat,/.test(l));assert.equal(removed.length,3);return lines.filter(l=>!removed.includes(l)).join('\n');};
+const combined=read('supabase/test48-support-gates.sql');
+assert.equal((combined.match(/^begin;$/gm)||[]).length,1);assert.equal((combined.match(/^commit;$/gm)||[]).length,1);
+for(const module of ['pilot-support','parking-gates'])assert.ok(combined.includes(body(read('supabase/'+module+'.sql'))),'Combined migration diverges from exact validated standalone '+module);
+const suite=read('test/integrated-test48-postgres.sql');
+for(const fixture of ['pilot-support-postgres','parking-gates-postgres'])assert.ok(suite.includes(read('test/'+fixture+'.sql').split('\n').slice(4).join('\n').trimEnd()),'Combined fixtures diverge from standalone '+fixture);
+console.log('PASS combined migration is one transaction with both exact module bodies and both original fixtures');

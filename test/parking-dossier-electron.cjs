@@ -1,0 +1,20 @@
+'use strict';
+const {app,BrowserWindow,session}=require('electron'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const pdf=require('../src/pilot-service-pdf'),{parseOfp}=require('../src/simbrief');
+app.on('window-all-closed',()=>{});const timer=setTimeout(()=>app.exit(1),45000);
+app.whenReady().then(async()=>{
+ session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}));
+ const now=Date.now(),f={number:'LAT9901',reg:'F-GATE',from:'LFPG',to:'ENGM',type:'B38M',depEst:now+3600000,arrEst:now+10800000,booked:true};
+ const plan=parseOfp({general:{icao_airline:'LAT',flight_number:'9901',route:'FIXTURE',avg_wind_dir:'270',avg_wind_spd:'048',costindex:'35',initial_altitude:'36000',avg_temp_dev:'-3'},weights:{est_zfw:'59000'},fuel:{plan_ramp:'8000',contingency:'250',alternate_burn:'500',reserve:'1200',extra:'0'},navlog:{fix:[{ident:'TOC',oat:'-52',oat_isa_dev:'-4',pos_lat:'51',pos_long:'3'}]},aircraft:{reg:f.reg,icaocode:f.type},origin:{icao_code:f.from},destination:{icao_code:f.to},params:{time_generated:Math.floor((now-60000)/1000)},times:{sched_out:Math.floor(f.depEst/1000)}});
+ const doc=pdf.dossierBuild({plan,flight:f,who:'LAT999',pilot:'Fixture',now,parkingGate:{reg:f.reg,airport:f.from,label:'K42',observed_at:new Date(now-300000).toISOString()}});
+ assert.ok(doc);
+ const window=new BrowserWindow({show:false,width:1050,height:1500,webPreferences:{javascript:false,nodeIntegration:false,contextIsolation:true,sandbox:true}});
+ window.webContents.setWindowOpenHandler(()=>({action:'deny'}));await window.loadURL('data:text/html;charset=utf-8,'+encodeURIComponent(pdf.html(doc)));
+ const bytes=await window.webContents.printToPDF({pageSize:'A4',printBackground:true,preferCSSPageSize:true});
+ assert.equal(bytes.subarray(0,4).toString(),'%PDF');
+ const dir=path.join(__dirname,'../ui-validation/parking-dossier');fs.mkdirSync(dir,{recursive:true});
+ fs.writeFileSync(path.join(dir,'dossier-gate-fixture.pdf'),bytes);
+ fs.writeFileSync(path.join(dir,'dossier-gate-fixture.png'),(await window.webContents.capturePage()).toPNG());
+ assert.match(pdf.html(doc),/K42 · .*MSFS, à revalider/);assert.match(pdf.html(doc),/Vent moyen en croisière \(CRZ WIND\)<\/span><b>270° \/ 48 kt/);assert.match(pdf.html(doc),/Préparation FMC · 737 MAX 8 \(iFly\)/);assert.match(pdf.html(doc),/T\/C OAT \(au TOC\)<\/span><b>-52 °C/);
+ window.destroy();clearTimeout(timer);console.log('PASS real Electron PDF dossier gate last observed (synthetic fixture only)');app.exit(0);
+}).catch(e=>{clearTimeout(timer);console.error(e);app.exit(1)});

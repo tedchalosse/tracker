@@ -14,6 +14,7 @@ app.whenReady().then(async()=>{
  await run(`(()=>{
   const mk=(reg,type,condition,minutes,cycles)=>({reg,type,location:'LFPG',active:true,condition,minutes,cycles,since_check:600,updated_at:new Date().toISOString()});
   S.hg.fleet=[mk('F-ATRC','A320',96,1200,7),mk('F-ATRI','A359',92,1970,5),mk('F-HLAT','A320',94,980,6),mk('F-HLAU','B77W',98,1880,4),mk('F-HLAV','A319',100,140,2)];
+  S.hg.fleet[0].parkingGate={reg:'F-ATRC',airport:'LFPG',label:'K42',observed_at:new Date().toISOString(),state_at:S.hg.fleet[0].updated_at};
   S.hg.error='';S.hg.bookingsKnown=true;S.hg.bookings=[];S.hg.sel='F-ATRC';S.hg.groupOpen=Object.create(null);S.hg.groupFiltering=false;renderHangar();
   document.querySelectorAll('#hgFleet details').forEach(x=>x.open=false);
   document.getElementById('hgResult').textContent='5 appareils · 4 modèles · données de démonstration';
@@ -27,6 +28,9 @@ app.whenReady().then(async()=>{
  await click('[data-hg-model="A320"] summary');assert.equal((await groups())[1].open,true);
  await run("renderHangar();document.getElementById('hgFleet').scrollIntoView({block:'start',behavior:'instant'})");assert.equal((await groups())[1].open,true);await capture('02-a320-ouvert');
  assert.equal(await run("document.querySelector('[data-hgsel=F-ATRC] [data-hgtake]').dataset.hgtake"),'F-ATRC');
+ assert.match(await run("document.querySelector('[data-hgsel=F-ATRC]').innerText"),/Dernier poste observé K42/);
+ assert.match(await run("document.querySelector('[data-hgsel=F-HLAT]').innerText"),/Poste de stationnement : À confirmer/);
+ await run("S.hg.error='Serveur indisponible';renderHangar()");assert.doesNotMatch(await run("document.querySelector('[data-hgsel=F-ATRC]').innerText"),/K42/);await run("S.hg.error='';renderHangar()");
  // Search auto-opens visible matches and restores user expansion when cleared.
  await run("document.getElementById('hgSearch').value='F-ATRI';renderHangar()");assert.deepEqual(await groups(),[{type:'A359',open:true,regs:['F-ATRI']}]);
  await run("document.getElementById('hgSearch').value='';renderHangar()");assert.equal((await groups())[1].open,true);assert.equal((await groups())[2].open,false);

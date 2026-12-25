@@ -2738,6 +2738,19 @@ async function showServicePreview(result,expectedWho){
       else{status.textContent=r?.error||'PDF non enregistré.';save.disabled=false;}
     }catch(_){status.textContent='PDF non enregistré.';save.disabled=false;}
   });actions.append(save);}
+  if(result.previewKind==='flight-dossier'&&result.previewId&&typeof afv.pilotServiceDetach==='function'){
+    const detach=document.createElement('button');detach.type='button';detach.className='btn ghost';detach.textContent='Détacher le dossier de vol';detach.dataset.serviceDossierDetach='';
+    detach.addEventListener('click',async ev=>{
+      if(!ev.isTrusted||detach.disabled)return;
+      detach.disabled=true;status.textContent='Ouverture du dossier…';
+      try{
+        const r=await afv.pilotServiceDetach(result.previewId);
+        if(r?.ok){closeServicePreview();return;}
+        status.textContent=r?.error||'Impossible de détacher le dossier.';
+      }catch(_){status.textContent='Impossible de détacher le dossier.';}
+      finally{detach.disabled=false;}
+    });actions.append(detach);
+  }
   actions.append(close);bar.append(heading,status,actions);dialog.append(bar);
   const frame=document.createElement('iframe');frame.title=heading.textContent;frame.setAttribute('sandbox','');frame.referrerPolicy='no-referrer';frame.srcdoc=result.previewHtml;
   const sheetLayout=document.createElement('div');sheetLayout.className='identity-sheet-layout';
@@ -4051,6 +4064,7 @@ function renderHangar() {
     return '<div class="hg-ac' + (a.reg === S.hg.sel ? ' sel' : '') + (a.active ? '' : ' off') + '" data-hgsel="' + esc(a.reg) + '" role="button" tabindex="0" aria-pressed="' + (a.reg === S.hg.sel) + '">' +
       '<div class="img">'+(preview.src?'<img data-hg-preview data-fallback="'+esc(preview.fallback)+'" data-preview-local="'+preview.local+'" src="'+esc(preview.src)+'" alt="'+esc(preview.local?'Illustration de la flotte LAT '+a.reg:'Livrée actuelle de '+a.reg)+'" loading="lazy">':'')+'<span class="hg-preview-source"'+(!preview.local?' hidden':'')+'>Illustration LAT · hors ligne</span><div class="hg-no-preview"'+(preview.src?' hidden':'')+'>Photo de livrée non renseignée <small>'+esc(a.type||'')+'</small></div><span class="st hg-st ' + x.k + '">' + esc(x.t) + '</span></div><div class="bd">' +
       '<div class="row between"><div><div class="reg">' + esc(a.reg) + '</div><div class="ty">' + esc([a.label || a.type, a.engine, a.sim].filter(Boolean).join(' · ')) + '</div></div><div class="hg-loc">📍 <b>' + esc(a.location||'Position inconnue') + '</b></div></div>' + box +
+      '<div class="muted small">Poste de stationnement : '+(!S.hg.error&&a.parkingGate?.reg===a.reg&&a.parkingGate.airport===a.location&&x.k!=='unknown'?'Dernier poste observé '+esc(a.parkingGate.label)+' · '+esc(hWhen(a.parkingGate.observed_at))+' (MSFS, à revalider)':'À confirmer')+'</div>' +
       '<div><div class="hg-cond">État de l’avion <span>' + (c==null?'Non renseigné':c+' %') + '</span></div><div class="hg-bar" aria-hidden="true"><i style="width:' + (c??0) + '%;background:' + col + '"></i></div></div>' +
       '<div class="hg-g3"><div><div class="k">Heures</div><b>' + (a.minutes==null?'—':hDur(a.minutes)) + '</b></div><div><div class="k">Vols</div><b>' + (a.cycles??'—') + '</b></div><div><div class="k">Grande visite</div><b>' + (a.since_check==null?'—':'dans '+Math.max(0,Math.round((150*60-a.since_check)/60))+' h') + '</b></div></div>' +
       '<div class="muted small">' + (lf ? 'Dernier vol : ' + esc(lf.callsign || '—') + ' ' + esc(lf.dep || '') + ' → ' + esc(lf.arr || '') + ' par ' + esc(lf.pilot || '?') + ', ' + hWhen(lf.at) : 'Aucun vol pour le moment') + '</div>' +

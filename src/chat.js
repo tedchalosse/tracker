@@ -170,14 +170,14 @@ class Chat extends EventEmitter {
   async hangarGet() {
     try {
       await this.session();
-      const [st, lg, bk] = await Promise.all([
+      const [st, lg, bk, gates] = await Promise.all([
         this.sb.from('aircraft_state').select('*').order('reg'),
         this.sb.from('aircraft_log').select('id,reg,kind,at,pilot,callsign,dep,arr,minutes,rate,cond_before,cond_after,note').order('at', { ascending: false }).limit(120),
-        this.aircraftList()
+        this.aircraftList(),Promise.race([this.parkingGateRead(),new Promise(resolve=>setTimeout(()=>resolve([]),2500))])
       ]);
       if (st.error) throw st.error;
       if (lg.error) throw lg.error;
-      return { ok: true, fleet: st.data, log: lg.data, bookings: bk.ok ? bk.list : [], bookingsKnown: bk.ok===true&&Array.isArray(bk.list), admin: !!(this.me && this.me.admin) };
+      return { ok: true, fleet: (st.data||[]).map(a=>({...a,parkingGate:gates.find(g=>g.reg===a.reg&&g.airport===a.location&&g.state_at===a.updated_at)||null})), log: lg.data, bookings: bk.ok ? bk.list : [], bookingsKnown: bk.ok===true&&Array.isArray(bk.list), admin: !!(this.me && this.me.admin) };
     } catch (e) { return { ok: false, error: friendlyFleet(e) }; }
   }
   // Internal proof of the exact booking and the aircraft's pre-flight state.
@@ -187,13 +187,13 @@ class Chat extends EventEmitter {
       await this.session(); const owner=this.me.id, key=clean(reg,10).toUpperCase();
       const [b,s,l]=await Promise.all([
         this.sb.from('aircraft_bookings').select('reg,user_id,taken_at,until,kind').eq('reg',key).limit(2),
-        this.sb.from('aircraft_state').select('reg,cycles,location,active').eq('reg',key).limit(2),
+        this.sb.from('aircraft_state').select('reg,cycles,location,active,type').eq('reg',key).limit(2),
         this.sb.from('aircraft_log').select('id').eq('reg',key).order('id',{ascending:false}).limit(1)
       ]);
       if(b.error||s.error||l.error)throw b.error||s.error||l.error;
       const bk=b.data?.length===1?b.data[0]:null, st=s.data?.length===1?s.data[0]:null;
       if(!bk||bk.user_id!==owner||!st?.active)return {ok:true,reg:key,kind:null};
-      return {ok:true,reg:key,owner,kind:bk.kind,takenAt:bk.taken_at,until:bk.until,cycles:st.cycles,location:st.location,lastLogId:l.data?.[0]?.id||0};
+      return {ok:true,reg:key,owner,kind:bk.kind,takenAt:bk.taken_at,until:bk.until,cycles:st.cycles,location:st.location,type:st.type,lastLogId:l.data?.[0]?.id||0};
     } catch(e){return {ok:false,error:friendlyFleet(e)};}
   }
   async hangarCompletionLog(o) {
@@ -204,7 +204,7 @@ class Chat extends EventEmitter {
       if(r.error)throw r.error;
       const matching=(r.data||[]).filter(x=>x.callsign===o.callsign&&x.dep===o.dep&&x.arr===o.arr&&x.minutes===o.minutes&&x.rate===o.rate&&
         Number.isFinite(Date.parse(x.at))&&Date.parse(x.at)>=o.attemptAt-5000&&Date.parse(x.at)<=o.attemptAt+120000);
-      return {ok:true,confirmed:matching.length===1};
+      return {ok:true,confirmed:matching.length===1,logId:matching.length===1?matching[0].id:null};
     }catch(e){return {ok:false,error:friendlyFleet(e)};}
   }
   async finishFlight(o) {
@@ -216,6 +216,26 @@ class Chat extends EventEmitter {
       if (r.error) throw r.error;
       return Object.assign({ ok: true }, r.data);
     } catch (e) { return { ok: false, error: friendlyFleet(e) }; }
+  }
+  // Optional gate module: server validates the user's latest real hangar flight.
+  // Never send coordinates or accept a renderer-supplied label.
+  async parkingGateRead(reg=null) {
+    try {
+      await this.session();
+      const r=await this.sb.rpc('lat_parking_gate_read',{p_reg:reg||null});
+      return !r.error&&Array.isArray(r.data)?r.data:[];
+    }catch(_){return [];}
+  }
+  async parkingGateRecord(x,gate) {
+    try {
+      await this.session();if(this.me?.id!==x.proof?.owner)return;
+      const r=await this.hangarCompletionLog(x);
+      if(!r?.confirmed||!Number.isSafeInteger(r.logId)||this.me?.id!==x.proof.owner)return;
+      await this.sb.rpc('lat_parking_gate_record',{p_reg:x.reg,p_log_id:r.logId,p_airport:x.arr,p_gate:gate.label,p_observed_at:new Date(gate.at).toISOString()});
+    }catch(_){/* optional, a gate failure never blocks the report */}
+  }
+  async parkingGateInvalidate(reg,proof) {
+    try {await this.session();if(this.me?.id===proof?.owner)await this.sb.rpc('lat_parking_gate_invalidate',{p_reg:reg});}catch(_){}
   }
   async hangarAdmin(action, reg, value, type) {
     try {

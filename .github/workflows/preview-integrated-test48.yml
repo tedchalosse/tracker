@@ -1,0 +1,166 @@
+name: Vérifier Tracker intégré Test.48
+on:
+  push:
+    branches: ['preview-integrated-1.2.2-test.48']
+permissions:
+  contents: read
+jobs:
+  windows:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-integrated-1.2.2-test.48'
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 30
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Conserver exactement le menu compact et le service SimBrief
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE=76d05b12530d23056ad0ed72bfee2cf764566405
+          git merge-base --is-ancestor "$BASE" HEAD
+          git diff --exit-code "$BASE" HEAD -- renderer/identity.css src/service-dispatch.js src/service-assignment-read.js src/service-scenes.js src/service-preflight.js src/sim-launch.js
+          node <<'NODE'
+          const fs=require('node:fs'),cp=require('node:child_process'),assert=require('node:assert/strict');
+          const base='76d05b12530d23056ad0ed72bfee2cf764566405';
+          const old=cp.execFileSync('git',['show',base+':renderer/index.html'],{encoding:'utf8'}).replace(/\r/g,'');
+          const current=fs.readFileSync('renderer/index.html','utf8').replace(/\r/g,'');
+          const header=x=>x.match(/<header class="lat-topbar"[\s\S]*?<\/header>/)?.[0];
+          assert.ok(header(old));assert.equal(header(current),header(old),'menu Test47 strictement identique');
+          assert.equal(require('./package.json').version,'1.2.2-test.48');
+          NODE
+          node --check src/main.js
+          node --check renderer/app.js
+      - name: Installer NSIS
+        shell: pwsh
+        run: |
+          # NSIS déjà présent sur la machine GitHub ? Sinon, le paquet d'electron-builder hébergé sur GitHub
+          # (le même que pour les essais locaux), sans dépendre du site Chocolatey.
+          if ((Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe') -or (Test-Path 'C:\Program Files\NSIS\makensis.exe')) { Write-Host 'NSIS déjà installé'; exit 0 }
+          $url = 'https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z'
+          for ($i = 1; $i -le 3; $i++) {
+            curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\nsis.7z" $url
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 20
+          }
+          7z x "$env:RUNNER_TEMP\nsis.7z" "-o$env:RUNNER_TEMP\nsis" -y | Out-Null
+          $exe = "$env:RUNNER_TEMP\nsis\Bin\makensis.exe"
+          if (-not (Test-Path $exe)) { $exe = "$env:RUNNER_TEMP\nsis\makensis.exe" }
+          if (-not (Test-Path $exe)) { Write-Error 'makensis introuvable'; exit 1 }
+          "MAKENSIS=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $exe -VERSION
+      - name: Installer les dépendances
+        run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Toutes les régressions Node et OFP
+        run: npm test
+      - name: Menu compact quatre tailles
+        run: npx --no-install electron test/compact-nav-electron.cjs
+        timeout-minutes: 4
+      - name: Guide pilote interactif
+        run: npx --no-install electron test/pilot-tutorial-electron.cjs
+        timeout-minutes: 4
+      - name: Hangar groupé et postes observés
+        run: npx --no-install electron test/hangar-groupes-electron.cjs
+        timeout-minutes: 4
+      - name: Import conforme et lancement MSFS
+        run: npx --no-install electron test/flight-dossier-retry-electron.cjs
+        timeout-minutes: 4
+      - name: Navigation et rubriques
+        run: npx --no-install electron test/identity-electron.cjs
+        timeout-minutes: 4
+      - name: Aperçu et PDF local
+        run: npx --no-install electron test/pilot-service-preview-electron.cjs
+        timeout-minutes: 4
+      - name: Assistance pilote et Direction
+        run: npx --no-install electron test/pilot-support-electron.cjs
+        timeout-minutes: 4
+      - name: Dossier détaché et sécurité native
+        run: npx --no-install electron test/dossier-window-electron.cjs
+        timeout-minutes: 4
+      - name: Clic de détachement authentique
+        run: npx --no-install electron test/dossier-detach-ui-electron.cjs
+        timeout-minutes: 4
+      - name: PDF dossier poste, CRZ WIND et FMC iFly
+        run: npx --no-install electron test/parking-dossier-electron.cjs
+        timeout-minutes: 4
+      - name: Captures réelles du Tracker complet
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Visuels-1.2.2-test.48
+          path: ui-validation/**/*
+          retention-days: 7
+          if-no-files-found: error
+      - name: Fabriquer l'application et l'installateur
+        run: npm run dist
+      - name: Vérifier installateur et manifeste Test et empreintes
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+          const file='LesAilesTricolores-Tracker-Setup-1.2.2-test.48.exe';
+          const exe=fs.readFileSync('dist/'+file);
+          assert.equal(exe.subarray(0,2).toString(),'MZ');
+          const manifest=fs.readFileSync('dist/test.yml','utf8').replace(/\r/g,'').split('\n').map(l=>l.trim());
+          assert.deepEqual(fs.readFileSync('dist/test.yml'),fs.readFileSync('dist/latest.yml'));
+          assert.equal(require('./package.json').build.publish[0].repo,'tracker-test');
+          assert.equal(require('./package.json').build.publish[0].releaseType,'prerelease');
+          const hash=crypto.createHash('sha512').update(exe).digest('base64');
+          for(const line of ['version: 1.2.2-test.48','path: '+file,'- url: '+file,'sha512: '+hash,'size: '+exe.length])
+            assert.ok(manifest.includes(line),'Entrée manquante : '+line);
+          const evidence={file,size:exe.length,sha256:crypto.createHash('sha256').update(exe).digest('hex'),sha512:hash,manifestSha256:crypto.createHash('sha256').update(fs.readFileSync('dist/test.yml')).digest('hex'),version:require('./package.json').version};
+          fs.writeFileSync('dist/build-evidence.json',JSON.stringify(evidence,null,2));console.log(JSON.stringify(evidence));
+          NODE
+      - name: Mise à jour réelle Test.46 publiée vers Test.48 et conservation des données
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./test/rollback-install-test48.ps1
+      - name: Garder l'installateur (pas de publication)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Integré-1.2.2-test.48
+          path: |
+            dist/LesAilesTricolores-Tracker-Setup-*.exe
+            dist/test.yml
+            dist/build-evidence.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Garder la migration atomique testée
+        uses: actions/upload-artifact@v4
+        with:
+          name: LAT-Test48-Assistance-Postes-SQL
+          path: supabase/test48-support-gates.sql
+          if-no-files-found: error
+          retention-days: 7
+  postgres:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-integrated-1.2.2-test.48'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_discord
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      PGPASSWORD: postgres
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: mock_discord
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Comparer les sources SQL exactes à la transaction combinée
+        run: node test/test48-migration-integrity.js
+      - name: Schéma complet 27 tables, deux modules, données et permissions
+        run: psql -v ON_ERROR_STOP=1 -f test/integrated-test48-postgres.sql
