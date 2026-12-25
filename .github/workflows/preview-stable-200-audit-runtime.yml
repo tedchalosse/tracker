@@ -1,0 +1,27 @@
+name: Audit dépendances et runtime Electron Stable 2.0.0 (lecture seule)
+on:
+  push:
+    branches: ['preview-tracker-stable-200-audit-packaged-runtime']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Audit complet y compris runtime Electron classé dev par npm
+        shell: bash
+        run: |
+          npm audit --json > audit.json || true
+          node <<'NODE'
+          const fs=require('node:fs');const a=JSON.parse(fs.readFileSync('audit.json','utf8'));
+          if(a.error)throw Error('Audit des dépendances indisponible');
+          const report={metadata:a.metadata?.vulnerabilities,packages:Object.values(a.vulnerabilities||{}).map(v=>({name:v.name,severity:v.severity,isDirect:v.isDirect,range:v.range,via:v.via.map(x=>typeof x==='string'?x:{title:x.title,severity:x.severity,url:x.url,range:x.range}),fixAvailable:v.fixAvailable}))};
+          console.log('FULL_AUDIT '+JSON.stringify(report));
+          NODE
+      - name: Version patchée semver compatible sur registre public
+        run: npm view semver@7.8.6 version dist.integrity dist.tarball --json
