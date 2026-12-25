@@ -1,0 +1,82 @@
+name: Valider installateur Tracker Test.43
+on:
+  push:
+    branches: ['preview-install-1.2.2-test.43']
+permissions:
+  contents: read
+jobs:
+  test:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/preview-install-1.2.2-test.43'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 10
+      - name: Vérifier source applicative identique aux tests déjà réussis
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE=230154b38e644bace2e2aa086da18c7fbca988c1
+          git merge-base --is-ancestor "$BASE" HEAD
+          test "$(git rev-parse "$BASE^{tree}")" = 1bb3a49fa3c9cad92a3a7bae29e8986e7b56533e
+          git diff --name-only "$BASE" HEAD
+          git diff --exit-code "$BASE" HEAD -- . ':(exclude)test/rollback-install-test43.ps1' ':(exclude)test/rollback-store-test43.cjs' ':(exclude).github/workflows/preview-install-test43.yml'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer NSIS
+        shell: pwsh
+        run: |
+          # NSIS déjà présent sur la machine GitHub ? Sinon, le paquet d'electron-builder hébergé sur GitHub
+          # (le même que pour les essais locaux), sans dépendre du site Chocolatey.
+          if ((Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe') -or (Test-Path 'C:\Program Files\NSIS\makensis.exe')) { Write-Host 'NSIS déjà installé'; exit 0 }
+          $url = 'https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z'
+          for ($i = 1; $i -le 3; $i++) {
+            curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\nsis.7z" $url
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 20
+          }
+          7z x "$env:RUNNER_TEMP\nsis.7z" "-o$env:RUNNER_TEMP\nsis" -y | Out-Null
+          $exe = "$env:RUNNER_TEMP\nsis\Bin\makensis.exe"
+          if (-not (Test-Path $exe)) { $exe = "$env:RUNNER_TEMP\nsis\makensis.exe" }
+          if (-not (Test-Path $exe)) { Write-Error 'makensis introuvable'; exit 1 }
+          "MAKENSIS=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $exe -VERSION
+      - name: Installer les dépendances
+        run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - name: Fabriquer l'appli et l'installateur
+        run: npm run dist
+      - name: Vérifier installateur et manifeste Test
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'), crypto=require('node:crypto'), assert=require('node:assert/strict');
+          const file='LesAilesTricolores-Tracker-Setup-1.2.2-test.43.exe';
+          const exe=fs.readFileSync('dist/'+file);
+          assert.equal(exe.subarray(0,2).toString(),'MZ');
+          const manifest=fs.readFileSync('dist/test.yml','utf8').replace(/\r/g,'').split('\n').map(l=>l.trim());
+          assert.deepEqual(fs.readFileSync('dist/test.yml'),fs.readFileSync('dist/latest.yml'));
+          assert.equal(require('./package.json').build.publish[0].repo,'tracker-test');
+          assert.equal(require('./package.json').build.publish[0].releaseType,'prerelease');
+          const hash=crypto.createHash('sha512').update(exe).digest('base64');
+          for(const line of ['version: 1.2.2-test.43','path: '+file,'- url: '+file,'sha512: '+hash,'size: '+exe.length])
+            assert.ok(manifest.includes(line),'Entrée manquante : '+line);
+          NODE
+      - name: Vérifier mise à jour réelle Test.41 vers Test.43 et conservation des données
+        shell: pwsh
+        timeout-minutes: 5
+        run: ./test/rollback-install-test43.ps1
+      - name: Garder l'installateur (pas de publication)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-Feuille-Service-1.2.2-test.43
+          path: |
+            dist/LesAilesTricolores-Tracker-Setup-*.exe
+            dist/test.yml
+          if-no-files-found: error
+          retention-days: 7
+
+

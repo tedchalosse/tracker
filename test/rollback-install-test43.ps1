@@ -19,10 +19,10 @@ function InstallVersion($exe,$argsList,$expected) {
 InstallVersion $old @('/S', "/D=$install") '1.2.2-test.41'
 $env:AFV_INSTALL_TEST_PATH = $install
 $env:AFV_USERDATA_TEST_PATH = $data
-node test/rollback-store-test42.cjs prepare
+node test/rollback-store-test43.cjs prepare
 if ($LASTEXITCODE -ne 0) { throw 'Fixture preparation failed' }
 InstallVersion $new @('/S') '1.2.2-test.43'
-node test/rollback-store-test42.cjs verify
+node test/rollback-store-test43.cjs verify
 if ($LASTEXITCODE -ne 0) { throw 'Upgrade verification failed' }
 Write-Host 'PASS: SHA256-verified published Test.41 -> silent Test.43 same install/registry, data intact, restored source load/save works.'
 
