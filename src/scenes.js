@@ -72,7 +72,11 @@ function activate(icaos, community, pkgs, mine, opts) {
   const added = [], already = [], missing = [];
   for (const icao of [...new Set(icaos.filter(Boolean).map((x) => x.toUpperCase()))]) {
     const found = forIcao(pkgs, icao);
-    if (!found.length) { missing.push(icao); continue; }
+    if (!found.length) {
+      const existing=forIcao(opts?.community||[],icao);
+      if(existing.length)already.push({icao,name:existing[0].name});else missing.push(icao);
+      continue;
+    }
     // une autre scène de cet aéroport est déjà dans le Community (cochée dans Addons Linker) : on n'en ajoute pas une 2e
     const inC = opts && opts.community ? forIcao(opts.community, icao).filter((c) => !found.some((f) => f.name === c.name)) : [];
     if (inC.length) { already.push({ icao, name: inC[0].name }); continue; }

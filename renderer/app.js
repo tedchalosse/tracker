@@ -1084,15 +1084,16 @@ $('btnScenesCheck').addEventListener('click', async () => {
 });
 afv.on('scenes:changed', (d) => {
   if (!d) return;
-  if (d.error) { maxSays(d.error); return; }
+  if (d.error) { maxSays(d.error); addAlert('Scènes',d.error); return; }
   const name = (i) => spokenAirports(i);
   const parts = [];
   const on = [...new Set((d.added || []).map((a) => a.icao))];
-  if (on.length) parts.push('J’ai activé les scènes de ' + on.map(name).join(', ') + ' dans ton Community.' + (d.simRunning ? ' Redémarre MSFS pour les charger.' : ''));
+  if (on.length) parts.push('J’ai activé les scènes de ' + on.map(name).join(', ') + ' dans ton Community.' + (d.simRunning ? ' Redémarre MSFS avant le prochain départ pour les charger.' : ''));
   const off = [...new Set((d.removed || []).map((a) => a.icao))];
   if (off.length && !on.length) parts.push('J’ai retiré les scènes de ' + off.map(name).join(', ') + ' de ton Community.');
   for (const c of d.conflicts || []) parts.push(conflictTxt(c));
-  if (d.missing && d.missing.length && on.length) parts.push('Pas de scène trouvée pour ' + d.missing.map((x) => name(x.split(' ')[0])).join(', ') + '.');
+  if (d.missing && d.missing.length) parts.push('Pas de scène trouvée dans la bibliothèque pour ' + [...new Set(d.missing.map((x) => name(x.split(' ')[0])))].join(', ') + '.');
+  if(d.scope==='rotation'&&parts.length&&Array.isArray(d.airports))parts.unshift('Scènes de la rotation prévisionnelle : '+d.airports.join(', ')+'.');
   if (parts.length) { maxSays(parts.join(' ')); addAlert('Scènes', parts.join(' ')); }
   scenesInfo();
 });

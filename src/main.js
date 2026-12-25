@@ -205,29 +205,43 @@ const send = (ch, data) => {
 
 // ---------- scènes des aéroports du jour (comme MSFS Addons Linker) ----------
 const scenes = require('./scenes');
-function scenesApply(icaos) {
-  if (!store.settings || store.settings.scenesAuto === false) return;
+const serviceScenes=require('./service-scenes');
+let sceneSequence=0;
+function scenesIdle(){return !flight&&!flightStarting&&!recoveryBlocked;}
+function scenesApply(icaos,opts={}) {
+  if (!store.settings || store.settings.scenesAuto === false || !scenesIdle()) return;
+  const sequence=++sceneSequence;
   setTimeout(() => {
+    if(sequence!==sceneSequence||!scenesIdle()||store.settings.scenesAuto===false||opts.still&&!opts.still())return;
     try {
       const community = scenes.communityDir();
       if (!community) { send('scenes:changed', { error: 'Je ne trouve pas le dossier Community de MSFS 2024.' }); return; }
       const libs = scenes.libraries(community, store.settings.scenesLib || []);
       if (!libs.length) { send('scenes:changed', { error: 'Je ne trouve pas ta bibliothèque de scènes : choisis-la dans les Réglages.' }); return; }
       store.sceneLinks = store.sceneLinks || [];
-      // les scènes d'aéroports qui ne servent plus sont retirées d'abord
-      const keep = [...new Set(icaos.filter(Boolean).map((x) => x.toUpperCase()))];
+      // Only local, previously linked scenery is retained; additions come from
+      // the current verified route, not from stale persisted airport metadata.
+      const wanted=serviceScenes.codes(icaos);if(!wanted.length)return;
+      const keep=serviceScenes.codes([...wanted,...(opts.preserve||[]),...(sim.connected?store.sceneLinks.map(x=>x.icao):[])]);
       const rel = scenes.release(store.sceneLinks, keep); store.sceneLinks = rel.left;
-      const r = scenes.activate(keep.filter((i) => !store.sceneLinks.some((l) => l.icao === i)), community, scenes.scan(libs), store.sceneLinks, { community: scenes.scan([community], 2) });
+      const r = scenes.activate(wanted.filter((i) => !store.sceneLinks.some((l) => l.icao === i)), community, scenes.scan(libs), store.sceneLinks, { community: scenes.scan([community], 2) });
       saveStore();
-      // scènes en double pour ces aéroports (jeu + Community, ou deux dans le Community) : à désactiver
       let conflicts = []; try { conflicts = scenes.conflicts(keep, path.dirname(community)); } catch (e) { /* rien */ }
-      send('scenes:changed', { added: r.added, already: r.already, missing: r.missing, removed: rel.removed, conflicts, simRunning: sim.connected });
+      send('scenes:changed', { added: r.added, already: r.already, missing: r.missing, removed: rel.removed, conflicts, simRunning: sim.connected,scope:opts.scope,airports:keep });
     } catch (e) { send('scenes:changed', { error: 'Scènes : ' + ((e && e.message) || e) }); }
   }, 50);
 }
 function scenesRelease() {
-  if (!store.sceneLinks || !store.sceneLinks.length) return;
-  try { const r = scenes.release(store.sceneLinks, []); store.sceneLinks = r.left; saveStore(); if (r.removed.length) send('scenes:changed', { removed: r.removed, simRunning: sim.connected }); } catch (e) { /* rien */ }
+  sceneSequence++;
+  if(!scenesIdle())return;
+  store.sceneDuty=null;
+  try {
+    if(store.settings.scenesAuto!==false&&store.sceneLinks?.length){
+      const r=scenes.release(store.sceneLinks,[]);store.sceneLinks=r.left;
+      if(r.removed.length)send('scenes:changed',{removed:r.removed,simRunning:sim.connected});
+    }
+    saveStore();
+  } catch(e) { /* rien */ }
 }
 
 // Vol en pause : le simulateur est fermé ou revenu au menu (plus de données depuis 20 s). Le vol est gardé
@@ -467,7 +481,10 @@ function finishFlight() {
     // dernier vol de la journée fait : la journée est retirée toute seule du planning
     const dayDone = Array.isArray(store.genDay) && store.genDay.length && store.genDay.every((x) => x.doneAt);
     if (dayDone) { store.genFlight = null; store.genDay = null; store.genDayDate = null; }
-    if (dayDone || (!store.genDay && store.genFlight && store.genFlight.doneAt)) setTimeout(scenesRelease, 2000); // scènes de la journée (ou du vol) retirées
+    if (dayDone || (!store.genDay && store.genFlight && store.genFlight.doneAt && !serviceScenes.nextPending(store.sceneDuty,store.genPilotMatricule,g))) {
+      const completedSelection=store.genFlight;
+      setTimeout(()=>{if(store.genFlight===completedSelection&&!store.genDay)scenesRelease();},2000);
+    } // Keep verified duty scenery between consecutive actual sectors.
     saveStore(); send('gen:changed', { flight: store.genFlight, day: store.genDay || null, dayDone: !!dayDone, ownConfirmed: !!(pilotAccess?.allowed&&store.genPilotMatricule&&store.genPilotMatricule===pilotAccess.state.matricule) });
     onDayChanged(); // vol fait : retiré de la liste Discord
   }
@@ -1106,7 +1123,7 @@ app.whenReady().then(() => {
   const exactLocalAssignment=(g,p)=>!!g&&!g.doneAt&&g.number===p.flight&&g.reg===p.reg&&g.from===p.from&&g.to===p.to&&g.type===p.type&&g.depEst===Date.parse(p.dep)&&g.arrEst===Date.parse(p.arr);
   function clearCancelledLocal(who,p){
     if(store.genPilotMatricule!==who||!exactLocalAssignment(store.genFlight,p))return;
-    store.genFlight=null;store.genDay=null;store.genDayDate=null;store.genPilotMatricule=null;
+    store.genFlight=null;store.genDay=null;store.genDayDate=null;store.genPilotMatricule=null;store.sceneDuty=null;
     saveStore();scenesRelease();discordDayPush();
     send('gen:changed',{flight:null,day:null,ownConfirmed:false});
   }
@@ -1133,6 +1150,9 @@ app.whenReady().then(() => {
     if(!opStill(who))return {ok:false,error:'Accès pilote non confirmé.'};
     if(!['portal','roster','roster-preview','roster-all','late-preview','late-service-preview','rotation-today','rotation-reconsider-preview','rotation-options','flex-read'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;} // no stale personal assignment/PDF after a mutation
     if(action==='portal')return {...result,service:serviceAssignments.read(result,Date.now())};
+    // Refresh local scenery forecasts only after a real prepared selection.
+    // The existing server read is reused; no extra assignments or reservations.
+    if(action==='rotation-today'&&result?.ok&&serviceScenes.matchesDuty(store.sceneDuty,who,store.genFlight)) applyServiceScenery(who,store.genFlight,result.data);
     return result;
   });
   handlePilot('auto-programme:request', async (_e, action, payload) => {
@@ -1252,6 +1272,34 @@ app.whenReady().then(() => {
   setInterval(()=>regenShown(false),60*1000); // ajout, déplacement, retrait, nouvelle rotation
   handlePilot('gen:flights', async (_e, o) => { if(await opWithin(()=>autoProgrammeEffective.discordMode(chat),'unknown')!=='legacy')return {ok:false,error:'Programme daté : aucun vol suggéré.'};const p = await program(false); return shown(o, generateur.generate(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'vol'); });
   handlePilot('gen:day', async (_e, o) => { if(await opWithin(()=>autoProgrammeEffective.discordMode(chat),'unknown')!=='legacy')return {ok:false,error:'Programme daté : aucune suggestion.'};const p = await program(false); return shown(o, generateur.day(Object.assign({}, o || {}, { now: Date.now(), program: p.list, airports: lat.BUNDLED.airports, recent: recentRoutes(3), hub: myHub() })), 'jour'); });
+  // This helper runs only for our exact selected official sector. Server
+  // forecast metadata stays separate from genDay/genFlight and booking logic.
+  function applyServiceScenery(who,selected,data,force=false){
+    const still=()=>opStill(who)&&store.genPilotMatricule===who&&store.genFlight===selected&&scenesIdle()&&store.settings.scenesAuto!==false;
+    if(!still())return false;
+    const p=serviceScenes.snapshot({who,flight:selected,view:serviceProgramView(Date.now()),book:serviceBook?.who===who?serviceBook.data:null,reports:allReports(),previous:store.sceneDuty,data,now:Date.now()});
+    if(!p||!still())return false;
+    const duty=serviceScenes.merge(store.sceneDuty,p);
+    if(selected.doneAt&&!duty.future.length){scenesRelease();return true;}
+    if(!force&&serviceScenes.samePlan(store.sceneDuty,duty))return true;
+    store.sceneDuty=duty;saveStore();
+    scenesApply(p.airports,{preserve:duty.airports,still,scope:'rotation'});return true;
+  }
+  async function prepareServiceScenery(who,selected,verifiedSelection){
+    const still=()=>opStill(who)&&store.genPilotMatricule===who&&store.genFlight===selected&&scenesIdle()&&store.settings.scenesAuto!==false;
+    if(!verifiedSelection||!still())return;
+    chatProfile();
+    const r=await opWithin(()=>assignmentPortal.request(chat,'rotation-today',{}),null);
+    if(!still())return;
+    if(r?.ok&&applyServiceScenery(who,selected,r.data,true))return;
+    // The existing exact prepared sector still needs its own two airports.
+    // If the server cannot confirm later sectors now, retain any existing
+    // validated, related duty links but never add unconfirmed forecast airports.
+    const duty=serviceScenes.fallback(who,selected,store.sceneDuty);
+    if(!duty)return;
+    store.sceneDuty=duty;saveStore();
+    scenesApply([selected.from,selected.to],{preserve:duty.airports,still,scope:'sector'});
+  }
   // date locale du PC (AAAA-MM-JJ)
   const localDate = (t) => { const d = t ? new Date(t) : new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   handlePilot('scenes:status', () => {
@@ -1262,7 +1310,7 @@ app.whenReady().then(() => {
   handlePilot('scenes:check', () => {
     const root = scenes.packagesRoot();
     if (!root) return { error: 'Je ne trouve pas le dossier des paquets de MSFS 2024.' };
-    const icaos = store.genDay ? store.genDay.flatMap((f) => [f.from, f.to]) : store.genFlight ? [store.genFlight.from, store.genFlight.to] : [];
+    const icaos = serviceScenes.matchesDuty(store.sceneDuty,pilotAccess.state.matricule,store.genFlight) ? serviceScenes.codes(store.sceneDuty.airports) : store.genDay ? store.genDay.flatMap((f) => [f.from, f.to]) : store.genFlight ? [store.genFlight.from, store.genFlight.to] : [];
     if (!icaos.length) return { error: 'Choisis d’abord une journée ou un vol : je vérifie les scènes de ses aéroports.' };
     return { conflicts: scenes.conflicts(icaos, root), icaos: [...new Set(icaos)] };
   });
@@ -1271,7 +1319,12 @@ app.whenReady().then(() => {
     if (r.canceled || !r.filePaths[0]) return null;
     store.settings.scenesLib = [...new Set([...(store.settings.scenesLib || []), r.filePaths[0]])];
     saveStore();
-    if (store.genDay) scenesApply(store.genDay.flatMap((f) => [f.from, f.to])); else if (store.genFlight && !store.genFlight.doneAt) scenesApply([store.genFlight.from, store.genFlight.to]);
+    if (store.genDay) scenesApply(store.genDay.flatMap((f) => [f.from, f.to]));
+    else if(store.genFlight&&!store.genFlight.doneAt){
+      const who=pilotAccess.state.matricule,view=serviceProgramView(Date.now());
+      if(view.source.autoMode==='auto_official')await prepareServiceScenery(who,store.genFlight,serviceAssignments.selectionAllowed(view,store.genFlight,Date.now())&&store.genPilotMatricule===who);
+      else if(['non_installé','manual_catalogue'].includes(view.source.autoMode))scenesApply([store.genFlight.from,store.genFlight.to]);
+    }
     return store.settings.scenesLib;
   });
   let rotationCache={at:0,who:null,reports:[]};
@@ -1311,6 +1364,7 @@ app.whenReady().then(() => {
   handlePilot('gen:pickDay', async (_e, legs) => {
     if(Array.isArray(legs)&&legs.length){const who=pilotAccess.state.matricule;if(await opWithin(()=>autoProgrammeEffective.discordMode(chat),'unknown')!=='legacy'||!opStill(who))throw Error('Programme daté ou non confirmé : aucune journée supposée.');}
     const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg', 'toHub'];
+    store.sceneDuty=null;
     store.genDay = Array.isArray(legs) && legs.length ? legs.slice(0, 8).map((f) => Object.fromEntries(k.map((x) => [x, f[x]]))) : null;
     store.genFlight = store.genDay ? Object.assign({}, store.genDay[0], { pickedAt: Date.now() }) : null;
     store.genPilotMatricule=store.genDay?pilotAccess.state.matricule:null;
@@ -1320,10 +1374,12 @@ app.whenReady().then(() => {
     discordDayPush();
     return { flight: store.genFlight, day: store.genDay, dayDate: store.genDayDate };
   });
-  handlePilot('gen:pick', (_e, f) => {
+  handlePilot('gen:pick', async (_e, f) => {
+    const who=pilotAccess.state.matricule;let official=false;
     if (f && typeof f === 'object') {
       const view=serviceProgramView(Date.now()),mode=view.source.autoMode;
       if(mode==='auto_official'&&!serviceAssignments.selectionAllowed(view,f,Date.now()))throw Error('Occurence officielle ou immatriculation non confirmée.');
+      official=mode==='auto_official';
       if(['auto_not_generated','inconnu'].includes(mode))throw Error('Programme daté non confirmé.');
       const k = ['key', 'number', 'from', 'to', 'fromName', 'toName', 'distKm', 'cat', 'type', 'model', 'blockMin', 'depEst', 'arrEst', 'dep', 'block', 'reg', 'toHub'];
       store.genFlight = Object.assign(Object.fromEntries(k.map((x) => [x, f[x]])), { pickedAt: Date.now() });
@@ -1331,9 +1387,13 @@ app.whenReady().then(() => {
     store.genPilotMatricule=store.genFlight?pilotAccess.state.matricule:null;
     store.genDay = null; store.genDayDate = null; // un vol seul remplace une journée
     saveStore();
-    if (store.genFlight) scenesApply([store.genFlight.from, store.genFlight.to]); else scenesRelease();
+    const selected=store.genFlight;
+    if(official&&selected)await prepareServiceScenery(who,selected,true);
+    else if(selected){store.sceneDuty=null;saveStore();scenesApply([selected.from,selected.to]);}
+    else scenesRelease();
+    if(!opStill(who)||store.genFlight!==selected)return null;
     discordDayPush();
-    return store.genFlight;
+    return selected;
   });
 
   let servicePdfBusy=false;
