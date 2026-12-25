@@ -1,0 +1,124 @@
+name: Publier Tracker Stable 2.0.0 vérifiée
+on:
+  push:
+    branches: ['publish-stable-2.0.0-verified']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: tracker-stable-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'tedchalosse/tracker' && github.ref == 'refs/heads/publish-stable-2.0.0-verified'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: tedchalosse/tracker
+      TARGET: 3cf2db616480cc450335d47f734993a4a9af60f6
+      TARGET_TREE: 51efa794b634db149dd88bdb78e22f7049e6f29e
+      CI_SHA: a5a10ecf3d3728baf4de01d6c332e212c1842399
+      V: 2.0.0
+      RUN: '51826480010'
+      ARTIFACT: '17865165967'
+      ZIP_SHA: cca2699296846b807f98df8624d2a1f88845afcbb9d69d00ffc2bb5ef306859b
+      EXE_SHA: 6cfda744a50762d45ab7659924200f12b9e37d04fd6a6a4940f35b4247f1a59f
+      EXE_SHA512: xy2LYWRLGNxAPycodIPBRVK7flMvPNozBr3zRQs/UdVkZlh51EBFfwr+jB+G18s95xUSCZ04avOywbXvB1vnyA==
+      EXE_SIZE: '125204665'
+      MANIFEST_SHA: ed858cfbeb93f4ca27d2f8e174df7264b8b0bded795a9d815ed9adde68573706
+    steps:
+      - name: Vérifier candidat source, arbre, CI et artefact exact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/git/commits/$TARGET" | jq -e --arg sha "$TARGET" --arg tree "$TARGET_TREE" '.sha==$sha and .tree.sha==$tree'
+          gh api "repos/$REPO/git/commits/$CI_SHA" | jq -e --arg sha "$CI_SHA" --arg target "$TARGET" '.sha==$sha and (.parents|length)==1 and .parents[0].sha==$target'
+          gh api "repos/$REPO/actions/runs/$RUN" > run.json
+          jq -e --arg sha "$CI_SHA" '.status=="completed" and .conclusion=="success" and .head_sha==$sha and .head_branch=="preview-tracker-stable-2.0.0-secure-verified-r6"' run.json
+          gh api "repos/$REPO/actions/artifacts/$ARTIFACT" > artifact.json
+          jq -e --arg sha "$CI_SHA" --arg zip "sha256:$ZIP_SHA" '.name=="Tracker-Stable-2.0.0-securise-candidat" and .workflow_run.head_sha==$sha and .workflow_run.id==51826480010 and .expired==false and .digest==$zip' artifact.json
+          gh api "repos/$REPO/actions/artifacts/$ARTIFACT/zip" > verified.zip
+          echo "$ZIP_SHA  verified.zip" | sha256sum -c -
+          mkdir dist
+          python - <<'PY'
+          import pathlib,hashlib,base64,json,re,os,zipfile
+          d=pathlib.Path('dist')
+          v=os.environ['V']
+          file='LesAilesTricolores-Tracker-Setup-'+v+'.exe'
+          with zipfile.ZipFile('verified.zip') as z:
+              for name in [file,'latest.yml','beta.yml','build-evidence.json']:
+                  key='dist/'+name
+                  assert z.namelist().count(key)==1, 'Expected exactly one artifact member: '+key
+                  if name=='build-evidence.json':
+                      ev=json.loads(z.read(key))
+                  else:
+                      (d/name).write_bytes(z.read(key))
+          exe=(d/file).read_bytes()
+          assert exe[:2]==b'MZ' and len(exe)==int(os.environ['EXE_SIZE'])
+          assert hashlib.sha256(exe).hexdigest()==os.environ['EXE_SHA']
+          digest=base64.b64encode(hashlib.sha512(exe).digest()).decode()
+          assert digest==os.environ['EXE_SHA512']
+          manifest=(d/'latest.yml').read_bytes()
+          assert manifest==(d/'beta.yml').read_bytes()
+          assert hashlib.sha256(manifest).hexdigest()==os.environ['MANIFEST_SHA']
+          text=manifest.decode()
+          for expected in [r'^version:\s*'+re.escape(v)+r'\s*$',r'^path:\s*'+re.escape(file)+r'\s*$',r'^sha512:\s*'+re.escape(digest)+r'\s*$',r'^\s+size:\s*'+str(len(exe))+r'\s*$',r'^\s*- url:\s*'+re.escape(file)+r'\s*$']:
+              assert re.search(expected,text,re.M), expected
+          assert len(re.findall(re.escape(digest),text))>=2
+          assert ev['version']==v and ev['file']==file and ev['size']==len(exe) and ev['sha256']==os.environ['EXE_SHA'] and ev['sha512']==digest and ev['manifestSha256']==os.environ['MANIFEST_SHA']
+          for alias in ['LesAilesTricolores-Tracker-Setup.exe','AirFranceVirtuel-Tracker-Setup.exe']:
+              (d/alias).write_bytes(exe)
+          assert sorted(p.name for p in d.iterdir())==sorted([file,'latest.yml','beta.yml','LesAilesTricolores-Tracker-Setup.exe','AirFranceVirtuel-Tracker-Setup.exe'])
+          print('Artefact exact Windows validé, cinq actifs issus du même binaire. Aucune recompilation ni fixture publiée.')
+          PY
+          sha256sum dist/*
+      - name: Créer brouillon et vérifier les cinq actifs avant publication Stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          ## Tracker Les Ailes Tricolores 2.0.0 — Stable
+          **Installe la mise à jour après la fin de ton vol, jamais pendant le suivi.** La version 2.0.0 protège désormais les vols actifs et les sauvegardes à reprendre contre un redémarrage de mise à jour.
+          
+          - Nouvel espace équipage : accueil, planning Ma journée, Dispatch, suivi ACARS, flotte groupée et guide pilote interactif.
+          - Rotation prévisionnelle des secteurs officiels compatibles ; le pilote confirme le départ avant affectation et réservation. Contrôle météo METAR et TAF à l’arrivée estimée pour le confort en simulation, conditions difficiles ou inconnues signalées.
+          - Dossier LAT à partir du SimBrief exact, PDF local facultatif, dossier détachable et aides FMC iFly 737 MAX 8 sans inventer des valeurs manquantes.
+          - Motif explicite d’annulation de vol engagé, historique local distinct des vols terminés ; transmission à la Direction selon disponibilité du module serveur. Aucun rapport de vol terminé inventé.
+          - Assistance pilote volontaire et postes de stationnement réellement observés, selon activation du serveur.
+          - Moteur Electron maintenu, dépendance de mise à jour corrigée ; menu supérieur compact conservé et données locales des pilotes préservées.
+          
+          Vérifications Windows, interfaces Electron, modules natifs SimConnect et voix, PostgreSQL isolé, manifestes, véritable mise à niveau installée 1.2.2 → 2.0.0 et reprise de sauvegarde synthétique réussies. Les essais ne constituent pas une validation en vol dans MSFS ni une garantie météo réelle. Canal Stable distinct du canal Test.
+          NOTES
+          MAIN_BEFORE=$(gh api "repos/$REPO/branches/main" --jq .commit.sha)
+          LATEST_BEFORE=$(gh api "repos/$REPO/releases/latest" --jq .tag_name)
+          test "$LATEST_BEFORE" = v1.2.2
+          gh api "repos/$REPO/releases/tags/v1.2.2" | jq -S '{id,tag_name,assets:([.assets[] | {id,name,digest,size}]|sort_by(.name))}' > stable-before.json
+          jq -e 'any(.assets[]; .name=="LesAilesTricolores-Tracker-Setup-1.2.2.exe" and .digest=="sha256:90fa8492bcd41f7bc1879b57d1bd4a95c45566a1c6b77bb60b6a8741f363d6b2" and .size==106620058)' stable-before.json
+          if gh api "repos/$REPO/git/ref/tags/v$V" >/dev/null 2>&1 || gh release view "v$V" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Tag ou release déjà présent, aucune modification automatique." >&2; exit 1
+          fi
+          cmp "dist/LesAilesTricolores-Tracker-Setup-$V.exe" dist/LesAilesTricolores-Tracker-Setup.exe
+          cmp "dist/LesAilesTricolores-Tracker-Setup-$V.exe" dist/AirFranceVirtuel-Tracker-Setup.exe
+          gh release create "v$V" --repo "$REPO" --draft --prerelease=false --latest=false --target "$TARGET" --title "Tracker Les Ailes Tricolores $V" --notes-file notes.md "dist/LesAilesTricolores-Tracker-Setup-$V.exe" dist/LesAilesTricolores-Tracker-Setup.exe dist/AirFranceVirtuel-Tracker-Setup.exe dist/latest.yml dist/beta.yml
+          mkdir uploaded
+          gh release download "v$V" --repo "$REPO" --dir uploaded --pattern "*"
+          for file in dist/*; do cmp "$file" "uploaded/${file##*/}"; done
+          test "$(find uploaded -maxdepth 1 -type f | wc -l)" -eq 5
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = "$LATEST_BEFORE"
+          test "$(gh api "repos/$REPO/branches/main" --jq .commit.sha)" = "$MAIN_BEFORE"
+          gh release edit "v$V" --repo "$REPO" --draft=false --prerelease=false --latest=true
+          gh api "repos/$REPO/git/ref/tags/v$V" | jq -e --arg sha "$TARGET" '.object.type=="commit" and .object.sha==$sha'
+          gh api "repos/$REPO/releases/tags/v$V" > release.json
+          jq -e --arg sha "$TARGET" --arg exe "sha256:$EXE_SHA" --arg man "sha256:$MANIFEST_SHA" --argjson size "$EXE_SIZE" '
+            .prerelease==false and .draft==false and .target_commitish==$sha and (.assets|length)==5
+            and ([.assets[]|select(.name|endswith(".exe"))]|length)==3
+            and all(.assets[]|select(.name|endswith(".exe")); .digest==$exe and .size==$size)
+            and all(.assets[]|select(.name|endswith(".yml")); .digest==$man)
+          ' release.json
+          test "$(gh api "repos/$REPO/branches/main" --jq .commit.sha)" = "$MAIN_BEFORE"
+          test "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" = "v$V"
+          gh api "repos/$REPO/releases/tags/v1.2.2" | jq -S '{id,tag_name,assets:([.assets[] | {id,name,digest,size}]|sort_by(.name))}' > stable-after.json
+          cmp stable-before.json stable-after.json
+          sha256sum dist/*
+          echo "Stable publiée, cinq fichiers téléversés identiques, tag exact, latest, ancienne release et main vérifiés."
