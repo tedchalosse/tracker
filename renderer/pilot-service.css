@@ -54,3 +54,15 @@
 .service-pdf-toolbar{flex-wrap:wrap;gap:8px}.service-pdf-actions{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}.service-pdf-toolbar [role=status]{flex:1;min-width:0}
 
 .service-dispatch-dialog{width:min(820px,calc(100vw - 32px));max-height:90vh;overflow:auto;background:#fff;color:#102849;padding:20px;border:1px solid #9cadc3;border-radius:12px}.service-dispatch-dialog::backdrop{background:rgba(0,0,0,.62)}.service-dispatch-dialog h2,.service-dispatch-dialog h3{margin:12px 0 6px}.service-dispatch-sector{font-weight:bold}.service-dispatch-route,.service-dispatch-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eef3f8;border:1px solid #c8d6e5;padding:8px;color:#102849}.service-dispatch-dialog label{display:block;margin:10px 0}.service-dispatch-dialog input[type=number]{width:140px;margin-left:10px}.service-dispatch-dialog a{color:#134e9a}
+
+/* Test.37 : véritable rotation complète, sans confondre prévision et affectation. */
+.service-rotation{margin-top:12px;padding:12px;border:1px solid #44698b;border-radius:7px;background:#132b48;color:#f5f8ff}
+.service-rotation h3{margin:0 0 3px;color:#fff}
+.service-rotation-rows{display:grid;gap:4px;margin:9px 0}
+.service-rotation-row{display:grid;grid-template-columns:32px minmax(150px,1fr) minmax(180px,1fr) auto;align-items:center;gap:12px;padding:8px 10px;border:1px solid #40607e;border-radius:5px;background:#0d223b}
+.service-rotation-row small{display:block;color:#a8c8ed;margin-top:3px}
+.service-rotation-row> b{color:#7cb2ec;font-size:15px}
+.service-rotation-status{border-radius:4px;padding:5px 8px;font-size:12px;font-weight:bold;background:#584e27;color:#fff1b4}
+.service-rotation-status.assigned{background:#263f68;color:#e5f1ff}
+.service-rotation-status.completed{background:#184e3a;color:#c5f7df}
+@media(max-width:700px){.service-rotation-row{grid-template-columns:24px 1fr auto;gap:6px}.service-rotation-row>div:nth-child(3){grid-column:2/4}.service-rotation-status{grid-column:3;grid-row:1}}

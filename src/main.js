@@ -38,6 +38,7 @@ const assignmentPortal=require('./assignment-portal');
 const autoProgrammePortal=require('./auto-programme-portal');
 const autoProgrammeEffective=require('./auto-programme-effective');
 const serviceAssignments=require('./service-assignment-read');
+const serviceRotation=require('../renderer/service-rotation');
 const generateur = require('./generateur');
 // programme de la compagnie connu (serveur ou intégré) pour noter la ponctualité ; journal des vols de la compagnie
 let companyProgram = require('./lat').BUNDLED.flights;
@@ -1111,6 +1112,7 @@ app.whenReady().then(() => {
   }
   handlePilot('assign:request', async (_e, action, payload) => {
     const who=pilotAccess.state.matricule;chatProfile();
+    if(action==='rotation-claim'&&(flight||flightStarting||assignmentCancelBusy||recoveryBlocked))return {ok:false,error:'Vol actif ou sauvegardé : affectation reportée.'};
     if(action==='release-own'){
       if(!assignmentPortal.args(action,payload)||flight||flightStarting||assignmentCancelBusy||recoveryBlocked)return {ok:false,error:'Vol actif, sauvegarde ou annulation déjà en cours.'};
       if(payload.bookingUntil!=null&&(store.genPilotMatricule!==who||!exactLocalAssignment(store.genFlight,payload)))return {ok:false,error:'Réservation locale non confirmée. Aucune réservation modifiée.'};
@@ -1128,7 +1130,7 @@ app.whenReady().then(() => {
     }
     const result=await opWithin(()=>assignmentPortal.request(chat,action,payload),{ok:false,error:'Confirmation non obtenue. Consulte le portail avant de réessayer.'});
     if(!opStill(who))return {ok:false,error:'Accès pilote non confirmé.'};
-    if(!['portal','roster','roster-preview','roster-all','late-preview','late-service-preview'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;} // no stale personal assignment/PDF after a mutation
+    if(!['portal','roster','roster-preview','roster-all','late-preview','late-service-preview','rotation-today'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;} // no stale personal assignment/PDF after a mutation
     if(action==='portal')return {...result,service:serviceAssignments.read(result,Date.now())};
     return result;
   });
@@ -1791,7 +1793,17 @@ app.whenReady().then(() => {
       if(!accepted||exact?.who!==accepted.who||!fallback.same(exact.f,accepted.f)||JSON.stringify(plan)!==JSON.stringify(accepted.plan))return {ok:false,error:'Dossier LAT Dispatch expiré ou vol modifié. Regénère le dossier de secours.'};
       plan=accepted.plan;
     }
-    const reg=o.mode==='demo'?'':hangarCompletion.candidate(plan,o.aircraft,store.genFlight);
+    const free=o.mode==='sim'&&o.freeFlight===true;
+    if(free){
+      const who=pilotAccess.state.matricule;
+      if(store.genFlight&&!store.genFlight.doneAt)return {ok:false,error:'Une sélection est encore active. Annule-la avant le vol libre.'};
+      flightStarting=true;
+      try{chatProfile();const q=await opWithin(()=>assignmentPortal.request(chat,'portal',{}),null);
+        const permitted=serviceRotation.freeAllowed(serviceAssignments.read(q,Date.now()),plan,Date.now());
+        if(!opStill(who)||!permitted.ok)return {ok:false,error:permitted.why||'Compte modifié.'};
+      }finally{flightStarting=false;}
+    }
+    const reg=o.mode==='demo'||free?'':hangarCompletion.candidate(plan,o.aircraft,store.genFlight);
     const matricule=pilotAccess?.state?.matricule||'';
     if(reg&&hangarCompletion.waiting(store,reg,matricule)){flushHangar();return {ok:false,error:'Mise à jour du hangar du vol précédent en cours. Réessaie dans quelques instants.'};}
     let proof=null, expected=!!(reg&&store.genFlight?.reg===reg&&store.genFlight?.from===plan?.origin?.icao&&store.genFlight?.to===plan?.destination?.icao&&!store.genFlight?.doneAt);
@@ -1806,7 +1818,7 @@ app.whenReady().then(() => {
     stopFlight();
     flight = {
       id:recovery.id(), mode: o.mode, plan, aircraft: o.aircraft || '', log: [], missionId: o.missionId || null,
-      pilot:store.settings.pilot, pilotMatricule:pilotAccess?.state?.matricule || '', rotationBasis:o.mode==='sim'&&expected?rotation.capture(allReports(),matricule,reg,plan?.origin?.icao):null, rotationBlockOffAt:null, offset:0, plannedKey:store.genFlight?.key || null, companyReg:expected?reg:'', hangarProof:proof, hangarExpected:expected,
+      pilot:store.settings.pilot, pilotMatricule:pilotAccess?.state?.matricule || '', rotationBasis:o.mode==='sim'&&expected?rotation.capture(allReports(),matricule,reg,plan?.origin?.icao):null, rotationBlockOffAt:null, offset:0, plannedKey:free?null:store.genFlight?.key || null, companyReg:expected?reg:'', hangarProof:proof, hangarExpected:expected,
       engine: new FlightEngine({ plan, hardLanding: store.settings.hard1, veryHardLanding: store.settings.hard2 })
     };
     if (o.mode !== 'demo') { saveFlightState(true); try { airportsPrefetch(plan); } catch (e) { /* rien */ } }

@@ -880,10 +880,33 @@ function renderAircraftSelect() {
   sel.innerHTML = opts.join('');
 }
 
+async function refreshFreeAccess(){
+  const state=S.freeFlight;if(!state)return false;
+  try{const before=await afv.pilotAccess();if(before?.status!=='active'||before.matricule!==state.who)throw Error('Compte modifié.');
+    const r=await afv.assignmentRequest('portal',{}),g=await afv.genGet(),after=await afv.pilotAccess();
+    if(S.freeFlight!==state||after?.status!=='active'||after.matricule!==state.who||g.flight&&!g.flight.doneAt)throw Error('Sélection ou compte modifié.');
+    state.assignment=r?.service||{status:'unavailable',rows:[]};return ['confirmed','non_installé'].includes(state.assignment.status);
+  }catch(_){state.assignment={status:'unavailable',rows:[]};return false;}
+}
+function freeButton(){const b=$('btnFreeFlight');if(b){b.setAttribute('aria-pressed',String(!!S.freeFlight));b.textContent=S.freeFlight?'Quitter le vol libre':'Vol libre';b.classList.toggle('red',!!S.freeFlight);}}
+$('btnFreeFlight')?.addEventListener('click',async()=>{
+ if(S.flight||S.serviceBusy||S.freeBusy)return;
+ if(S.freeFlight){S.freeFlight=null;S.plan=null;S.rotationBlocked=false;freeButton();renderPlan();renderMissionHint();renderDayNext(false);$('sbMsg').textContent='Retour au planning équipage.';return;}
+ S.freeBusy=true;
+ try{const a=await afv.pilotAccess();if(a?.status!=='active')throw Error('Accès pilote non confirmé.');
+   const g=await afv.genGet();if(g.flight&&!g.flight.doneAt)throw Error('Annule d’abord ta sélection active dans Ma journée.');
+   const q=await afv.assignmentRequest('portal',{}),b=await afv.pilotAccess();
+   if(b?.status!=='active'||b.matricule!==a.matricule||!['confirmed','non_installé'].includes(q?.service?.status))throw Error('Affectations non vérifiées. Actualise Ma journée.');
+   setAutoRotation(a.matricule,false);
+   S.freeFlight={who:a.matricule,assignment:q.service};S.plan=null;S.rotationBlocked=false;clearInterval(S.nextPoll);S.sbWatch=null;freeButton();
+   renderPlan();renderMissionHint();renderDayNext(false);$('sbMsg').textContent='Vol libre actif · charge ton dossier SimBrief. Aucun vol du planning ni réservation automatique.';
+ }catch(e){$('sbMsg').textContent=e.message;}finally{S.freeBusy=false;}
+});
 $('btnSimbrief').addEventListener('click', async () => {
   if(S.flight)return;
   $('sbMsg').textContent = 'Chargement…';
   try {
+    if(S.freeFlight&&!await refreshFreeAccess())throw Error('Affectations personnelles non vérifiées.');
     const p = await afv.loadSimbrief();
     if(S.flight)return false;
     if(completedOfp(p)){S.rotationBlocked=true;$('sbMsg').textContent='Ce plan a déjà été volé. Génère le dossier SimBrief de la prochaine rotation.';return false;}
@@ -903,6 +926,7 @@ async function startFlight(mode) {
   if(S.flight) return;
   S.waitStart = null;
   if(mode==='sim' && (S.rotationBlocked || completedOfp(S.plan))) { $('startMsg').textContent='Prépare un nouveau plan SimBrief pour le prochain vol.'; return; }
+  if(mode==='sim'&&S.freeFlight&&(!await refreshFreeAccess()||!window.ServiceRotation.freeAllowed(S.freeFlight.assignment,S.plan,Date.now()).ok)){$('startMsg').textContent='Vol libre non confirmé : charge un plan SimBrief compatible et libère les affectations qui se chevauchent.';return;}
   if (mode === 'sim' && !S.simOk) { $('startMsg').textContent = 'Lance d’abord Microsoft Flight Simulator.'; return; }
   if (mode === 'demo') {
     S.plan = await afv.demoPlan();
@@ -911,7 +935,7 @@ async function startFlight(mode) {
   if(mode==='sim'&&S.plan?.latDispatch){await loadPlanning(true,false);if(!S.plan?.latDispatch||!samePlan(S.plan,S.gen.flight)||!exactServicePlan(S.plan,S.gen.flight)){$('startMsg').textContent='Dossier LAT Dispatch non confirmé. Regénère le plan.';return;}}
   const aircraft = $('selAircraft').value;
   const missionId = mode === 'demo' ? null : ($('selMission').value || null);
-  const started=await afv.startFlight({ mode, plan: S.plan, aircraft, demoHard: $('demoHard').checked, speed: 20, missionId });
+  const started=await afv.startFlight({ mode, plan: S.plan, aircraft, freeFlight:mode==='sim'&&!!S.freeFlight, demoHard: $('demoHard').checked, speed: 20, missionId });
   if(started?.ok===false){ $('startMsg').textContent=started.error||'Démarrage impossible.'; return; }
   clearInterval(S.nextPoll); S.sbWatch=null; S.rotationBlocked=false; setPrompt(null);
   S.lastLanding=null; S.lastTod=null; S.resumeSay=0; S.paused=false;
@@ -1231,6 +1255,7 @@ function answerPrompt(yes) {
   if (yes) p.onYes(); else if (p.onNo) p.onNo();
 }
 async function offerNextLeg(rep) {
+  if(S.freeFlight)return;
   const priorAuto=['auto_official','auto_not_generated'].includes(S.plan2?.data?.service?.source?.autoMode);
   // Automatic mode never proposes random returns. After an actual report,
   // refresh the official personal assignments and offer only the confirmed next sector.
@@ -2311,8 +2336,9 @@ function legDone(f) {
 // Prochain vol de « Ma journée » (premier vol pas encore fait)
 // Le tracker de vol suit le Planning équipage : un plan SimBrief n'est chargé que s'il correspond au vol choisi
 function planFitsPlanning(p) {
+  if(S.freeFlight)return window.ServiceRotation.freeAllowed(S.freeFlight.assignment,p,Date.now());
   const nx = nextDayLeg();
-  if (!nx) return { ok: false, why: 'Choisis d’abord ton vol dans « Planning équipage » : le tracker chargera alors ton plan SimBrief.' };
+  if (!nx) return { ok: false, why: 'Choisis un vol dans « Planning équipage » ou active « Vol libre » pour charger ton propre dossier SimBrief.' };
   if (!p || !p.origin || !p.destination || p.origin.icao !== nx.f.from || p.destination.icao !== nx.f.to) {
     return { ok: false, why: 'Ton dernier plan SimBrief' + (p && p.origin ? ' (' + p.origin.icao + ' → ' + p.destination.icao + ')' : '') + ' ne correspond pas à ton vol ' + (nx.f.number || '') + ' ' + nx.f.from + ' → ' + nx.f.to + '. Prépare ce vol dans SimBrief.' };
   }
@@ -2368,7 +2394,7 @@ async function renderDayNext(load) {
   if (load && !S.plan2.data) { try { S.plan2.data = await afv.getPlanning(false); } catch (e) { /* hors ligne */ } }
   dropPlanIfNotPlanned();
   const nx = nextDayLeg();
-  if (!nx || S.flight) { box.hidden = true; return; }
+  if (!nx || S.flight || S.freeFlight) { box.hidden = true; return; }
   const f = nx.f, own = companyPlane(S.plan2.myReg);
   const num = own ? esc(f.number || f.callsign).replace(/^AF\s?/, 'LAT') : esc(f.number || f.callsign);
   const ok = S.plan && S.plan.origin && S.plan.origin.icao === f.from && S.plan.destination && S.plan.destination.icao === f.to;
@@ -2394,7 +2420,7 @@ S.gen = { cat: null, from: null, seed: 0, res: null, flight: null, msg: '', busy
 const GEN_CAT = { court: ['Court-courrier', 'moins de 1 500 km'], moyen: ['Moyen-courrier', '1 500 à 4 000 km'], long: ['Long-courrier', 'plus de 4 000 km'] };
 const GEN_CATS = { A319: ['court', 'moyen'], A320: ['court', 'moyen'], A321: ['court', 'moyen'], B738: ['court', 'moyen'], B38M: ['court', 'moyen'], B77W: ['moyen', 'long'], A359: ['long', 'moyen'] };
 async function loadPlanning(refresh,openDirection=false) {
-  closeServicePreview();S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;renderPilotService();
+  closeServicePreview();S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;S.rotationToday=null;renderPilotService();
   try { S.serviceAccess=await afv.pilotAccess(); } catch (_) { /* accès non confirmé */ }
   const serviceWho=S.serviceAccess?.status==='active'?S.serviceAccess.matricule:null;
   try { const g=await afv.genGet(); S.gen.flight=g.flight;S.gen.day=g.day;S.gen.sheetOwn=g.ownConfirmed===true;S.gen.known=true;S.gen.airports=g.airports;S.gen.hub=g.hub;S.gen.hubName=g.hubName; } catch (_) { S.gen.sheetOwn=false; }
@@ -2406,6 +2432,7 @@ async function loadPlanning(refresh,openDirection=false) {
   renderPlanning();
   const direction=$('serviceDirection'),admin=S.serviceAccess?.status==='active'&&S.serviceAccess.admin===true&&S.plan2.data?.admin===true;window.AssignmentsUI?.setDirectionAccess(admin);window.AutoProgrammeUI?.setDirectionAccess(admin);window.CrewRosterUI?.setAccess(S.serviceAccess?.status==='active'&&S.plan2.data?.service?.source?.autoEnabled===true,admin,S.serviceAccess?.matricule);if(direction){direction.hidden=!admin;if(!direction.hidden&&direction.open)renderFlightAdmin();}
   if($('serviceLegacy')?.open){if(refresh)S.gen.seed++;if(!S.gen.res&&!S.gen.dayRes||refresh)await genLoad();}
+  if(!S.rotationBusy)void refreshServiceRotation();
 }
 const genPlane = () => companyPlane(S.plan2.myReg) || (S.plan2.company || [])[0] || null;
 const genFromOf = (p) => { const h = p && hangarState(p.reg); return S.gen.from || (h && h.location) || 'LFPG'; };
@@ -2454,6 +2481,52 @@ function serviceModel() {
   return window.PilotService?.build({now:Date.now(),access:S.serviceAccess,ownConfirmed:S.gen?.sheetOwn===true,flight:S.gen?.flight,day:S.gen?.day,plan:S.gen?.sheetOwn===true?S.plan:null,manualPlan:S.serviceManualOwner===S.serviceAccess?.matricule?S.serviceManual:null,
     program:S.plan2?.data?.service||null,hg:S.hg,book:S.plan2?.book,selectedReg:S.serviceReg||S.plan2?.myReg,reports:S.reports,pilotName:S.store?.settings?.pilot,presentation:S.servicePresentation??45});
 }
+// One consent per UTC service day, bound to the verified pilot. Subsequent
+// official sectors use exactly the existing server confirmation; forecasts
+// never reserve or move the aircraft.
+function autoRotation(who){const k=window.ServiceRotation.preferenceKey(who,Date.now());try{return !!k&&localStorage.getItem(k)==='1';}catch(_){return false;}}
+function setAutoRotation(who,on){const k=window.ServiceRotation.preferenceKey(who,Date.now());if(!k)return;try{if(on)localStorage.setItem(k,'1');else localStorage.removeItem(k);}catch(_){}}
+async function refreshServiceRotation(){
+ const who=S.serviceAccess?.matricule,m=serviceModel();
+ if(!who||!m?.authorized||m.mode!=='auto_official'||S.rotationBusy||S.flight||S.serviceBusy||S.freeFlight)return;
+ S.rotationBusy=true;let result=null;
+ try{
+  const a=await afv.pilotAccess();if(a?.status!=='active'||a.matricule!==who)return;
+  const r=await afv.assignmentRequest('rotation-today',{}),b=await afv.pilotAccess();
+  if(b?.status!=='active'||b.matricule!==who||S.serviceAccess?.matricule!==who||S.freeFlight||S.flight)return;
+  result=r?.ok?window.ServiceRotation.parse(r.data,Date.now()):null;
+  S.rotationToday=result?{...result,who}:null;
+  const current=serviceModel(),active=autoRotation(who);
+  if(window.ServiceRotation.mayConfirm({active,rotation:result,flight:S.flight,localPending:S.gen.flight&&!S.gen.flight.doneAt,model:current,now:Date.now()})){
+   const c=result.candidate;
+   const accepted=await afv.assignmentRequest(c.operation==='claim'?'rotation-claim':'late-confirm',c.operation==='claim'?{expected:c.expected}:c);
+   if(S.serviceAccess?.matricule!==who||S.freeFlight)return;
+   if(accepted?.ok&&accepted.data?.status==='official'&&accepted.data.flight===c.expected.flight&&accepted.data.reg===c.expected.reg){
+    await loadPlanning(true,false);
+    S.serviceMessage='Secteur affecté automatiquement : '+accepted.data.flight+'. Réserve et prépare ce vol quand tu es prêt.';
+    const again=await afv.assignmentRequest('rotation-today',{}),confirmed=await afv.pilotAccess();if(confirmed?.status==='active'&&confirmed.matricule===who&&S.serviceAccess?.matricule===who){const data=again?.ok?window.ServiceRotation.parse(again.data,Date.now()):null;S.rotationToday=data?{...data,who}:null;}
+   }else S.serviceMessage='La disponibilité a changé ; le prochain départ sera recalculé. Aucun avion réservé.';
+  }
+ }catch(_){if(S.serviceAccess?.matricule===who)S.rotationToday=null;}
+ finally{S.rotationBusy=false;if(S.serviceAccess?.matricule===who)renderPilotService();}
+}
+function rotationPanel(m){
+ if(m.mode!=='auto_official')return '';
+ const enabled=autoRotation(m.matricule),r=S.rotationToday?.who===m.matricule?S.rotationToday:null;
+ const all=window.ServiceRotation.combine(m,r,Date.now()),e=esc;
+ const count=all.length,block=all.reduce((a,f)=>a+(Number(f.blockMin)||0),0);
+ let html='<section class="service-rotation"><div class="row between wrap"><div><h3>Ma rotation complète</h3><span class="muted small">'+(count?count+' secteur(s) · bloc prévu '+e(serviceMins(block)):'Aucun secteur compatible confirmé')+'</span></div>';
+ html+='<button type="button" class="btn '+(enabled?'ghost':'red')+' small" data-service-rotation="'+(enabled?'off':'on')+'"'+(S.rotationBusy||S.serviceBusy||S.flight||S.freeFlight?' disabled':'')+'>'+(enabled?'Arrêter le service automatique':'Planifier automatiquement ma journée')+'</button></div>';
+ if(r?.slotEnd)html+='<p class="muted small">Fin du créneau : '+e(serviceTime(r.slotEnd))+'</p>';
+ if(all.length){html+='<div class="service-rotation-rows">'+all.map((f,i)=>'<div class="service-rotation-row"><b>'+String(i+1).padStart(2,'0')+'</b><div><strong>'+e(f.number+' · '+f.from+' → '+f.to)+'</strong><small>'+e(f.reg+' · '+f.type)+'</small></div><div><strong>'+e(serviceTime(f.depEst)+' – '+serviceTime(f.arrEst))+'</strong><small>'+e(serviceMins(f.blockMin))+'</small></div><span class="service-rotation-status '+e(f.status)+'">'+(f.status==='completed'?'Effectué':f.status==='assigned'?'Affecté':'Prévisionnel')+'</span></div>').join('')+'</div>';}
+ if(!r)html+='<p class="muted small">Projection complète indisponible : actualise ou installe le module serveur. Les affectations existantes restent visibles.</p>';
+ else if(r.status==='review')html+='<p class="muted small">Position, arrivée ou conditions à vérifier avant de poursuivre.</p>';
+ else if(!all.length)html+='<p class="muted small">Aucun vol supplémentaire compatible avec ton créneau et la flotte.</p>';
+ html+='<p class="muted small">'+(enabled?'Service automatique actif. Le prochain secteur sera affecté seulement après revalidation réelle.':'Un clic active l’affectation des secteurs de ce service, sans réserver les avions.')+' Les secteurs prévisionnels peuvent changer après une arrivée ou un aléa. Vol libre toujours possible.</p></section>';
+ return html;
+}
+setInterval(()=>{if($('tab-planning')?.classList?.contains('on')||autoRotation(S.serviceAccess?.matricule))void refreshServiceRotation();},60000);
+afv.on('hangar:completion',x=>{if(x?.status==='done'&&autoRotation(S.serviceAccess?.matricule))void refreshServiceRotation();});
 const serviceTime=t=>{if(!Number.isFinite(t)||t<=0||!Number.isFinite(new Date(t).getTime()))return 'Non renseigné';const iso=new Date(t).toISOString();return iso.slice(8,10)+'/'+iso.slice(5,7)+' · '+iso.slice(11,16)+'Z';};
 const serviceMins=n=>Number.isFinite(n)&&n>=0?Math.floor(Math.round(n)/60)+' h '+String(Math.round(n)%60).padStart(2,'0'):'Non renseignée';
 function renderPilotService(){
@@ -2501,7 +2574,8 @@ function renderPilotService(){
     }
     html+='</div>';
   }
-  if(!m.current)html+='<p class="muted small">La feuille de service s’affiche automatiquement au choix du vol.</p>';
+  html+=rotationPanel(m);
+  if(!m.current&&manual)html+='<p class="muted small">La feuille de service s’affiche automatiquement au choix du vol.</p>';
   if(S.serviceMessage)html+='<p class="service-message" role="status">'+e(S.serviceMessage)+'</p>';
   box.innerHTML=html;
 }
@@ -2560,6 +2634,7 @@ async function generateServiceSheet(expected=null,automatic=false){
   }catch(_){S.serviceMessage='PDF non généré.';return null;}
 }
 async function prepareAssignedSector(expected=null){
+    if(S.freeFlight){S.freeFlight=null;S.plan=null;freeButton();}
     const prior=serviceModel(),shown=prior?.current,serviceOwner=S.serviceAccess?.matricule;if(!serviceOwner||S.flight||S.serviceBusy||S.gen.busy||shown?.kind!=='assignment'||!prior.canPrepare||(expected&&(!sameServiceExpected(shown,expected)||expected.matricule!==serviceOwner)))return;
     S.serviceBusy=true;S.serviceMessage='Vérification de l’affectation…';renderPilotService();let attempted=false;
     try{const before=await afv.pilotAccess();if(before?.status!=='active'||before.matricule!==serviceOwner)throw Error('Accès');S.plan2.data=await afv.getPlanning(true,false);await loadHangar(true);await loadBookings(true);const g=await afv.genGet(),after=await afv.pilotAccess();if(after?.status!=='active'||after.matricule!==before.matricule)throw Error('Compte');S.gen.flight=g.flight;S.gen.day=g.day;S.gen.sheetOwn=g.ownConfirmed===true;S.serviceAccess=after;
@@ -2653,6 +2728,7 @@ async function cancelOwnAssignment(shown){
   const before=serviceModel(),who=before?.matricule;
   if(!before?.authorized||!before.assignmentKnown||!['assignment','assignment-review'].includes(shown?.kind)||!who||shown.reportAt||shown.depEst<=Date.now()||S.flight||S.serviceBusy||S.gen.busy)return;
   if(!window.confirm('Retirer ton affectation '+shown.number+' '+shown.from+' → '+shown.to+' ? La réservation exacte sera libérée si elle est confirmée. Le vol reste au programme de la compagnie.'))return;
+  setAutoRotation(who,false);
   S.serviceBusy=true;let message='Annulation non confirmée. Actualise Ma journée.';
   try{
     await loadPlanning(true,false);
@@ -2676,6 +2752,12 @@ async function cancelOwnAssignment(shown){
   finally{S.serviceBusy=false;S.serviceMessage=message;renderPlanning();}
 }
 $('pilotService')?.addEventListener('click',async ev=>{
+  const toggle=ev.target.closest('[data-service-rotation]');
+  if(toggle){const m=serviceModel();if(!m?.authorized||m.mode!=='auto_official'||S.rotationBusy||S.serviceBusy||S.flight||S.freeFlight)return;
+    const on=toggle.dataset.serviceRotation==='on';
+    if(on&&!window.confirm('Activer le service automatique de la journée ? Le premier départ compatible et les suites revalidées après chaque arrivée pourront être affectés automatiquement, sans réservation. Tu peux arrêter à tout moment.'))return;
+    setAutoRotation(m.matricule,on);renderPilotService();if(on)await refreshServiceRotation();return;
+  }
   const reviewCancel=ev.target.closest('[data-service-review-cancel]');
   if(reviewCancel){const i=Number(reviewCancel.dataset.serviceReviewCancel);if(Number.isInteger(i)&&i>=0)await cancelOwnAssignment(serviceModel()?.reviewedAssignments?.[i]);return;}
   if(ev.target.closest('[data-service-cancel]')){await cancelOwnAssignment(serviceModel()?.current);return;}
@@ -3166,6 +3248,7 @@ async function loadPlanForStart() {
   if (!S.store || !S.store.settings.simbrief) return false;
   $('sbMsg').textContent = 'Chargement de ton dernier plan SimBrief…';
   try {
+    if(S.freeFlight&&!await refreshFreeAccess())throw Error('Affectations personnelles non vérifiées.');
     const p = await afv.loadSimbrief();
     if(S.flight)return false;
     if(completedOfp(p)){S.rotationBlocked=true;$('sbMsg').textContent='Ce plan a déjà été volé. Génère le dossier SimBrief de la prochaine rotation.';return false;}

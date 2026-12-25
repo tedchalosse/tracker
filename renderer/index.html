@@ -357,7 +357,7 @@
             <div class="flight-step"><span>01</span><div><h2>Plan de vol SimBrief</h2><div class="muted small">Route, pistes et préparation</div></div></div>
             <div id="dayNext" class="day-next" hidden></div>
             <p class="muted">Le tracker lit ton dernier plan SimBrief : pistes prévues, niveau de croisière, paliers de montée et TOD.</p>
-            <div class="row wrap"><button class="btn red" id="btnSimbrief">Charger mon plan SimBrief</button><button class="btn ghost" id="btnBriefing" hidden>Briefing de Max</button><span class="muted" id="sbMsg"></span></div>
+            <div class="row wrap"><button class="btn red" id="btnSimbrief">Charger mon plan SimBrief</button><button type="button" class="btn ghost" id="btnFreeFlight" aria-pressed="false">Vol libre</button><button class="btn ghost" id="btnBriefing" hidden>Briefing de Max</button><span class="muted" id="sbMsg"></span></div>
             <div id="planBox" class="plan" hidden></div>
           </div>
           <div class="card">
@@ -689,6 +689,7 @@
 <script src="debrief.js"></script>
 <script src="operations.js"></script>
 <script src="pilot-service.js"></script>
+<script src="service-rotation.js"></script>
 <script src="assignments.js"></script>
 <script src="crew-roster.js"></script>
 <script src="auto-programme.js"></script>

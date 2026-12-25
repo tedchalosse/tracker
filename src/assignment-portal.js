@@ -7,6 +7,11 @@ const matches=(s,re)=>typeof s==='string'&&re.test(s);
 function args(action,p={}){
  if(!p||typeof p!=='object'||Array.isArray(p))return null;
  switch(action){
+ case 'rotation-today':return ['lat_service_rotation_today',{}];
+ case 'rotation-claim':{
+  if(!p.expected||typeof p.expected!=='object'||Array.isArray(p.expected))return null;
+  try{const serial=JSON.stringify(p.expected);return Buffer.byteLength(serial)<=10000?['lat_service_claim_official',{p_expected:JSON.parse(serial)}]:null;}catch(_){return null;}
+ }
  case 'portal':return ['lat_assign_portal',{}];
  case 'roster':return ['lat_roster_read',{}];
  case 'roster-all':return ['lat_roster_read_direction',{}];
