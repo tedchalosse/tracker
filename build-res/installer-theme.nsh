@@ -218,6 +218,8 @@ Function LATWelcomeShow
 FunctionEnd
 
 Function LATLicenseShow
+  ; Change only the presentation, including the small-display fallback.
+  SendMessage $mui.LicensePage.Text ${WM_SETTEXT} 0 "STR:Si tu acceptes les conditions, clique sur J’accepte pour poursuivre l’installation de LAT Tracker."
   ${If} $LATEnabled != 1
     Return
   ${EndIf}
@@ -232,6 +234,8 @@ Function LATLicenseShow
 FunctionEnd
 
 Function LATDirectoryShow
+  ; Keep the existing installation path and native validation.
+  SendMessage $mui.DirectoryPage.Text ${WM_SETTEXT} 0 "STR:LAT Tracker sera installé dans le dossier ci-dessous. Clique sur Parcourir pour choisir un autre dossier, puis sur Installer."
   ${If} $LATEnabled != 1
     Return
   ${EndIf}
@@ -241,6 +245,7 @@ Function LATDirectoryShow
   !insertmacro LAT_LABEL $LATControl 375 75 510 24 "DOSSIER D’INSTALLATION" $LATSmallFont 0x80ABDB
   !insertmacro LAT_LABEL $LATTitle 375 110 510 48 "Choisis ton dossier." $LATMainFont ${LAT_FG}
   !insertmacro LAT_COLOR_MOVE $mui.DirectoryPage.Text 375 167 510 64 $LATTextFont
+  System::Call 'uxtheme::SetWindowTheme(p $mui.DirectoryPage.DirectoryBox, w " ", w " ")'
   !insertmacro LAT_COLOR_MOVE $mui.DirectoryPage.DirectoryBox 375 244 510 81 $LATTextFont
   !insertmacro LAT_MOVE $mui.DirectoryPage.Directory 389 273 350 34
   !insertmacro LAT_MOVE $mui.DirectoryPage.BrowseButton 749 273 121 34
@@ -297,6 +302,9 @@ Function LATFinishShow
   !insertmacro LAT_LABEL $LATTitle 375 190 510 52 "Prêt pour le décollage." $LATMainFont ${LAT_FG}
   !insertmacro LAT_LABEL $LATText 375 250 510 50 "LAT Tracker est prêt. Retrouve-le sur ton bureau et dans le menu Démarrer." $LATTextFont ${LAT_MUTED}
   !insertmacro LAT_LABEL $LATControl 375 323 510 32 "${VERSION}  ·  CANAL ${LAT_CHANNEL}" $LATMainFont ${LAT_FG}
+  ; Classic native checkbox respects the dialog text colors; keep its caption,
+  ; keyboard focus, checked state and existing launch action.
+  System::Call 'uxtheme::SetWindowTheme(p $mui.FinishPage.Run, w " ", w " ")'
   !insertmacro LAT_COLOR_MOVE $mui.FinishPage.Run 375 393 510 38 $LATTextFont
   !insertmacro LAT_LABEL $LATNotice 375 460 510 32 "Bons vols avec Les Ailes Tricolores !" $LATTextFont ${LAT_MUTED}
 FunctionEnd
