@@ -50,9 +50,10 @@ do $$begin
 end $$;
 
 -- Privacy: same engine as the admin forecast, only authenticated pilot's rows.
+select set_config('fixture.personal_id',public.lat_assign_matricule('00000000-0000-0000-0000-000000000084'),false);
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000084',false);
-do $$declare r jsonb; who text:=public.lat_assign_matricule(auth.uid());begin
+do $$declare r jsonb; who text:=current_setting('fixture.personal_id');begin
  r:=public.lat_roster_personal_preview();
  if r->>'mode' is distinct from 'personal-preview' or (r->>'published')::boolean is distinct from false or exists(select 1 from jsonb_array_elements(r->'rows') x where x->>'pilot'<>who) then raise exception 'wrong personal preview or leakage';end if;
 end $$;
