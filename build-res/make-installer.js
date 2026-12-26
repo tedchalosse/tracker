@@ -23,7 +23,7 @@ const name = 'LesAilesTricolores-Tracker-Setup-' + v + '.exe';
 { const lic = path.join(__dirname, 'licence.txt'); const b = fs.readFileSync(lic); if (b[0] !== 0xEF) fs.writeFileSync(lic, Buffer.concat([Buffer.from([0xEF, 0xBB, 0xBF]), b])); }
 execFileSync(nsis.bin, [
   '-V2', '-INPUTCHARSET', 'UTF8',
-  '-DVERSION=' + v, '-DVERSION4=' + v4, '-DOUTFILE=' + path.join(out, name),
+  '-DVERSION=' + v, '-DVERSION4=' + v4, '-DLAT_CHANNEL=' + (/-test\./.test(v) ? 'TEST' : 'STABLE'), '-DOUTFILE=' + path.join(out, name),
   '-DSRC=' + path.join(out, 'win-unpacked'), '-DRES=' + __dirname,
   path.join(__dirname, 'installer.nsi')
 ], { stdio: 'inherit', env: nsis.dir ? Object.assign({}, process.env, { NSISDIR: nsis.dir }) : process.env });

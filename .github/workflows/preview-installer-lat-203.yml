@@ -1,0 +1,66 @@
+name: Vérifier installateur Tracker 2.0.1-test.3
+on:
+  push:
+    branches: ['preview-installer-lat-203']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer NSIS
+        shell: pwsh
+        run: |
+          # NSIS déjà présent sur la machine GitHub ? Sinon, le paquet d'electron-builder hébergé sur GitHub
+          # (le même que pour les essais locaux), sans dépendre du site Chocolatey.
+          if ((Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe') -or (Test-Path 'C:\Program Files\NSIS\makensis.exe')) { Write-Host 'NSIS déjà installé'; exit 0 }
+          $url = 'https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z'
+          for ($i = 1; $i -le 3; $i++) {
+            curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\nsis.7z" $url
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 20
+          }
+          7z x "$env:RUNNER_TEMP\nsis.7z" "-o$env:RUNNER_TEMP\nsis" -y | Out-Null
+          $exe = "$env:RUNNER_TEMP\nsis\Bin\makensis.exe"
+          if (-not (Test-Path $exe)) { $exe = "$env:RUNNER_TEMP\nsis\makensis.exe" }
+          if (-not (Test-Path $exe)) { Write-Error 'makensis introuvable'; exit 1 }
+          "MAKENSIS=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $exe -VERSION
+      - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - run: npm test
+      - run: npm run dist
+      - name: Vérifier le manifeste et le canal Test
+        shell: bash
+        run: |
+          node - <<'NODE'
+          const fs=require('node:fs'), crypto=require('node:crypto'), assert=require('node:assert/strict');
+          const file='LesAilesTricolores-Tracker-Setup-2.0.1-test.3.exe', buf=fs.readFileSync('dist/'+file);
+          assert.equal(buf.subarray(0,2).toString(),'MZ');
+          const yml=fs.readFileSync('dist/test.yml','utf8');
+          for(const value of ['version: 2.0.1-test.3','path: '+file,'sha512: '+crypto.createHash('sha512').update(buf).digest('base64'),'size: '+buf.length]) assert.ok(yml.includes(value),value);
+          assert.equal(require('./package.json').version,'2.0.1-test.3');
+          NODE
+      - name: Tester le véritable installateur graphique et les mises à jour
+        shell: pwsh
+        timeout-minutes: 8
+        run: ./test/installer-theme-windows.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Installateur-LAT-captures-Windows
+          path: ui-validation/installer/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-2.0.1-test.3-candidat
+          path: |
+            dist/LesAilesTricolores-Tracker-Setup-2.0.1-test.3.exe
+            dist/test.yml
+          if-no-files-found: error
