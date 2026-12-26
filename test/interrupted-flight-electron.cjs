@@ -7,9 +7,12 @@ app.whenReady().then(async()=>{
  await win.loadFile(path.join(__dirname,'../renderer/index.html'));
  const run=s=>win.webContents.executeJavaScript(s);
  await run(`(async()=>{const f=afv.modernFixture();S.store={settings:{...f.settings,maxVoice:false},fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.career=f.c;S.infos=f.info;setSim(false);await loadCompanyFleet();await loadHangar(true);await refreshDemoAccess();showTab('hgc');})()`);
- await run(`(()=>{S.hg.fleet=[{reg:'F-HLAW',type:'B38M',location:'LFPG',active:true,condition:96,minutes:120,cycles:2,since_check:120}];S.hg.sel='F-HLAW';S.hg.admin=true;S.hg.error='';S.hg.bookingsKnown=true;S.hg.bookings=[];S.hg.interruption={reg:'F-HLAW',rows:[{status:'eligible',date:'2026-12-25',flight:'LAT3146',reg:'F-HLAW',departure:'LFPG',arrival:'ENGM',pilot:'LAT001'},{status:'RESERVATION_A_VERIFIER',date:'2026-12-24',flight:'LAT9999',reg:'F-HLAW',departure:'LFPG',arrival:'ENGM'}]};renderHangar();document.getElementById('hgDir').scrollIntoView({block:'center'});})()`);
+ await run(`(()=>{S.hg.fleet=[{reg:'F-INTR',type:'B38M',location:'LFPG',active:true,condition:96,minutes:120,cycles:2,since_check:120}];S.hg.sel='F-INTR';S.hg.admin=true;S.hg.error='';S.hg.bookingsKnown=true;S.hg.bookings=[];afv.fixtureServiceAdmin(true);afv.fixtureInterruptionRows([{status:'eligible',date:'2026-12-25',flight:'LAT9911',reg:'F-INTR',departure:'LFPG',arrival:'ENGM',pilot:'LAT999'},{status:'RESERVATION_A_VERIFIER',date:'2026-12-24',flight:'LAT9999',reg:'F-INTR',departure:'LFPG',arrival:'ENGM'}]);renderHangar();document.getElementById('hgDir').scrollIntoView({block:'center'});})()`);
+ await run("document.querySelector('[data-hgadm=interruption-read]').click()");
+ await new Promise(r=>setTimeout(r,200));
+ assert.equal((await run('afv.fixtureInterruptionRequests()'))[0].action,'interruption-read');
  assert.equal(await run("document.querySelectorAll('[data-hgadm=interruption-confirm]').length"),1);
- assert.match(await run("document.getElementById('hgDir').innerText"),/LAT3146/);
+ assert.match(await run("document.getElementById('hgDir').innerText"),/LAT9911/);
  assert.match(await run("document.getElementById('hgDir').innerText"),/Réservation récente ou ouverte/);
  assert.equal(await run("document.getElementById('hgInterruptAirport0').value"),'LFPG');
  assert.deepEqual(await run("[...document.getElementById('hgInterruptAirport0').options].map(o=>o.value)"),['LFPG','ENGM']);
@@ -18,6 +21,12 @@ app.whenReady().then(async()=>{
  await run("document.getElementById('hgDir').scrollIntoView({block:'center',behavior:'instant'})");
  await new Promise(r=>setTimeout(r,350));
  const shot=await win.webContents.capturePage();fs.writeFileSync(path.join(dir,'direction-reconciliation.png'),shot.toPNG());
+ await run("window.confirm=()=>false;document.getElementById('hgInterruptReason0').value='METEO';document.querySelector('[data-hgadm=interruption-confirm]').click()");
+ assert.equal((await run('afv.fixtureInterruptionRequests()')).length,1);
+ await run("window.confirm=()=>true;document.querySelector('[data-hgadm=interruption-confirm]').click()");
+ await new Promise(r=>setTimeout(r,250));
+ const calls=await run('afv.fixtureInterruptionRequests()');assert.equal(calls.length,2);
+ assert.equal(calls[1].action,'interruption-confirm');assert.equal(calls[1].payload.airport,'LFPG');assert.equal(calls[1].payload.reason,'METEO');assert.equal(calls[1].payload.attested,true);assert.equal(calls[1].payload.expected.flight,'LAT9911');
  await run("S.hg.admin=false;renderHangar()");
  assert.equal(await run("document.getElementById('hgDir').hidden"),true);
  win.destroy();clearTimeout(timer);console.log('PASS Direction hangar renders exact eligible occurrence and blocked row; no write, no simulated real data.');app.exit(0);

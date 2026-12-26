@@ -1,9 +1,9 @@
 'use strict';
 const assert=require('node:assert/strict');
 const api=require('../src/auto-programme-portal');
-const expected={status:'eligible',date:'2026-12-25',flight:'LAT3146',reg:'F-HLAW',departure:'LFPG',arrival:'ENGM',snapshot:'fixture'};
-assert.deepEqual(api.args('interruption-read',{reg:'F-HLAW'}),['lat_interruption_read',{p_reg:'F-HLAW'}]);
-assert.equal(api.args('interruption-read',{reg:'F-HLAW;'}),null);
+const expected={status:'eligible',date:'2026-12-25',flight:'LAT9911',reg:'F-INTR',departure:'LFPG',arrival:'ENGM',snapshot:'fixture'};
+assert.deepEqual(api.args('interruption-read',{reg:'F-INTR'}),['lat_interruption_read',{p_reg:'F-INTR'}]);
+assert.equal(api.args('interruption-read',{reg:'F-INTR;'}),null);
 const p={expected,airport:'LFPG',reason:'METEO',attested:true};
 assert.deepEqual(api.args('interruption-confirm',p),['lat_interruption_confirm',{p_expected:expected,p_airport:'LFPG',p_reason:'METEO',p_attested:true}]);
 for(const bad of [{attested:false},{airport:'KJFK'},{reason:'anything'},{expected:{...expected,status:'RESERVATION_A_VERIFIER'}}])assert.equal(api.args('interruption-confirm',{...p,...bad}),null);
