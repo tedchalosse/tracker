@@ -1,0 +1,24 @@
+'use strict';
+const {app,BrowserWindow,session}=require('electron'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+app.on('window-all-closed',()=>{});const timer=setTimeout(()=>app.exit(1),90000);
+app.whenReady().then(async()=>{
+ session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}));
+ const win=new BrowserWindow({show:true,width:1380,height:910,webPreferences:{preload:path.join(__dirname,'modern-ui-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:false,backgroundThrottling:false}});
+ await win.loadFile(path.join(__dirname,'../renderer/index.html'));
+ const run=s=>win.webContents.executeJavaScript(s);
+ await run(`(async()=>{const f=afv.modernFixture();S.store={settings:{...f.settings,maxVoice:false},fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.career=f.c;S.infos=f.info;setSim(false);await loadCompanyFleet();await loadHangar(true);await refreshDemoAccess();showTab('hgc');})()`);
+ await run(`(()=>{S.hg.fleet=[{reg:'F-HLAW',type:'B38M',location:'LFPG',active:true,condition:96,minutes:120,cycles:2,since_check:120}];S.hg.sel='F-HLAW';S.hg.admin=true;S.hg.error='';S.hg.bookingsKnown=true;S.hg.bookings=[];S.hg.interruption={reg:'F-HLAW',rows:[{status:'eligible',date:'2026-12-25',flight:'LAT3146',reg:'F-HLAW',departure:'LFPG',arrival:'ENGM',pilot:'LAT001'},{status:'RESERVATION_A_VERIFIER',date:'2026-12-24',flight:'LAT9999',reg:'F-HLAW',departure:'LFPG',arrival:'ENGM'}]};renderHangar();document.getElementById('hgDir').scrollIntoView({block:'center'});})()`);
+ assert.equal(await run("document.querySelectorAll('[data-hgadm=interruption-confirm]').length"),1);
+ assert.match(await run("document.getElementById('hgDir').innerText"),/LAT3146/);
+ assert.match(await run("document.getElementById('hgDir').innerText"),/Réservation récente ou ouverte/);
+ assert.equal(await run("document.getElementById('hgInterruptAirport0').value"),'LFPG');
+ assert.deepEqual(await run("[...document.getElementById('hgInterruptAirport0').options].map(o=>o.value)"),['LFPG','ENGM']);
+ assert.equal(await run("document.getElementById('hgInterruptReason0').value"),'');
+ const dir=path.join(__dirname,'../ui-validation/interruption');fs.mkdirSync(dir,{recursive:true});
+ await run("document.getElementById('hgDir').scrollIntoView({block:'center',behavior:'instant'})");
+ await new Promise(r=>setTimeout(r,350));
+ const shot=await win.webContents.capturePage();fs.writeFileSync(path.join(dir,'direction-reconciliation.png'),shot.toPNG());
+ await run("S.hg.admin=false;renderHangar()");
+ assert.equal(await run("document.getElementById('hgDir').hidden"),true);
+ win.destroy();clearTimeout(timer);console.log('PASS Direction hangar renders exact eligible occurrence and blocked row; no write, no simulated real data.');app.exit(0);
+}).catch(e=>{clearTimeout(timer);console.error(e);app.exit(1)});

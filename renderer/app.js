@@ -4311,14 +4311,26 @@ function renderHangar() {
   if (S.hg.admin && sel && !S.hg.error) $('hgDir').innerHTML = '<span class="t">DIRECTION · ' + esc(sel.reg) + '</span>' +
     '<button data-hgadm="end_maint">Terminer la maintenance</button>' +
     '<input id="hgMove" maxlength="4" placeholder="OACI" aria-label="Aéroport où déplacer l’avion"><button data-hgadm="move">Déplacer</button>' +
+    '<button data-hgadm="interruption-read">Régulariser un vol interrompu</button>' +
     '<button data-hgadm="' + (sel.active ? 'retire' : 'restore') + '">' + (sel.active ? 'Retirer de la flotte' : 'Remettre dans la flotte') + '</button>' +
     (() => {
       const cur = liveryOf(sel.reg), opts = (S.livCat || []).filter((l) => planeTypeOf(l) === sel.type && (!l.deleted || (cur && cur.id === l.id)));
       return opts.length ? '<span style="width:12px"></span><select id="hgLivery" aria-label="Livrée de ' + esc(sel.reg) + '">' + opts.map((l) => '<option value="' + esc(l.id) + '"' + (cur && cur.id === l.id ? ' selected' : '') + '>' + esc(l.name.replace(/^Les Ailes Tricolores\s*[–-]\s*/, 'Livrée ')) + (l.perso ? ' (perso)' : l.version ? ' (v' + esc(l.version) + ')' : '') + '</option>').join('') + '</select><button data-hgadm="livery">Changer la livrée</button>' : '';
     })() +
     '<span style="width:12px"></span><input id="hgAddReg" maxlength="10" placeholder="F-HL.." aria-label="Immatriculation du nouvel avion"><select id="hgAddType" aria-label="Type du nouvel avion">' + Object.entries(TYPE_LABEL).map(([k,n])=>'<option value="'+esc(k)+'"'+(k==='A320'?' selected':'')+'>'+esc(n)+'</option>').join('') + '</select><button data-hgadm="add">+ Ajouter un avion</button>' +
-    (S.hg.msg ? '<span class="msg">' + esc(S.hg.msg) + '</span>' : '');
+    (S.hg.msg ? '<span class="msg">' + esc(S.hg.msg) + '</span>' : '') + (S.hg.interruption?.reg===sel.reg?renderInterruptionPanel(S.hg.interruption):'');
   tickHangar();
+}
+// Selected aircraft only; no automatic mutations. The server verifies exact snapshots.
+function renderInterruptionPanel(state) {
+  const rows=Array.isArray(state.rows)?state.rows:[];
+  const explain={OCCURRENCE_NON_CONFIRMEE:'Affectation et programme différents',HORAIRE_NON_ECHU:'Horaire non échu',AVION_A_VERIFIER:'État ou position à vérifier',RESERVATION_A_VERIFIER:'Réservation récente ou ouverte',PRESENCE_A_VERIFIER:'Présence de vol récente',VOL_CONSIGNE:'Vol consigné ou vol ultérieur',ROTATION_SUIVANTE:'Rotation ultérieure à vérifier',ARCHIVE_EXISTANTE:'Déjà archivé'};
+  return '<div class="gen-warn" style="flex:1 0 100%;padding:12px"><b>Régularisation Direction · '+esc(state.reg)+'</b><p class="small">Uniquement après confirmation que le pilote a arrêté le simulateur. Le vol reste interrompu, aucun atterrissage ni heure de vol ne sera inventé. Le poste de stationnement sera à confirmer.</p>'+
+    (state.error?'<p>'+esc(state.error)+'</p>':rows.length?rows.map((r,i)=>{
+      const status=r.status==='eligible';
+      return '<div class="row wrap" style="margin:8px 0"><b>'+esc(r.flight)+' · '+esc(r.departure)+' → '+esc(r.arrival)+' · '+esc(r.date)+' · '+esc(r.pilot||'Pilote')+'</b>'+
+      (status?'<label>Aéroport <select id="hgInterruptAirport'+i+'"><option value="'+esc(r.departure)+'">'+esc(r.departure)+' · départ</option><option value="'+esc(r.arrival)+'">'+esc(r.arrival)+' · arrivée</option></select></label><label>Motif <select id="hgInterruptReason'+i+'"><option value="">Choisir</option><option value="METEO">Météo</option><option value="TECHNIQUE">Technique</option><option value="IMPREVU">Imprévu</option><option value="AUTRE">Autre</option></select></label><button data-hgadm="interruption-confirm" data-interruption-idx="'+i+'">Confirmer le repositionnement</button>':'<span>'+esc(explain[r.status]||'À vérifier')+'</span>')+'</div>';
+    }).join(''):'<p>Aucune affectation échue à régulariser sur cet avion.</p>')+'<button data-hgadm="interruption-close">Fermer</button></div>';
 }
 function tickHangar() {
   document.querySelectorAll('[data-cd]').forEach((el) => {
@@ -4339,6 +4351,32 @@ document.addEventListener('click', async (e) => {
   if (a && S.hg.sel) {
     const act = a.dataset.hgadm;
     let reg = S.hg.sel, val = null, type = null;
+    if (act.startsWith('interruption-')) {
+      if (!S.hg.admin || S.hg.error || S.hg.interruptionBusy) return;
+      if (act==='interruption-close') {S.hg.interruption=null;renderHangar();return;}
+      if (act==='interruption-read') {
+        S.hg.interruptionBusy=true;a.disabled=true;
+        try {
+          const r=await afv.autoProgrammeRequest('interruption-read',{reg});
+          if(S.hg.admin&&S.hg.sel===reg)S.hg.interruption={reg,rows:r?.ok&&Array.isArray(r.data?.rows)?r.data.rows:[],error:r?.ok?null:'Module de régularisation Direction indisponible sur le serveur.'};
+        } finally {S.hg.interruptionBusy=false;renderHangar();}
+        return;
+      }
+      if(act!=='interruption-confirm'||S.hg.interruption?.reg!==reg)return;
+      const i=Number(a.dataset.interruptionIdx),expected=S.hg.interruption.rows?.[i];
+      const airport=$('hgInterruptAirport'+i)?.value,reason=$('hgInterruptReason'+i)?.value;
+      if(expected?.status!=='eligible'||expected.reg!==reg||![expected.departure,expected.arrival].includes(airport)|| !['METEO','TECHNIQUE','IMPREVU','AUTRE'].includes(reason)){S.hg.msg='Choisis le motif et l’aéroport.';renderHangar();return;}
+      if(!window.confirm('Confirmer le vol interrompu '+expected.flight+' avec '+reg+' ? Le pilote a arrêté MSFS et il n’existe plus de vol ou de récupération en cours. Repositionnement administratif à '+airport+' uniquement, sans atterrissage ni vol enregistré. Le repos pilote sera conservé.'))return;
+      S.hg.interruptionBusy=true;a.disabled=true;
+      try {
+        const r=await afv.autoProgrammeRequest('interruption-confirm',{expected,airport,reason,attested:true});
+        S.hg.interruption=null;
+        if(r?.ok&&r.data?.status==='reconciled')S.hg.msg='Vol interrompu régularisé · '+reg+' repositionné à '+airport+'.';
+        else S.hg.msg=r?.error||'Les données ont changé. Vérifie et consulte de nouveau.';
+        await loadHangar(true);await loadBookings(true);
+      } finally {S.hg.interruptionBusy=false;renderHangar();}
+      return;
+    }
     if (act === 'livery') val = $('hgLivery').value;
     if (act === 'move') { val = ($('hgMove').value || '').trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(val)) { S.hg.msg = 'Indique un code OACI de 4 lettres.'; renderHangar(); return; } }
     if (act === 'add') { reg = ($('hgAddReg').value || '').trim().toUpperCase(); type = $('hgAddType').value; if (!Object.hasOwn(HANGAR_TYPES,type)) { S.hg.msg = 'Type d’avion invalide.'; renderHangar(); return; } val = HANGAR_TYPES[type]; if (!/^[A-Z0-9-]{3,10}$/.test(reg)) { S.hg.msg = 'Immatriculation invalide.'; renderHangar(); return; } }

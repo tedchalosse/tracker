@@ -9,6 +9,12 @@ function args(action,p={}){
  switch(action){
  case 'portal':return ['lat_auto_portal',{}];
  case 'replan-read':return ['lat_replan_read',{}];
+ case 'interruption-read':return typeof p.reg==='string'&&/^[A-Z0-9-]{3,10}$/.test(p.reg)?['lat_interruption_read',{p_reg:p.reg}]:null;
+ case 'interruption-confirm':{
+  if(p.attested!==true||!p.expected||typeof p.expected!=='object'||Array.isArray(p.expected)||p.expected.status!=='eligible'||!day(p.expected.date)||!/^LAT[0-9]{2,4}[A-Z]?$/.test(p.expected.flight||'')||!icao(p.airport)||![p.expected.departure,p.expected.arrival].includes(p.airport)||!['METEO','TECHNIQUE','IMPREVU','AUTRE'].includes(p.reason))return null;
+  try{const serial=JSON.stringify(p.expected);return Buffer.byteLength(serial)<=4000?['lat_interruption_confirm',{p_expected:JSON.parse(serial),p_airport:p.airport,p_reason:p.reason,p_attested:true}]:null;}catch(_){return null;}
+ }
+
  case 'restore-quote':return day(p.day)&&/^LAT[0-9]{2,4}[A-Z]?$/.test(p.flight||'')&&typeof p.cancelledAt==='string'&&Number.isFinite(Date.parse(p.cancelledAt))&&typeof p.after==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z$/.test(p.after)&&Number.isFinite(Date.parse(p.after))?['lat_reprogram_quote',{p_day:p.day,p_flight:p.flight,p_cancelled_at:p.cancelledAt,p_after:p.after}]:null;
  case 'restore-confirm':{
    if(!p.expected||typeof p.expected!=='object'||Array.isArray(p.expected)||p.expected.status!=='eligible'||!day(p.expected.day)||!/^LAT[0-9]{2,4}[A-Z]?$/.test(p.expected.flight||''))return null;
