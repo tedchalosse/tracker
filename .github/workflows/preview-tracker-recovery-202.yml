@@ -1,0 +1,81 @@
+name: Vérifier régularisation Direction Tracker 2.0.1-test.2
+on:
+  push:
+    branches: ['preview-tracker-recovery-202']
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: mock_discord
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      PGPASSWORD: postgres
+      PGHOST: localhost
+      PGUSER: postgres
+      PGDATABASE: mock_discord
+    steps:
+      - uses: actions/checkout@v4
+      - run: psql -v ON_ERROR_STOP=1 -f test/fleet-programme-recovery-postgres.sql
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Installer NSIS
+        shell: pwsh
+        run: |
+          # NSIS déjà présent sur la machine GitHub ? Sinon, le paquet d'electron-builder hébergé sur GitHub
+          # (le même que pour les essais locaux), sans dépendre du site Chocolatey.
+          if ((Test-Path 'C:\Program Files (x86)\NSIS\makensis.exe') -or (Test-Path 'C:\Program Files\NSIS\makensis.exe')) { Write-Host 'NSIS déjà installé'; exit 0 }
+          $url = 'https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-3.0.4.1/nsis-3.0.4.1.7z'
+          for ($i = 1; $i -le 3; $i++) {
+            curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\nsis.7z" $url
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 20
+          }
+          7z x "$env:RUNNER_TEMP\nsis.7z" "-o$env:RUNNER_TEMP\nsis" -y | Out-Null
+          $exe = "$env:RUNNER_TEMP\nsis\Bin\makensis.exe"
+          if (-not (Test-Path $exe)) { $exe = "$env:RUNNER_TEMP\nsis\makensis.exe" }
+          if (-not (Test-Path $exe)) { Write-Error 'makensis introuvable'; exit 1 }
+          "MAKENSIS=$exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          & $exe -VERSION
+      - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
+      - run: npm test
+      - run: npx --no-install electron test/hangar-groupes-electron.cjs
+      - run: npx --no-install electron test/interrupted-flight-electron.cjs
+      - run: npx --no-install electron test/fleet-recovery-electron.cjs
+      - run: npx --no-install electron test/crew-roster-electron.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: interruption-maquette-validee
+          path: |
+            ui-validation/interruption/
+            ui-validation/fleet-recovery/
+          if-no-files-found: error
+
+      - run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tracker-2.0.1-test.2-candidat
+          path: |
+            dist/LesAilesTricolores-Tracker-Setup-2.0.1-test.2.exe
+            dist/test.yml
+            supabase/interrupted-flight-reconciliation.sql
+            supabase/fleet-programme-recovery.sql
+            supabase/test2012-direction-recovery.sql
+          if-no-files-found: error

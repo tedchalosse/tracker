@@ -9,6 +9,12 @@ function args(action,p={}){
  switch(action){
  case 'portal':return ['lat_auto_portal',{}];
  case 'replan-read':return ['lat_replan_read',{}];
+ case 'fleet-recovery-read':return typeof p.reg==='string'&&/^[A-Z0-9-]{3,10}$/.test(p.reg)?['lat_fleet_recovery_read',{p_reg:p.reg}]:null;
+ case 'fleet-recovery-confirm':{
+  if(p.attested!==true||!p.expected||typeof p.expected!=='object'||Array.isArray(p.expected)||p.expected.status!=='eligible'||!(/^[A-Z0-9-]{3,10}$/.test(p.expected.reg||''))||!icao(p.expected.airport)||!Array.isArray(p.expected.rows)||p.expected.rows.length>24)return null;
+  try{const serial=JSON.stringify(p.expected);return Buffer.byteLength(serial)<=24000?['lat_fleet_recovery_confirm',{p_expected:JSON.parse(serial),p_attested:true}]:null;}catch(_){return null;}
+ }
+ case 'empty-day-rebuild':return day(p.day)&&p.attested===true?['lat_empty_day_rebuild',{p_day:p.day}]:null;
  case 'interruption-read':return typeof p.reg==='string'&&/^[A-Z0-9-]{3,10}$/.test(p.reg)?['lat_interruption_read',{p_reg:p.reg}]:null;
  case 'interruption-confirm':{
   if(p.attested!==true||!p.expected||typeof p.expected!=='object'||Array.isArray(p.expected)||p.expected.status!=='eligible'||!day(p.expected.date)||!/^LAT[0-9]{2,4}[A-Z]?$/.test(p.expected.flight||'')||!icao(p.airport)||![p.expected.departure,p.expected.arrival].includes(p.airport)||!['METEO','TECHNIQUE','IMPREVU','AUTRE'].includes(p.reason))return null;

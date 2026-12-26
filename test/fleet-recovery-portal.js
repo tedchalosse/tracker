@@ -1,0 +1,16 @@
+'use strict';
+const assert=require('node:assert/strict');
+const api=require('../src/auto-programme-portal'),roster=require('../renderer/crew-roster'),as=require('../src/assignment-portal');
+const expected={status:'eligible',reg:'F-SAFE',airport:'LFPG',rows:[],snapshot:'fixture'};
+assert.deepEqual(api.args('fleet-recovery-read',{reg:'F-SAFE'}),['lat_fleet_recovery_read',{p_reg:'F-SAFE'}]);
+assert.deepEqual(api.args('fleet-recovery-confirm',{expected,attested:true}),['lat_fleet_recovery_confirm',{p_expected:expected,p_attested:true}]);
+assert.equal(api.args('fleet-recovery-confirm',{expected,attested:false}),null);
+assert.equal(api.args('fleet-recovery-confirm',{expected:{...expected,status:'VOL_CONSIGNE'},attested:true}),null);
+assert.deepEqual(api.args('empty-day-rebuild',{day:'2026-12-26',attested:true}),['lat_empty_day_rebuild',{p_day:'2026-12-26'}]);
+assert.equal(api.args('empty-day-rebuild',{day:'2026-12-26',attested:false}),null);
+assert.deepEqual(as.args('roster-personal-preview',{}),['lat_roster_personal_preview',{}]);
+const d='2026-12-27',rows=[{date:d,status:'forecast',flight:'LAT9921',reg:'F-SAFE',type:'A320',departure:'LFPG',arrival:'LFMN',dep_at:d+'T14:00:00Z',arr_at:d+'T15:00:00Z',presentation:d+'T13:15:00Z',release_at:d+'T15:30:00Z'}];
+assert.match(roster.table({first:d,last:d,rows,mode:'personal-preview',published:false}),/recalculé · non publié/);
+assert.doesNotMatch(roster.table({first:d,last:d,rows,mode:'personal-preview',published:false}),/data-roster="pdf"/);
+assert.doesNotMatch(roster.table({first:d,last:d,rows:rows.map(x=>({...x,review:true})),published:true}),/data-roster="pdf"/);
+console.log('PASS private preview and fleet/rebuild allowlists; invalid PDF disabled.');

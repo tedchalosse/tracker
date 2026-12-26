@@ -1173,7 +1173,7 @@ app.whenReady().then(() => {
     }
     const result=await opWithin(()=>assignmentPortal.request(chat,action,payload),{ok:false,error:'Confirmation non obtenue. Consulte le portail avant de réessayer.'});
     if(!opStill(who))return {ok:false,error:'Accès pilote non confirmé.'};
-    if(!['portal','roster','roster-preview','roster-all','late-preview','late-service-preview','rotation-today','rotation-reconsider-preview','rotation-options','flex-read','support-report','support-read-own','support-read-direction','support-resolve'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;} // no stale personal assignment/PDF after a mutation
+    if(!['portal','roster','roster-personal-preview','roster-preview','roster-all','late-preview','late-service-preview','rotation-today','rotation-reconsider-preview','rotation-options','flex-read','support-report','support-read-own','support-read-direction','support-resolve'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;} // no stale personal assignment/PDF after a mutation
     if(action==='portal')return {...result,service:serviceAssignments.read(result,Date.now())};
     // Refresh local scenery forecasts only after a real prepared selection.
     // The existing server read is reused; no extra assignments or reservations.
@@ -1182,10 +1182,10 @@ app.whenReady().then(() => {
   });
   handlePilot('auto-programme:request', async (_e, action, payload) => {
     const who=pilotAccess.state.matricule;chatProfile();
-    if(['replan-cancel','restore-confirm','interruption-confirm'].includes(action)&&(flight||flightStarting||assignmentCancelBusy||recoveryBlocked))return {ok:false,error:'Vol actif ou sauvegardé : ne modifie pas le programme pendant le suivi.'};
+    if(['replan-cancel','restore-confirm','interruption-confirm','fleet-recovery-confirm','empty-day-rebuild'].includes(action)&&(flight||flightStarting||assignmentCancelBusy||recoveryBlocked))return {ok:false,error:'Vol actif ou sauvegardé : ne modifie pas le programme pendant le suivi.'};
     const result=await opWithin(()=>autoProgrammePortal.request(chat,action,payload),{ok:false,error:'Confirmation non obtenue. Consulte le portail Direction avant de réessayer.'});
     if(!opStill(who))return {ok:false,error:'Accès pilote non confirmé.'};
-    if(!['portal','preview','replan-read','restore-quote','interruption-read'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;autoProgrammeEvidence=null;}
+    if(!['portal','preview','replan-read','restore-quote','interruption-read','fleet-recovery-read'].includes(action)&&result.ok){serviceProgramme=null;serviceReadEpoch++;autoProgrammeEvidence=null;}
     return result;
   });
   // Read only: weather forecast for the official proposal stage, airport / ETA only.
@@ -1541,6 +1541,7 @@ app.whenReady().then(() => {
     if(servicePdfBusy||typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return {ok:false,error:'Date de service invalide ou PDF déjà en cours.'};
     const who=serviceWho(),still=()=>serviceWho()===who;if(!who)return {ok:false,error:'Identité pilote non confirmée.'};
     servicePdfBusy=true;try{chatProfile();const r=await opWithin(()=>assignmentPortal.request(chat,'roster',{}),null);if(!r?.ok||!still())return {ok:false,error:'Planning publié indisponible.'};
+      if(r.data?.rows?.some(x=>x.date===day&&x.review===true))return {ok:false,error:'Disponibilité ou conditions modifiées : la feuille prévisionnelle est à recalculer.'};
       const document=servicePdf.buildRoster({data:r.data,day,who,pilot:store.settings.pilot});if(!document)return {ok:false,error:'Aucun service prévisionnel personnel confirmé pour cette date.'};
       const enriched=await servicePdf.withGates(document,{lookup:(route,timeout)=>sim.plannedServiceGates(route,timeout),stillAuthorized:still});
       if(!still())return {ok:false,error:'Compte modifié : aperçu indisponible.'};

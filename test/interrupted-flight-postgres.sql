@@ -1,7 +1,19 @@
 \set ON_ERROR_STOP on
 \ir flight-cancellation-postgres.sql
-\ir ../supabase/interrupted-flight-reconciliation.sql
-\ir ../supabase/interrupted-flight-reconciliation.sql
+do $$declare t record; fp jsonb; result jsonb:='{}';begin
+ for t in select format('%I.%I',n.nspname,c.relname) fq from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in('r','p') order by c.oid loop
+  execute format('select jsonb_build_array(count(*),md5(coalesce(string_agg(md5(to_jsonb(x)::text),'''' order by md5(to_jsonb(x)::text)),''''))) from %s x',t.fq) into fp;
+  result:=result||jsonb_build_object(t.fq,fp);
+ end loop;perform set_config('fixture.201_before',result::text,false);
+end $$;
+\ir ../supabase/test2012-direction-recovery.sql
+\ir ../supabase/test2012-direction-recovery.sql
+do $$declare t record; fp jsonb; result jsonb:='{}';begin
+ for t in select format('%I.%I',n.nspname,c.relname) fq from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind in('r','p') and c.relname not in ('lat_interrupted_reconciliations','lat_empty_day_rebuilds') order by c.oid loop
+  execute format('select jsonb_build_array(count(*),md5(coalesce(string_agg(md5(to_jsonb(x)::text),'''' order by md5(to_jsonb(x)::text)),''''))) from %s x',t.fq) into fp;
+  result:=result||jsonb_build_object(t.fq,fp);
+ end loop;if result is distinct from current_setting('fixture.201_before')::jsonb then raise exception 'Installation altered previous data';end if;
+end $$;
 insert into auth.users values ('00000000-0000-0000-0000-000000000811');
 insert into public.pilots(id,pseudo,is_admin,banned,created_at) values ('00000000-0000-0000-0000-000000000811','Interrupted fixture',false,false,now());
 insert into public.tracker_pilots(pilot_id,state) values ('00000000-0000-0000-0000-000000000811','active');

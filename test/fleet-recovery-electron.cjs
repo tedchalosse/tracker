@@ -1,0 +1,24 @@
+'use strict';
+const {app,BrowserWindow,session}=require('electron'),assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+app.on('window-all-closed',()=>{});const timer=setTimeout(()=>app.exit(1),90000);
+app.whenReady().then(async()=>{
+ session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_d,cb)=>cb({cancel:true}));
+ const win=new BrowserWindow({show:true,width:1380,height:910,webPreferences:{preload:path.join(__dirname,'modern-ui-preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:false,backgroundThrottling:false}});
+ await win.loadFile(path.join(__dirname,'../renderer/index.html'));
+ const run=s=>win.webContents.executeJavaScript(s);
+ await run(`(async()=>{const f=afv.modernFixture();S.store={settings:{...f.settings,maxVoice:false},fleet:[],feedback:[],accepted:[]};S.reports=f.reports;S.career=f.c;S.infos=f.info;setSim(false);await loadCompanyFleet();await loadHangar(true);await refreshDemoAccess();showTab('hgc');})()`);
+ await run(`(()=>{S.hg.fleet=[{reg:'F-SAFE',type:'A320',location:'LFPG',active:true,condition:96,minutes:120,cycles:2,since_check:120}];S.hg.sel='F-SAFE';S.hg.admin=true;S.hg.error='';S.hg.bookingsKnown=true;S.hg.bookings=[];afv.fixtureServiceAdmin(true);afv.fixtureFleetRecovery({status:'eligible',reg:'F-SAFE',airport:'LFPG',rows:[{flight:'LAT9921',date:'2026-12-25',departure:'LFPG',arrival:'LFMN',dep_at:'2026-12-25T10:00:00Z',arr_at:'2026-12-25T11:00:00Z'},{flight:'LAT9922',date:'2026-12-25',departure:'LFMN',arrival:'LFPG',dep_at:'2026-12-25T13:00:00Z',arr_at:'2026-12-25T14:00:00Z'}]});renderHangar();document.getElementById('hgDir').scrollIntoView({block:'center'});})()`);
+ await run("document.querySelector('[data-hgadm=fleet-recovery-read]').click()");await new Promise(r=>setTimeout(r,200));
+ assert.match(await run("document.getElementById('hgDir').innerText"),/LAT9921/);
+ assert.match(await run("document.getElementById('hgDir').innerText"),/LAT9922/);
+ assert.equal((await run('afv.fixtureFleetRecoveryCalls()'))[0].action,'fleet-recovery-read');
+ const dir=path.join(__dirname,'../ui-validation/fleet-recovery');fs.mkdirSync(dir,{recursive:true});
+ await run("document.getElementById('hgDir').scrollIntoView({block:'center',behavior:'instant'})");await new Promise(r=>setTimeout(r,350));
+ fs.writeFileSync(path.join(dir,'fleet-recovery.png'),(await win.webContents.capturePage()).toPNG());
+ await run("window.confirm=()=>false;document.querySelector('[data-hgadm=fleet-recovery-confirm]').click()");
+ assert.equal((await run('afv.fixtureFleetRecoveryCalls()')).length,1);
+ await run("window.confirm=()=>true;document.querySelector('[data-hgadm=fleet-recovery-confirm]').click()");await new Promise(r=>setTimeout(r,250));
+ const calls=await run('afv.fixtureFleetRecoveryCalls()');assert.equal(calls.length,2);assert.equal(calls[1].action,'fleet-recovery-confirm');assert.equal(calls[1].payload.attested,true);assert.equal(calls[1].payload.expected.rows.length,2);
+ await run("S.hg.admin=false;renderHangar()");assert.equal(await run("document.getElementById('hgDir').hidden"),true);
+ win.destroy();clearTimeout(timer);console.log('PASS Direction fleet recovery review, explicit consent and role-gated renderer.');app.exit(0);
+}).catch(e=>{clearTimeout(timer);console.error(e);app.exit(1)});

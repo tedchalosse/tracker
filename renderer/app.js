@@ -2500,7 +2500,7 @@ S.gen = { cat: null, from: null, seed: 0, res: null, flight: null, msg: '', busy
 const GEN_CAT = { court: ['Court-courrier', 'moins de 1 500 km'], moyen: ['Moyen-courrier', '1 500 à 4 000 km'], long: ['Long-courrier', 'plus de 4 000 km'] };
 const GEN_CATS = { A319: ['court', 'moyen'], A320: ['court', 'moyen'], A321: ['court', 'moyen'], B738: ['court', 'moyen'], B38M: ['court', 'moyen'], B77W: ['moyen', 'long'], A359: ['long', 'moyen'] };
 async function loadPlanning(refresh,openDirection=false) {
-  closeServicePreview();clearSupportDirection();S.supportIssue=null;S.supportUi=null;S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;S.rotationToday=null;S.rotationRead=null;S.rotationWeather=null;S.rotationReconsider=null;S.manualWeather=null;S.flexStatus=null;renderPilotService();
+  closeServicePreview();clearSupportDirection();S.supportIssue=null;S.supportUi=null;S.serviceMessage='';S.serviceAccess=null;S.gen.sheetOwn=false;S.rotationToday=null;S.rotationRead=null;S.rotationRest=null;S.rotationWeather=null;S.rotationReconsider=null;S.manualWeather=null;S.flexStatus=null;renderPilotService();
   try { S.serviceAccess=await afv.pilotAccess(); } catch (_) { /* accès non confirmé */ }
   const serviceWho=S.serviceAccess?.status==='active'?S.serviceAccess.matricule:null;
   try { const g=await afv.genGet(); S.gen.flight=g.flight;S.gen.day=g.day;S.gen.sheetOwn=g.ownConfirmed===true;S.gen.known=true;S.gen.airports=g.airports;S.gen.hub=g.hub;S.gen.hubName=g.hubName; } catch (_) { S.gen.sheetOwn=false; }
@@ -2639,7 +2639,7 @@ async function refreshServiceRotation(){
   const a=await afv.pilotAccess();if(a?.status!=='active'||a.matricule!==who){S.rotationRead={who,state:'access'};return;}
   const flexRead=await afv.assignmentRequest('flex-read',{}),f=flexRead?.ok?flexToday(flexRead.data):null;
   if(S.serviceAccess?.matricule!==who||S.freeFlight||S.flight)return;
-  S.flexStatus=f?{who,base:f.base,status:'checking',rest:flexRead.data.rest}:null;
+  S.rotationRest=flexRead?.ok&&flexRead.data?.rest?{who,...flexRead.data.rest}:null;S.flexStatus=f?{who,base:f.base,status:'checking',rest:flexRead.data.rest}:null;
   if(f&&!(S.gen.flight&&!S.gen.flight.doneAt)){
    const prep=await afv.assignmentRequest('flex-prepare',{}),verified=await afv.pilotAccess();
    if(verified?.status!=='active'||verified.matricule!==who||S.serviceAccess?.matricule!==who||S.freeFlight||S.flight)return;
@@ -2651,6 +2651,8 @@ async function refreshServiceRotation(){
   if(b?.status!=='active'||b.matricule!==who||S.serviceAccess?.matricule!==who||S.freeFlight||S.flight)return;
   result=r?.ok?window.ServiceRotation.parse(r.data,Date.now()):null;
   S.rotationRead={who,state:result?'confirmed':r?.ok?'invalid':/Module d’affectation non installé/.test(r?.error||'')?'missing':'unavailable'};
+  const rest=S.rotationRest?.who===who?S.rotationRest:null;
+  if(result?.status==='ready'&&result.candidate&&(rest?.status==='review'||(Number.isFinite(Date.parse(rest?.ready_at))&&Date.parse(result.candidate.expected?.occupied_from)<Date.parse(rest.ready_at))))result={...result,status:'review',rows:[],candidate:null};
   const preset=serviceWeatherPreset(who);
   if(result?.status==='ready'&&result.candidate&&!m.assignments?.some(f=>!f.reportAt&&f.arrEst>Date.now())&&!(S.gen.flight&&!S.gen.flight.doneAt)){
    // Read only the existing compatible official option RPC. Never synthesize a replacement.
@@ -2712,6 +2714,10 @@ function rotationPanel(m){
   else if(!r&&['unavailable','access'].includes(read))html+='<p class="muted small">Projection non confirmée (accès ou serveur indisponible). Actualise ma journée ; les affectations existantes restent visibles.</p>';
   else if(!r&&!flex)html+='<p class="muted small">Projection non confirmée. Recalcule mon planning ou actualise ma journée.</p>';
   else if(r?.status==='review')html+='<p class="muted small">Le serveur demande de vérifier la position, l’arrivée ou les conditions avant de poursuivre.</p>';
+   if(S.rotationRest?.who===m.matricule&&S.rotationRest?.reason==='ARRIVEE_NON_CONFIRMEE')html+='<p class="crew-calendar-status" data-error="true">Service précédent : arrivée non confirmée. La Direction doit régulariser le vol interrompu avant de poursuivre.</p>';
+   if(r?.status==='not-generated')html+='<p class="crew-calendar-status" data-error="true">Le programme officiel du jour n’est pas encore généré.</p>';
+   else if(r?.status==='empty'&&!all.length&&m.available?.length===0)html+='<p class="muted small">Aucun secteur compatible confirmé dans le programme / créneau actuel. La Direction peut vérifier la flotte et relancer un programme vide depuis Compagnie → Hangar.</p>';
+
   else if(!all.length&&!flex)html+='<p class="muted small">Aucun vol supplémentaire compatible avec ton créneau et la flotte.</p>';
  }
  const reconsider=S.rotationReconsider?.who===m.matricule&&r?.status==='empty'&&S.rotationReconsider.expected?.date===new Date().toISOString().slice(0,10)?S.rotationReconsider:null;
@@ -3157,7 +3163,7 @@ $('pilotService')?.addEventListener('click',async ev=>{
    if(S.serviceAccess?.matricule===who)await refreshServiceRotation();
    return;
   }
-  if(ev.target.closest('[data-service-rotation-refresh]')){await refreshServiceRotation();return;}
+  if(ev.target.closest('[data-service-rotation-refresh]')){await loadPlanning(true,false);return;}
   if(ev.target.closest('[data-service-rotation-select]')){
    const m=serviceModel(),who=m?.matricule,r=S.rotationToday,c=r?.candidate;
    if(r?.who!==who||S.rotationBusy||S.serviceBusy||S.freeFlight||!window.ServiceRotation.mayConfirm({explicit:true,rotation:r,flight:S.flight,localPending:S.gen.flight&&!S.gen.flight.doneAt,model:m,now:Date.now()})||weatherFit(r?.rows?.[0],S.rotationWeather).status!=='good')return;
@@ -4312,13 +4318,15 @@ function renderHangar() {
     '<button data-hgadm="end_maint">Terminer la maintenance</button>' +
     '<input id="hgMove" maxlength="4" placeholder="OACI" aria-label="Aéroport où déplacer l’avion"><button data-hgadm="move">Déplacer</button>' +
     '<button data-hgadm="interruption-read">Régulariser un vol interrompu</button>' +
+    '<button data-hgadm="fleet-recovery-read">Vérifier secteur(s) non effectué(s)</button>' +
+    '<button data-hgadm="empty-day-rebuild">Relancer le programme vide</button>' +
     '<button data-hgadm="' + (sel.active ? 'retire' : 'restore') + '">' + (sel.active ? 'Retirer de la flotte' : 'Remettre dans la flotte') + '</button>' +
     (() => {
       const cur = liveryOf(sel.reg), opts = (S.livCat || []).filter((l) => planeTypeOf(l) === sel.type && (!l.deleted || (cur && cur.id === l.id)));
       return opts.length ? '<span style="width:12px"></span><select id="hgLivery" aria-label="Livrée de ' + esc(sel.reg) + '">' + opts.map((l) => '<option value="' + esc(l.id) + '"' + (cur && cur.id === l.id ? ' selected' : '') + '>' + esc(l.name.replace(/^Les Ailes Tricolores\s*[–-]\s*/, 'Livrée ')) + (l.perso ? ' (perso)' : l.version ? ' (v' + esc(l.version) + ')' : '') + '</option>').join('') + '</select><button data-hgadm="livery">Changer la livrée</button>' : '';
     })() +
     '<span style="width:12px"></span><input id="hgAddReg" maxlength="10" placeholder="F-HL.." aria-label="Immatriculation du nouvel avion"><select id="hgAddType" aria-label="Type du nouvel avion">' + Object.entries(TYPE_LABEL).map(([k,n])=>'<option value="'+esc(k)+'"'+(k==='A320'?' selected':'')+'>'+esc(n)+'</option>').join('') + '</select><button data-hgadm="add">+ Ajouter un avion</button>' +
-    (S.hg.msg ? '<span class="msg">' + esc(S.hg.msg) + '</span>' : '') + (S.hg.interruption?.reg===sel.reg?renderInterruptionPanel(S.hg.interruption):'');
+    (S.hg.msg ? '<span class="msg">' + esc(S.hg.msg) + '</span>' : '') + (S.hg.interruption?.reg===sel.reg?renderInterruptionPanel(S.hg.interruption):'') + (S.hg.fleetRecovery?.reg===sel.reg?renderFleetRecoveryPanel(S.hg.fleetRecovery):'');
   tickHangar();
 }
 // Selected aircraft only; no automatic mutations. The server verifies exact snapshots.
@@ -4331,6 +4339,14 @@ function renderInterruptionPanel(state) {
       return '<div class="row wrap" style="margin:8px 0"><b>'+esc(r.flight)+' · '+esc(r.departure)+' → '+esc(r.arrival)+' · '+esc(r.date)+' · '+esc(r.pilot||'Pilote')+'</b>'+
       (status?'<label>Aéroport <select id="hgInterruptAirport'+i+'"><option value="'+esc(r.departure)+'">'+esc(r.departure)+' · départ</option><option value="'+esc(r.arrival)+'">'+esc(r.arrival)+' · arrivée</option></select></label><label>Motif <select id="hgInterruptReason'+i+'"><option value="">Choisir</option><option value="METEO">Météo</option><option value="TECHNIQUE">Technique</option><option value="IMPREVU">Imprévu</option><option value="AUTRE">Autre</option></select></label><button data-hgadm="interruption-confirm" data-interruption-idx="'+i+'">Confirmer le repositionnement</button>':'<span>'+esc(explain[r.status]||'À vérifier')+'</span>')+'</div>';
     }).join(''):'<p>Aucune affectation échue à régulariser sur cet avion.</p>')+'<button data-hgadm="interruption-close">Fermer</button></div>';
+}
+function renderFleetRecoveryPanel(state){
+  const r=state.data,rows=Array.isArray(r?.rows)?r.rows:[];
+  const messages={NOT_NEEDED:'Aucun ancien secteur bloquant et position déjà vérifiée.',AFFECTATION_A_REGULARISER:'Affectation à régulariser séparément (vol interrompu).',SECTEUR_EN_COURS_OU_FUTUR:'Secteur en cours ou futur : ne pas clôturer.',AVION_A_VERIFIER:'État, maintenance ou position à vérifier.',RESERVATION_A_VERIFIER:'Réservation récente ou ouverte.',PRESENCE_A_VERIFIER:'Présence de vol récente.',VOL_CONSIGNE:'Vol consigné : aucune clôture automatique.',ARCHIVE_EXISTANTE:'Archive existante à vérifier.',TROP_DE_SECTEURS:'Trop de secteurs à vérifier ensemble.'};
+  return '<div class="hg-interruption"><b>Remise en disponibilité · '+esc(state.reg)+'</b><p class="small">Vérifie que cet avion est réellement au parking à '+esc(r?.airport||'—')+' et que les secteurs listés n’ont jamais débuté. Aucun appareil ne sera déplacé, aucun atterrissage ni heure de vol ne sera inventé.</p>'+
+    (state.error?'<p>'+esc(state.error)+'</p>':rows.map(x=>'<div class="row wrap" style="margin:5px 0"><b>'+esc(x.flight)+' · '+esc(x.departure)+' → '+esc(x.arrival)+' · '+esc(x.date)+'</b><span>'+esc(serviceTime(Date.parse(x.dep_at)))+' – '+esc(serviceTime(Date.parse(x.arr_at)))+'</span></div>').join('')+
+    (r?.status==='eligible'?'<button data-hgadm="fleet-recovery-confirm">Confirmer le parking et archiver '+rows.length+' secteur(s)</button>':'<p>'+esc(messages[r?.status]||'État non confirmé.')+'</p>'))+
+    ' <button data-hgadm="fleet-recovery-close">Fermer</button></div>';
 }
 function tickHangar() {
   document.querySelectorAll('[data-cd]').forEach((el) => {
@@ -4351,6 +4367,31 @@ document.addEventListener('click', async (e) => {
   if (a && S.hg.sel) {
     const act = a.dataset.hgadm;
     let reg = S.hg.sel, val = null, type = null;
+    if (act.startsWith('fleet-recovery-')||act==='empty-day-rebuild') {
+      if(!S.hg.admin||S.hg.error||S.hg.interruptionBusy)return;
+      if(act==='fleet-recovery-close'){S.hg.fleetRecovery=null;renderHangar();return;}
+      if(act==='fleet-recovery-read'){
+        S.hg.interruption=null;S.hg.interruptionBusy=true;a.disabled=true;
+        try{const r=await afv.autoProgrammeRequest('fleet-recovery-read',{reg});
+          if(S.hg.admin&&S.hg.sel===reg)S.hg.fleetRecovery={reg,data:r?.ok?r.data:null,error:r?.ok?null:'Module serveur de régularisation indisponible.'};
+        }finally{S.hg.interruptionBusy=false;renderHangar();}return;
+      }
+      if(act==='fleet-recovery-confirm'){
+        const expected=S.hg.fleetRecovery?.data;
+        if(expected?.status!=='eligible'||expected.reg!==reg||!window.confirm('Confirmer que '+reg+' est réellement au parking à '+expected.airport+', que tous les '+expected.rows.length+' secteurs listés n’ont jamais débuté et qu’aucun vol/récupération n’est en cours ? Aucun vol ni changement de position ne sera inventé.'))return;
+        S.hg.interruptionBusy=true;a.disabled=true;
+        try{const r=await afv.autoProgrammeRequest(act,{expected,attested:true});S.hg.fleetRecovery=null;
+          S.hg.msg=r?.ok&&r.data?.status==='reconciled'?reg+' · parking confirmé · '+r.data.archived+' secteur(s) non effectué(s) archivé(s).':r?.error||'État modifié ou non confirmé. Consulte de nouveau.';
+          await loadHangar(true);await loadBookings(true);
+        }finally{S.hg.interruptionBusy=false;renderHangar();}return;
+      }
+      if(!window.confirm('Relancer le programme UTC d’aujourd’hui uniquement s’il est entièrement vide et sans affectation ni archive ? Vérifie d’abord la position de tous les avions concernés. Aucun vol existant ni réservation ne sera modifié.'))return;
+      S.hg.interruptionBusy=true;a.disabled=true;
+      try{const r=await afv.autoProgrammeRequest('empty-day-rebuild',{day:new Date().toISOString().slice(0,10),attested:true});
+        S.hg.msg=r?.ok&&r.data?.status==='rebuilt'?'Programme du jour régénéré : '+r.data.count+' secteur(s).':r?.ok&&r.data?.status==='empty'?'Aucun avion/secteur admissible. Le programme vide est conservé.':r?.error||'Programme non vide, non généré ou archive existante ; aucune modification.';
+        if(r?.ok&&r.data?.status==='rebuilt')await loadPlanning(true,false);
+      }finally{S.hg.interruptionBusy=false;renderHangar();}return;
+    }
     if (act.startsWith('interruption-')) {
       if (!S.hg.admin || S.hg.error || S.hg.interruptionBusy) return;
       if (act==='interruption-close') {S.hg.interruption=null;renderHangar();return;}

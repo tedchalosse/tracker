@@ -9,7 +9,7 @@ const css=fs.readFileSync(path.join(root,'renderer/style.css'),'utf8');
 const mapCss=fs.readFileSync(path.join(root,'renderer/home-live-map.css'),'utf8');
 const js=fs.readFileSync(path.join(root,'renderer/app.js'),'utf8');
 const pkg=require(path.join(root,'package.json'));
-assert.match(pkg.version, /^(?:1\.2\.[12](?:-test\.[0-9]+)?|2\.0\.0|2\.0\.1-test\.1)$/);
+assert.match(pkg.version, /^(?:1\.2\.[12](?:-test\.[0-9]+)?|2\.0\.0|2\.0\.1-test\.[12])$/);
 assert.match(html,/id="liveMapToggle"[^>]+aria-expanded="false"/);
 assert.match(html,/id="liveMap"[^>]*viewBox=/);
 assert.match(mapCss,/#liveCard:not\(\.map-expanded\) #liveMap[^}]*width:100%;height:clamp\(/);

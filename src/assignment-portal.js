@@ -40,6 +40,7 @@ function args(action,p={}){
  }
  case 'portal':return ['lat_assign_portal',{}];
  case 'roster':return ['lat_roster_read',{}];
+ case 'roster-personal-preview':return ['lat_roster_personal_preview',{}];
  case 'roster-all':return ['lat_roster_read_direction',{}];
  case 'calendar':{
    if(!Array.isArray(p.slots)||p.slots.length<1||p.slots.length>14||p.slots.some(s=>!instant(s?.start)||!instant(s?.end)||Date.parse(s.end)<=Date.parse(s.start)||Date.parse(s.end)-Date.parse(s.start)>16*3600000||!matches(s.departure,/^[A-Z0-9]{4}$/)))return null;
