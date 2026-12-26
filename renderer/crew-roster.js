@@ -43,14 +43,21 @@
  }
  const legTime=(s,d)=>typeof s==='string'&&Number.isFinite(Date.parse(s))&&date(Date.parse(s))!==d?date(Date.parse(s)).slice(5)+' '+time(s):time(s);
  function row(r){return '<div class="crew-leg"><strong>'+esc(r.flight)+' · '+esc(r.departure)+' → '+esc(r.arrival)+'</strong><span>'+esc(legTime(r.dep_at,r.date))+' – '+esc(legTime(r.arr_at,r.date))+' · '+esc(r.reg)+' · '+esc(r.type)+'</span>'+(r.review?'<small>À revoir</small>':'')+'</div>';}
+ function obsoletePublished(data){return data?.published===true&&arr(data.rows).some(r=>r?.status==='forecast'&&r.review===true);}
  function table(data,admin=false,published=false){
+  // If any sector is in review the rest of the published rotation may depend
+  // on its destination. Never show a misleading partial service to the pilot.
+  // Keep the original snapshot available to Direction and request a fresh,
+  // read-only PERSONAL preview; no server write, booking or history deletion.
+  if(!admin&&obsoletePublished(data))return '<h3>Mon planning prévisionnel</h3><p class="crew-calendar-status" role="status">Ancien planning incompatible écarté de cet affichage. Les vols officiels restent dans Ma journée. Le nouveau planning doit être recalculé.</p><button class="btn red small" type="button" data-roster="personal-recalculate">Recalculer mon planning</button>';
+
   const personal=data?.mode==='personal-preview'&&!admin;
-  if(!data?.published&&!admin&&!personal)return '<h3>Feuille de service sur 14 jours</h3><p class="muted">Aucun planning prévisionnel publié par la Direction. Tes vols officiels du jour restent dans Ma journée.</p>';
+  if(!data?.published&&!admin&&!personal)return '<h3>Feuille de service sur 14 jours</h3><p class="muted">Aucun planning prévisionnel publié par la Direction. Tes vols officiels du jour restent dans Ma journée.</p><button class="btn ghost small" type="button" data-roster="personal-recalculate">Recalculer mon planning</button>';
   const rows=arr(data?.rows).filter(r=>r?.status==='forecast'&&/^\d{4}-\d{2}-\d{2}$/.test(r.date||''));
   const first=data.first,last=data.last,out=[];if(typeof first!=='string'||typeof last!=='string'||!Number.isFinite(Date.parse(first))||!Number.isFinite(Date.parse(last))||Date.parse(last)-Date.parse(first)>13*DAY)return '<p>Planning indisponible.</p>';
   for(let t=Date.parse(first);t<=Date.parse(last);t+=DAY){const d=date(t),r=rows.filter(x=>x.date===d);const groups=new Map();for(const x of r){const k=admin?x.pilot:'me';if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x);}
   out.push('<section class="crew-duty"><h4>'+esc(new Date(t).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}))+'</h4>'+(!r.length?'<p class="muted small">'+(personal||admin&&!published?'Aucun service calculé':'Aucun service publié')+'</p>':[...groups].map(([pilot,list])=>{list.sort((a,b)=>Date.parse(a.dep_at)-Date.parse(b.dep_at));return '<div class="crew-duty-info">'+(admin?'<b>'+esc(pilot)+'</b> · ':'')+'Service '+esc(legTime(list[0].presentation,d))+' – '+esc(legTime(list[list.length-1].release_at,d))+' · '+list.length+' secteur(s)</div>'+list.map(row).join('');}).join('')+(!admin&&!personal?(r.some(x=>x.review===true)?'<p class="crew-calendar-status">Ancien service incompatible ou à vérifier. Consulte Ma journée pour aujourd’hui ; le futur service reste à recalculer.</p>':'<button class="btn ghost small" type="button" data-roster="pdf" data-day="'+d+'">Consulter la feuille prévisionnelle</button>'):''))+'</section>');}
-  return '<h3>'+(admin?(published?'Planning équipage publié · tous les pilotes':'Aperçu équipage · non publié'):personal?'Mon planning prévisionnel recalculé · non publié':'Mon planning prévisionnel publié')+'</h3><p class="muted small">'+rows.length+' secteur(s) · vols du catalogue validé, position prévue à reconfirmer le jour J. Aucun vol n’est réservé ni considéré effectué.</p><div class="crew-grid">'+out.join('')+'</div>';
+  return '<h3>'+(admin?(published?'Planning équipage publié · tous les pilotes':'Aperçu équipage · non publié'):personal?'Mon planning prévisionnel recalculé · non publié':'Mon planning prévisionnel publié')+'</h3>'+(personal?'<p class="muted small">Le service d’aujourd’hui se trouve dans Ma journée. '+(!rows.length?'Aucun service futur compatible avec tes disponibilités actuelles.':'Aperçu futur selon tes disponibilités enregistrées.')+'</p><button class="btn ghost small" type="button" data-roster="personal-recalculate">Recalculer mon planning</button>':admin?'':'<button class="btn ghost small" type="button" data-roster="personal-recalculate">Recalculer mon planning</button>')+'<p class="muted small">'+rows.length+' secteur(s) · vols du catalogue validé, position prévue à reconfirmer le jour J. Aucun vol n’est réservé ni considéré effectué.</p><div class="crew-grid">'+out.join('')+'</div>';
  }
  function projectedLegs(data,x,i){
   const pair=arr(data?.rotation_previews).find(p=>p?.first_index===i);
@@ -128,7 +135,7 @@
     if(!still())return;const verified=await loadAvailability()&&await loadFlex();if(!verified)failed=true;
     for(const c of changed){const state=calendarDayState(registered,flex,c.day);if(!state.known||state.checked!==c.active){failed=true;continue;}
      w.dispatchEvent(new w.CustomEvent('lat:flex-changed',{detail:{active:c.active,days:[c.day],matricule:owner}}));}
-    if(changed.length&&still()){await refreshOwnRoster();if(changed.some(c=>c.day>date(Date.now()))&&still())await refreshPersonalForecast();}
+    if(changed.length&&still())await refreshOwnRoster({forcePreview:true});
     late=null;if($('rosterLateResult'))$('rosterLateResult').textContent='Disponibilités actualisées. Le service est calculé dans Ma journée.';
    }catch(_){failed=true;}finally{
     if(still()){flushing=false;for(const [d]of edits)processing.delete(d);renderDayAvailability();calStatus(failed?'Certains changements n’ont pas été confirmés. Les coches reflètent la dernière lecture serveur. Réactualise si nécessaire.':'Disponibilités enregistrées. Les jours retirés restent dans l’historique.',failed);if(pending.size)scheduleFlush();}
@@ -137,7 +144,18 @@
   async function loadFlex(){const r=await rpc('flex-read');flex=r?.data&&Array.isArray(r.data.days)?r.data:null;const el=$('rosterFlexState');if(el)el.textContent=flex?arr(flex.days).filter(x=>x.active).length+' jour(s) disponible(s) 24 h · coche/décoche pour enregistrer/retirer.':'Mode 24 h non activé ou non vérifié. Les créneaux horaires restent utilisables.';renderDayAvailability();return !!flex;}
   async function loadAvailability(){if(!access)return false;const a=await rpc('portal');registered=a?.data||null;const el=$('rosterRegistered');if(el)el.innerHTML=a?savedAvailability(a.data):'<p class="muted small">Créneaux non vérifiés. Réactualise.</p>';renderDayAvailability();return !!a;}
   w.addEventListener('lat:availability-refreshed',ev=>{if(!access)return;registered=ev.detail?.portal||null;const el=$('rosterRegistered');if(el)el.innerHTML=registered?savedAvailability(registered):'<p class="muted small">Créneaux non vérifiés. Réactualise.</p>';renderDayAvailability();});
-  async function refreshOwnRoster(){if(!access)return false;const owner=who;$('rosterOwn').textContent='Actualisation du planning…';const r=await rpc('roster');if(!access||who!==owner)return false;$('rosterOwn').innerHTML=r?table(r.data):'<p>Planning prévisionnel non confirmé. Actualise.</p>';return !!r;}
+  async function refreshOwnRoster({forcePreview=false}={}){
+   if(!access)return false;const owner=who;$('rosterOwn').textContent='Actualisation du planning…';
+   const r=await rpc('roster');if(!access||who!==owner)return false;
+   $('rosterOwn').innerHTML=r?table(r.data):'<p>Planning prévisionnel non confirmé. Actualise.</p>';
+   if(r&&(forcePreview||obsoletePublished(r.data))){
+    // Same actor, fresh availability, future programme engine, no mutation.
+    const ok=await refreshPersonalForecast();
+    if(!access||who!==owner)return false;
+    if(!ok&&obsoletePublished(r.data))$('rosterOwn').insertAdjacentHTML('beforeend','<p class="muted small">Recalcul non confirmé : aucun ancien secteur n’est présenté comme valide. Réactualise plus tard.</p>');
+   }
+   return !!r;
+  }
   async function refreshPersonalForecast(){if(!access)return false;const owner=who;const r=await rpc('roster-personal-preview');if(!access||who!==owner)return false;if(r?.data?.mode==='personal-preview'&&Array.isArray(r.data.rows)){ $('rosterOwn').innerHTML=table(r.data);return true;}return false;}
   async function load(){if(!access||busy)return;controls();if(!await refreshOwnRoster())return;await loadAvailability();await loadFlex();status('Planning lu sur le serveur.');}
   async function latePreview(preference='all'){late=null;const box=$('rosterLateResult');box.innerHTML='';const departure=$('rosterBase').value.trim().toUpperCase(),after=new Date(Math.ceil((Date.now()+46*60000)/60000)*60000).toISOString().replace('.000Z','Z');if(after.slice(0,10)!==date(Date.now())){box.textContent='Aucun départ supplémentaire possible aujourd’hui.';return;}const r=await rpc('late-service-preview',{departure,after});if(!r||!access)return;late={departure,after,data:r.data,preference};box.innerHTML=lateResults(r.data,admin,preference);status('Aperçu uniquement · aucune réservation.');}
@@ -158,9 +176,10 @@
     const r=await rpc('calendar',{slots:p.slots});if(r&&Number.isInteger(r.data)){
       const message=(r.data?r.data+' nouveau(x) jour(s) enregistré(s).':'Ces créneaux étaient déjà enregistrés.')+(note?' '+note+'.':'');
       for(const x of w.document.querySelectorAll('#rosterCalendar [data-roster-day]:checked'))x.checked=false;
-      late=null;if($('rosterLateResult'))$('rosterLateResult').textContent='Disponibilités actualisées. Recalcule le service.';const owner=who,verified=await loadAvailability();if(verified&&access&&who===owner){await loadFlex();await refreshOwnRoster();if(p.slots.some(x=>date(Date.parse(x.start))>date(Date.now()))&&access&&who===owner)await refreshPersonalForecast();if(access&&who===owner)w.dispatchEvent(new w.CustomEvent('lat:flex-changed',{detail:{active:false,days:p.slots.map(x=>date(Date.parse(x.start))),matricule:owner}}));}calStatus(message+(verified?'':' Liste à réactualiser.'));status(message);
+      late=null;if($('rosterLateResult'))$('rosterLateResult').textContent='Disponibilités actualisées. Recalcule le service.';const owner=who,verified=await loadAvailability();if(verified&&access&&who===owner){await loadFlex();await refreshOwnRoster({forcePreview:true});if(access&&who===owner)w.dispatchEvent(new w.CustomEvent('lat:flex-changed',{detail:{active:false,days:p.slots.map(x=>date(Date.parse(x.start))),matricule:owner}}));}calStatus(message+(verified?'':' Liste à réactualiser.'));status(message);
     }return;
    }
+   if(a==='personal-recalculate'){const ok=await refreshPersonalForecast();if(ok)status('Nouveau planning prévisionnel recalculé · non publié.');return;}
    if(a==='pdf'){busy=true;status('Préparation de la feuille…');const e=++epoch;try{const r=await w.afv.rosterServicePdf?.(b.dataset.day);if(e===epoch){status(r?.ok?'Feuille prévisionnelle prête.':r?.error||'PDF non généré.');if(r?.ok&&r.previewHtml&&r.previewMatricule===who)w.dispatchEvent(new w.CustomEvent('lat:service-pdf-preview',{detail:r}));}}catch(_){if(e===epoch)status('PDF non généré.');}finally{if(e===epoch)busy=false;}return;}
    if(a==='late-preview'||a==='late-long'){const today=date(Date.now());if(arr(flex?.days).some(x=>x.day===today&&x.active)){if($('rosterLateResult'))$('rosterLateResult').textContent='Disponibilité 24 h active : la rotation complète est calculée dans Ma journée, sans nouvelle déclaration.';w.dispatchEvent(new w.CustomEvent('lat:flex-changed',{detail:{active:true,days:[today],matricule:who}}));return;}await latePreview(a==='late-long'?'long':'all');return;}
    if(a==='night-prepare'){const n=nightOffer(late?.data);if(!n||date(Date.parse(n.start))!==date(Date.now())||Date.parse(n.start)<Date.now()+60000){status('Invitation expirée. Recalcule le service.');return;}const selected=[...w.document.querySelectorAll('#rosterCalendar [data-roster-day]')];if(!selected.some(x=>x.value===date(Date.parse(n.start)))){status('Calendrier indisponible.');return;}if($('rosterManualMode'))$('rosterManualMode').checked=true;showMode();$('rosterBase').value=n.departure;$('rosterStart').value=new Date(n.start).toISOString().slice(11,16);$('rosterEnd').value=new Date(n.end).toISOString().slice(11,16);for(const x of selected)x.checked=x.value===date(Date.parse(n.start));calStatus('Créneau de nuit préparé, non enregistré. '+(n.conflict?'Retire manuellement le créneau en conflit si tu souhaites le remplacer. ':'')+'Vérifie les heures, puis clique sur Enregistrer les jours cochés.',!!n.conflict);status('Aucune modification enregistrée.');$('rosterBase').scrollIntoView?.({block:'center'});return;}
@@ -173,6 +192,6 @@
   });
   c={setAccess:(a,d,id)=>{if(who!==id||access!==!!a||admin!==!!d)clear();access=!!a;admin=!!d;who=id||'';$('crewRoster').hidden=!access;if(!access)$('crewRoster').open=false;else controls();},deactivate:()=>{access=false;admin=false;who='';clear();$('crewRoster').hidden=true;$('crewRoster').open=false;}};
  }
- return {mount,dates,slots,planSlots,reconcileSlots,adjustmentNote,savedAvailability,dayAvailability,activeDaySlots,calendarDayState,overlapsPlanned,calendar,table,lateResults,projectedLegs,nightOffer,setAccess:(a,d,id)=>c?.setAccess(a,d,id),deactivate:()=>c?.deactivate()};
+ return {mount,dates,slots,planSlots,reconcileSlots,adjustmentNote,savedAvailability,dayAvailability,activeDaySlots,calendarDayState,overlapsPlanned,calendar,table,obsoletePublished,lateResults,projectedLegs,nightOffer,setAccess:(a,d,id)=>c?.setAccess(a,d,id),deactivate:()=>c?.deactivate()};
 });
 

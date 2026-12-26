@@ -36,6 +36,7 @@ jobs:
           ONNXRUNTIME_NODE_INSTALL: skip
       - run: npm test
       - run: npx --no-install electron test/hangar-groupes-electron.cjs
+      - run: npx --no-install electron test/crew-roster-electron.cjs
       - run: npm run dist
       - name: Vérifier le manifeste et le canal Test
         shell: bash
@@ -59,6 +60,7 @@ jobs:
           path: |
             ui-validation/installer/
             ui-validation/hangar-groupes/
+            ui-validation/crew-roster/
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:

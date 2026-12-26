@@ -16,6 +16,20 @@ assert.equal(api.args('roster-preview',{first:'2026-12-25',last:'2027-01-15'}),n
 const p={first:'2026-12-25',last:'2026-12-26',mode:'forecast',rows:[{date:'2026-12-25',flight:'LAT101',departure:'LFPG',arrival:'LFMN',type:'A320',reg:'F-HLAT',pilot:'LAT001',dep_at:'2026-12-25T09:00:00Z',arr_at:'2026-12-25T10:30:00Z',presentation:'2026-12-25T08:15:00Z',release_at:'2026-12-25T11:00:00Z',status:'forecast'},{date:'2026-12-25',flight:'LAT102',departure:'LFMN',arrival:'LFPG',type:'A320',reg:'F-HLAT',pilot:'LAT001',dep_at:'2026-12-25T12:00:00Z',arr_at:'2026-12-25T13:30:00Z',presentation:'2026-12-25T08:15:00Z',release_at:'2026-12-25T14:00:00Z',status:'forecast'}]};
 assert.equal(api.args('roster-publish',{first:p.first,last:p.last,expected:p})[0],'lat_roster_publish');assert.equal(api.args('roster-publish',{first:p.first,last:p.last,expected:{...p,first:'2026-12-26'}}),null);
 const html=ui.table({...p,published:true});assert.match(html,/LAT101/);assert.match(html,/LAT102/);assert.match(html,/08:15Z – 14:00Z/);assert.match(html,/Aucun service publié/);assert.doesNotMatch(html,/LAT001/);assert.match(ui.table(p,true),/LAT001/);assert.match(ui.table({published:false}),/Aucun planning/);assert.doesNotMatch(ui.table({...p,published:true,rows:[{...p.rows[0],flight:'<script>'}]}),/<script>/);
+
+const obsolete={...p,published:true,rows:[{...p.rows[0],review:true},p.rows[1]]};
+assert.equal(ui.obsoletePublished(obsolete),true);
+assert.equal(ui.obsoletePublished({...p,published:true}),false);
+assert.match(ui.table(obsolete),/Ancien planning incompatible écarté/);
+assert.match(ui.table(obsolete),/Recalculer mon planning/);
+assert.doesNotMatch(ui.table(obsolete),/LAT101|LAT102|data-roster="pdf"/);
+assert.match(ui.table(obsolete,true,true),/LAT101/); // Direction retains published history
+const freshEmpty={first:p.first,last:p.last,published:false,mode:'personal-preview',rows:[]};
+assert.match(ui.table(freshEmpty),/Aucun service futur compatible/);
+assert.doesNotMatch(ui.table(freshEmpty),/LAT101|LAT102/);
+assert.match(ui.table({...freshEmpty,rows:[p.rows[0]]}),/Mon planning prévisionnel recalculé · non publié/);
+assert.match(ui.table({...freshEmpty,rows:[p.rows[0]]}),/LAT101/);
+
 console.log('PASS elapsed portion clipped, ended dates skipped without blocking other days, explicit saved slots, calendar and roster validation');
 
 assert.match(ui.calendar(now),/Voler maintenant/);
