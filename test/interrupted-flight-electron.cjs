@@ -17,6 +17,11 @@ app.whenReady().then(async()=>{
  assert.equal(await run("document.getElementById('hgInterruptAirport0').value"),'LFPG');
  assert.deepEqual(await run("[...document.getElementById('hgInterruptAirport0').options].map(o=>o.value)"),['LFPG','ENGM']);
  assert.equal(await run("document.getElementById('hgInterruptReason0').value"),'');
+ assert.equal(await run("getComputedStyle(document.querySelector('.hg-interruption')).backgroundColor"),'rgb(16, 29, 55)');
+ assert.equal(await run("getComputedStyle(document.getElementById('hgInterruptAirport0')).backgroundColor"),'rgb(38, 60, 98)');
+ assert.equal(await run("getComputedStyle(document.getElementById('hgInterruptAirport0')).color"),'rgb(255, 255, 255)');
+ assert.equal(await run("getComputedStyle(document.querySelector('[data-hgadm=interruption-confirm]')).backgroundColor"),'rgb(183, 17, 46)');
+
  const dir=path.join(__dirname,'../ui-validation/interruption');fs.mkdirSync(dir,{recursive:true});
  await run("document.getElementById('hgDir').scrollIntoView({block:'center',behavior:'instant'})");
  await new Promise(r=>setTimeout(r,350));

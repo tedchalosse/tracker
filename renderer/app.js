@@ -4325,7 +4325,7 @@ function renderHangar() {
 function renderInterruptionPanel(state) {
   const rows=Array.isArray(state.rows)?state.rows:[];
   const explain={OCCURRENCE_NON_CONFIRMEE:'Affectation et programme différents',HORAIRE_NON_ECHU:'Horaire non échu',AVION_A_VERIFIER:'État ou position à vérifier',RESERVATION_A_VERIFIER:'Réservation récente ou ouverte',PRESENCE_A_VERIFIER:'Présence de vol récente',VOL_CONSIGNE:'Vol consigné ou vol ultérieur',ROTATION_SUIVANTE:'Rotation ultérieure à vérifier',ARCHIVE_EXISTANTE:'Déjà archivé'};
-  return '<div class="gen-warn" style="flex:1 0 100%;padding:12px"><b>Régularisation Direction · '+esc(state.reg)+'</b><p class="small">Uniquement après confirmation que le pilote a arrêté le simulateur. Le vol reste interrompu, aucun atterrissage ni heure de vol ne sera inventé. Le poste de stationnement sera à confirmer.</p>'+
+  return '<div class="hg-interruption"><b>Régularisation Direction · '+esc(state.reg)+'</b><p class="small">Uniquement après confirmation que le pilote a arrêté le simulateur. Le vol reste interrompu, aucun atterrissage ni heure de vol ne sera inventé. Le poste de stationnement sera à confirmer.</p>'+
     (state.error?'<p>'+esc(state.error)+'</p>':rows.length?rows.map((r,i)=>{
       const status=r.status==='eligible';
       return '<div class="row wrap" style="margin:8px 0"><b>'+esc(r.flight)+' · '+esc(r.departure)+' → '+esc(r.arrival)+' · '+esc(r.date)+' · '+esc(r.pilot||'Pilote')+'</b>'+
