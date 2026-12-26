@@ -40,6 +40,14 @@ app.whenReady().then(async()=>{
  // New type present in real returned fleet data, no fixed aircraft list and no mutation by grouping.
  await run("S.hg.fleet.push({...S.hg.fleet[0],reg:'F-HLAW',type:'B38M'},{...S.hg.fleet[0],reg:'F-B738',type:'B738',condition:55},{...S.hg.fleet[0],reg:'F-A321',type:'A321'});renderHangar()");
  assert.deepEqual((await groups()).map(x=>x.type),['A319','A320','A321','A359','B738','B38M','B77W']);assert.equal((await groups()).find(x=>x.type==='B38M').regs[0],'F-HLAW');
+ // Offline cover regressions: exact approved Envol assets, not an old catalogue logo.
+ await run(`(()=>{S.plan2.company=[{reg:'F-HLAU',type:'B77W',liveryId:'lat-b77w-fhlau',image:'https://example.test/ancien-logo.jpg'},{reg:'F-HLAW',type:'B38M',liveryId:'envol',image:''}];renderHangar();document.querySelector('[data-hg-model=B77W]').open=true;document.querySelector('[data-hg-model=B38M]').open=true;document.querySelector('[data-hg-model=B38M]').scrollIntoView({block:'start'});})()`);
+ await wait(750);
+ for(const [reg,source] of [['F-HLAU','identity-envol-fhlau-107.webp'],['F-HLAW','identity-envol-fhlaw-108.webp']]){
+   const state=await run(`(()=>{const i=document.querySelector('[data-hgsel=${reg}] img[data-hg-preview]');return {src:i.getAttribute('src'),local:i.dataset.previewLocal,w:i.naturalWidth,h:i.naturalHeight}})()`);
+   assert.equal(state.src,'assets/'+source);assert.equal(state.local,'true');assert.equal(state.w,1500);assert.ok(state.h>500);
+ }
+ const coverShot=await cdp('Page.captureScreenshot',{format:'png',clip:{x:0,y:0,width:1593,height:1000,scale:1},captureBeyondViewport:false,fromSurface:true});fs.writeFileSync(path.join(dir,'03-couvertures-envol.png'),Buffer.from(coverShot.data,'base64'));
  await run("S.hg.filter='maint';renderHangar()");assert.deepEqual(await groups(),[{type:'B738',open:true,regs:['F-B738']}]);
  await run("S.hg.filter='tous';renderHangar()");assert.equal((await groups())[1].open,true);
  await cdp('Emulation.setDeviceMetricsOverride',{width:800,height:720,deviceScaleFactor:1,mobile:false});await wait(250);
