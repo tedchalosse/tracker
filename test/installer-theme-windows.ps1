@@ -81,7 +81,7 @@ if ($themed) {
 }
 Get-Capture $hwnd '01-accueil'
 [LatUI]::Click([LatUI]::GetDlgItem($hwnd,1))
-if($themed){ Wait-Until { [LatUI]::FindControl($hwnd,'Prépare l’installation.') -ne [IntPtr]::Zero } 'license options' | Out-Null }
+if($themed){ Wait-Until { [LatUI]::FindControl($hwnd,"Prépare l’installation.") -ne [IntPtr]::Zero } 'license options' | Out-Null }
 Start-Sleep -Milliseconds 500
 Get-Capture $hwnd '02-conditions'
 [LatUI]::Click([LatUI]::GetDlgItem($hwnd,1))
